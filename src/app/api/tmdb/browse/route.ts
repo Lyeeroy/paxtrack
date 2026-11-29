@@ -1,13 +1,11 @@
 import { DEFAULT_DISCOVER_FILTERS, normalizeFilters, tmdbDiscoverParams } from "@/lib/discover";
-import type { MediaType, SearchResult } from "@/lib/types";
-import { isAnime, tmdb } from "@/lib/tmdb-server";
+import type { Category, MediaType, SearchResult } from "@/lib/types";
+import { jsonError, pageResponse, positivePage, tmdb, toSearchResult } from "@/lib/tmdb-server";
 
 export const dynamic = "force-dynamic";
 
 /** Default Browse columns stay shallow; Discover follows TMDB's own page count. */
 const MAX_PAGE = 500;
-
-type Category = "discover" | "trending" | "popular" | "top-rated" | "in-cinema";
 
 type Shelf = { path: string; params: Record<string, string>; type?: MediaType };
 
@@ -45,36 +43,17 @@ export async function GET(req: Request) {
       : Object.hasOwn(SHELVES, category)
         ? SHELVES[category as Exclude<Category, "discover">]
         : undefined;
-  if (!shelf) return Response.json({ error: "Unknown category" }, { status: 400 });
-  const raw = Number(url.searchParams.get("page") ?? "1");
-  const requested = Number.isFinite(raw) ? Math.max(Math.floor(raw), 1) : 1;
-  const page = category === "discover" ? requested : Math.min(requested, MAX_PAGE);
+  if (!shelf) return jsonError("Unknown category", 400);
+  const capped = category === "discover" ? Infinity : MAX_PAGE;
+  const page = positivePage(url.searchParams.get("page"), capped);
   try {
-    const data = await tmdb(shelf.path, { ...(shelf.params ?? {}), page: String(page) }, 3600);
+    const data = await tmdb(shelf.path, { ...(shelf.params ?? {}), page: String(page) });
     const results = (data.results as any[])
-      .map((r): SearchResult | null => {
-        const type = (r.media_type ?? shelf.type) as MediaType | undefined;
-        if (type !== "tv" && type !== "movie") return null;
-        return {
-          tmdbId: r.id as number,
-          type,
-          title: (r.title ?? r.name ?? "") as string,
-          year: String(r.release_date ?? r.first_air_date ?? "").slice(0, 4),
-          poster: (r.poster_path ?? null) as string | null,
-          anime: isAnime(r.genre_ids, r.original_language, r.origin_country),
-        };
-      })
+      .map((r) => toSearchResult(r, shelf.type))
       .filter((r): r is SearchResult => r !== null)
       .slice(0, 20);
-    return Response.json({
-      results,
-      page: (data.page as number) || page,
-      totalPages:
-        category === "discover"
-          ? (data.total_pages as number) || 1
-          : Math.min((data.total_pages as number) || 1, MAX_PAGE),
-    });
+    return Response.json(pageResponse(results, data, page, capped));
   } catch (e) {
-    return Response.json({ error: String(e) }, { status: 502 });
+    return jsonError(String(e), 502);
   }
 }

@@ -1,7 +1,7 @@
 import { getSnapshot, getStoreEpoch, saveTitle } from "./store";
 import type { CastMember, Item, TitlePayload, WatchInfo } from "./types";
 
-const inflight = new Map<string, Promise<boolean>>();
+const inflight = new Map<string, Promise<void>>();
 
 /** Descriptive metadata shown in the info drawer. Session-only; never persisted. */
 export interface TitleInfo {
@@ -15,7 +15,7 @@ export interface TitleInfo {
 }
 
 const infoCache = new Map<string, { info: TitleInfo; at: number }>();
-const infoInflight = new Map<string, Promise<TitleInfo | null>>();
+const infoInflight = new Map<string, Promise<void>>();
 const INFO_TTL = 24 * 3600_000;
 
 function cacheInfo(id: string, p: TitlePayload) {
@@ -44,55 +44,54 @@ export function cachedInfo(id: string): TitleInfo | null {
   return c.info;
 }
 
+/**
+ * Shared fetch path for the info drawer and the detail refresh: dedupe by
+ * cache key, fetch the title once, cache its metadata, and save it into the
+ * library when requested. A non-null epoch aborts the save if the local
+ * library was replaced while the request was in flight.
+ */
+function fetchTitle(
+  item: Item,
+  pending: Map<string, Promise<void>>,
+  key: string,
+  epoch: number | null,
+  save: boolean,
+): Promise<void> {
+  const existing = pending.get(key);
+  if (existing) return existing;
+  const p = (async () => {
+    try {
+      const res = await fetch(`/api/tmdb/title?type=${item.type}&id=${item.tmdbId}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as TitlePayload;
+      // The local library was replaced while this request was in flight.
+      if (epoch !== null && getStoreEpoch() !== epoch) return;
+      cacheInfo(item.id, data);
+      if (save) saveTitle(item.id, data);
+    } catch {
+      // Keep whatever metadata was already cached; the caller treats this as a no-op.
+    } finally {
+      pending.delete(key);
+    }
+  })();
+  pending.set(key, p);
+  return p;
+}
+
 /** Load descriptive metadata on demand; concurrent opens share one request. */
 export function loadInfo(item: Item): Promise<TitleInfo | null> {
   const cached = cachedInfo(item.id);
   if (cached) return Promise.resolve(cached);
   if (typeof navigator !== "undefined" && !navigator.onLine) return Promise.resolve(null);
-  const pending = infoInflight.get(item.id);
-  if (pending) return pending;
-  const p = (async () => {
-    try {
-      const res = await fetch(`/api/tmdb/title?type=${item.type}&id=${item.tmdbId}`);
-      if (!res.ok) return null;
-      const data = (await res.json()) as TitlePayload;
-      cacheInfo(item.id, data);
-      return cachedInfo(item.id);
-    } catch {
-      return null;
-    } finally {
-      infoInflight.delete(item.id);
-    }
-  })();
-  infoInflight.set(item.id, p);
-  return p;
+  return fetchTitle(item, infoInflight, item.id, null, false).then(() => cachedInfo(item.id));
 }
 
-export function refreshItem(item: Item): Promise<boolean> {
+export function refreshItem(item: Item): Promise<void> {
   const startedEpoch = getStoreEpoch();
   // Include the epoch so a request from a previous account cannot block the
   // same title from refreshing after an account switch.
   const key = `${startedEpoch}:${item.id}`;
-  const existing = inflight.get(key);
-  if (existing) return existing;
-  const p = (async () => {
-    try {
-      const res = await fetch(`/api/tmdb/title?type=${item.type}&id=${item.tmdbId}`);
-      if (!res.ok) return false;
-      const data = (await res.json()) as TitlePayload;
-      // The local library was replaced while this request was in flight.
-      if (getStoreEpoch() !== startedEpoch) return false;
-      cacheInfo(item.id, data);
-      saveTitle(item.id, data);
-      return true;
-    } catch {
-      return false;
-    } finally {
-      inflight.delete(key);
-    }
-  })();
-  inflight.set(key, p);
-  return p;
+  return fetchTitle(item, inflight, key, startedEpoch, true);
 }
 
 /** Refresh metadata for active titles that have gone stale. Cheap no-op while offline. */

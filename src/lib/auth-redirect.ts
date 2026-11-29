@@ -27,3 +27,30 @@ export function noStore(response: NextResponse) {
   response.headers.set("Cache-Control", "private, no-store");
   return response;
 }
+
+/** Shared success/error redirect flow for the code-exchange and OTP routes. */
+export async function finishAuthRedirect(
+  request: NextRequest,
+  run?: () => Promise<Error | null | undefined>,
+  failLabel = "auth failed",
+  catchLabel = failLabel,
+) {
+  const url = new URL(request.url);
+  const origin = publicOrigin(request, url);
+  const next = safeNext(url.searchParams.get("next"));
+
+  if (run) {
+    try {
+      const error = await run();
+      if (!error) return noStore(NextResponse.redirect(new URL(next, origin)));
+      console.error(failLabel, error);
+    } catch (e) {
+      console.error(catchLabel, e);
+    }
+  }
+
+  const errorUrl = new URL("/auth/error", origin);
+  const reason = url.searchParams.get("error_description") ?? url.searchParams.get("error");
+  if (reason) errorUrl.searchParams.set("reason", reason);
+  return noStore(NextResponse.redirect(errorUrl));
+}

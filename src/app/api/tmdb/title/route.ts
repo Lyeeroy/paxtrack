@@ -1,4 +1,4 @@
-import { tmdb } from "@/lib/tmdb-server";
+import { isAnime, tmdb } from "@/lib/tmdb-server";
 import type { CastMember, WatchInfo } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -49,7 +49,7 @@ function watchFrom(value: unknown, region: string): WatchInfo | null {
 /** Watch providers are a separate v3 endpoint; append_to_response ignores it. */
 async function loadWatch(type: "movie" | "tv", id: number, region: string): Promise<WatchInfo | null> {
   try {
-    const r = await tmdb(`/${type}/${id}/watch/providers`, { region }, 3600);
+    const r = await tmdb(`/${type}/${id}/watch/providers`, { region });
     return watchFrom(r.results, region);
   } catch {
     return null;
@@ -67,7 +67,7 @@ export async function GET(req: Request) {
   const extra = { append_to_response: "external_ids,credits", region };
   try {
     if (type === "movie") {
-      const m = await tmdb(`/movie/${id}`, extra, 3600);
+      const m = await tmdb(`/movie/${id}`, extra);
       return Response.json({
         type,
         tmdbId: id,
@@ -78,7 +78,7 @@ export async function GET(req: Request) {
         overview: m.overview || null,
         genres: (m.genres ?? []).map((g: any) => g.name as string).filter(Boolean),
         voteAverage: m.vote_average ?? null,
-        anime: (m.genres ?? []).some((g: any) => g.id === 16) && m.original_language === "ja",
+        anime: isAnime((m.genres ?? []).map((g: any) => g.id as number), m.original_language),
         imdbId: (m.external_ids as any)?.imdb_id ?? null,
         cast: castFrom(m.credits),
         watch: await loadWatch("movie", id, region),
@@ -87,7 +87,7 @@ export async function GET(req: Request) {
       });
     }
 
-    const d = await tmdb(`/tv/${id}`, extra, 3600);
+    const d = await tmdb(`/tv/${id}`, extra);
     const seasonNums: number[] = (d.seasons as any[])
       .map((s) => s.season_number as number)
       .filter((n) => n > 0);
@@ -95,7 +95,7 @@ export async function GET(req: Request) {
     for (let i = 0; i < seasonNums.length; i += 15) {
       const chunk = seasonNums.slice(i, i + 15);
       const append = chunk.map((n) => `season/${n}`).join(",");
-      const r = await tmdb(`/tv/${id}`, { append_to_response: append }, 3600);
+      const r = await tmdb(`/tv/${id}`, { append_to_response: append });
       for (const n of chunk) {
         const s = r[`season/${n}`];
         if (!s) continue;
@@ -114,9 +114,11 @@ export async function GET(req: Request) {
       tmdbId: id,
       title: d.name,
       poster: d.poster_path ?? null,
-      anime:
-        (d.genres ?? []).some((g: any) => g.id === 16) &&
-        (d.original_language === "ja" || (d.origin_country ?? []).includes("JP")),
+      anime: isAnime(
+        (d.genres ?? []).map((g: any) => g.id as number),
+        d.original_language,
+        d.origin_country as string[] | undefined,
+      ),
       status: d.status,
       overview: d.overview || null,
       genres: (d.genres ?? []).map((g: any) => g.name as string).filter(Boolean),

@@ -12,6 +12,7 @@ The root `AGENTS.md` block is generated and re-added by `next dev`. It points to
 - **Turbopack is the default** for `dev` and `build`. `next.config.ts` uses a top-level `turbopack` key (`experimental.turbopack` is gone) with `root: process.cwd()` so a parent lockfile doesn't break local builds. A custom `webpack` config would make `next build` fail.
 - **`next lint` no longer exists.** The script is `"lint": "eslint ."` with a flat config in `eslint.config.mjs` importing `eslint-config-next/core-web-vitals`.
 - **Node 20.9+ and TypeScript 5+** are the minimum. The project pins Node `>=20.9.0` in `package.json`.
+- **Keep `baseUrl` out of `tsconfig.json`.** TypeScript 6 deprecates it (removed in TS 7), so an editor running TS 6 flags it even though the project pins `typescript@5.9.3`. `paths` (`@/*` → `./src/*`) resolves relative to the config file with `moduleResolution: "bundler"`, and Next 16 does the same (`node_modules/next/dist/lib/typescript/loadTsConfig.js`) without re-adding `baseUrl` on `next dev`.
 - `<Link>`/`<Image>` conventions come from the App Router. The one exception is the intentional plain `<img>` for TMDB posters (see `04-conventions.md`).
 
 ## Supabase and sync

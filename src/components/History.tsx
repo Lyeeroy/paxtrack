@@ -1,10 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { flatEps, todayStr, addDays, relDay } from "@/lib/episodes";
+import { flatEps, formatEpKey, todayStr, addDays, relDay } from "@/lib/episodes";
 import type { EpData, Item } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { Empty, Poster, ScreenHeader } from "./ui";
+import { Empty, Poster, ScreenHeader, SectionHeading } from "./ui";
 
 interface Entry {
   id: string;
@@ -37,7 +37,7 @@ export default function History({ items, eps, onOpen }: { items: Item[]; eps: Re
       }
       return m.get(key);
     };
-    const fmt = (key: string) => (key === "m" ? "Movie" : key.replace("x", " E").replace(/^/, "S"));
+    const fmt = (key: string) => (key === "m" ? "Movie" : formatEpKey(key));
 
     for (const r of raw) {
       const last = out[out.length - 1];
@@ -78,9 +78,9 @@ export default function History({ items, eps, onOpen }: { items: Item[]; eps: Re
           return (
             <li key={e.id + e.ts + i} className="cv">
               {header ? (
-                <h2 className="px-4 pb-1 pt-4 text-[11px] font-medium uppercase tracking-wider text-faint">
+                <SectionHeading as="h2" className="px-4 pb-1 pt-4">
                   {day === today || day === addDays(today, -1) ? relDay(day, today) : new Date(e.ts).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}
-                </h2>
+                </SectionHeading>
               ) : null}
               <Button onClick={() => onOpen(e.id)} className="flex h-auto w-full items-center gap-3 rounded-none border-0 border-b border-line/60 bg-transparent px-4 py-2 text-left font-normal text-inherit hover:bg-transparent active:bg-surface">
                 <Poster path={e.poster} title={e.title} w={32} h={46} />

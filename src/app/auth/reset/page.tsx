@@ -2,20 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ScreenHeader } from "@/components/ui";
-import { cn } from "@/lib/utils";
 import { isEmailAuth } from "@/lib/auth-config";
 import { describeAuthError, initAuth, updatePassword, useAuth } from "@/lib/auth";
 import { showToast } from "@/lib/toast";
-
-const inputClass =
-  "mt-1.5 h-11 w-full rounded-lg border-0 bg-black px-3 py-0 text-[16px] outline-none focus:ring-1 focus:ring-accent/60 focus-visible:border-transparent focus-visible:ring-1 focus-visible:ring-accent/60 md:text-[16px] dark:bg-black";
+import { AuthHomeLink, INPUT_CLASS_H11, validatePassword } from "@/components/auth-styles";
 
 export default function ResetPassword() {
   const auth = useAuth();
@@ -32,12 +28,9 @@ export default function ResetPassword() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (password.length < 8) {
-      setError("Use at least 8 characters.");
-      return;
-    }
-    if (password !== confirm) {
-      setError("Passwords don't match.");
+    const problem = validatePassword(password, confirm);
+    if (problem) {
+      setError(problem);
       return;
     }
     setBusy(true);
@@ -61,43 +54,19 @@ export default function ResetPassword() {
       ) : !auth.configured ? (
         <div className="px-6 py-12 text-center">
           <p className="text-sm text-dim">Cloud sync isn&apos;t configured for this deployment.</p>
-          <Link
-            href="/"
-            className={cn(
-              buttonVariants(),
-              "mt-6 inline-flex h-11 items-center rounded-full bg-fg px-6 text-sm font-medium text-black hover:bg-fg/90",
-            )}
-          >
-            Back to Tracker
-          </Link>
+          <AuthHomeLink className="mt-6" />
         </div>
       ) : !isEmailAuth ? (
         <div className="px-6 py-12 text-center">
           <p className="text-sm text-dim">Password reset is only available when email sign-in is enabled.</p>
           <p className="mt-2 text-xs text-faint">This deployment uses username sign-in, so there is no email to send a reset link to.</p>
-          <Link
-            href="/"
-            className={cn(
-              buttonVariants(),
-              "mt-6 inline-flex h-11 items-center rounded-full bg-fg px-6 text-sm font-medium text-black hover:bg-fg/90",
-            )}
-          >
-            Back to Tracker
-          </Link>
+          <AuthHomeLink className="mt-6" />
         </div>
       ) : !auth.user ? (
         <div className="px-6 py-12 text-center">
           <p className="text-sm text-dim">This reset link is invalid or has expired.</p>
           <p className="mt-2 text-xs text-faint">Open Settings in the app and request a new password reset email.</p>
-          <Link
-            href="/"
-            className={cn(
-              buttonVariants(),
-              "mt-6 inline-flex h-11 items-center rounded-full bg-fg px-6 text-sm font-medium text-black hover:bg-fg/90",
-            )}
-          >
-            Back to Tracker
-          </Link>
+          <AuthHomeLink className="mt-6" />
         </div>
       ) : (
         <Card className="mx-4 mt-4 gap-0 rounded-2xl bg-surface py-0 ring-0">
@@ -115,7 +84,7 @@ export default function ResetPassword() {
                   autoComplete="new-password"
                   minLength={8}
                   required
-                  className={inputClass}
+                  className={INPUT_CLASS_H11}
                 />
               </Field>
               <Field className="gap-0">
@@ -130,7 +99,7 @@ export default function ResetPassword() {
                   autoComplete="new-password"
                   minLength={8}
                   required
-                  className={inputClass}
+                  className={INPUT_CLASS_H11}
                 />
               </Field>
               {error ? (

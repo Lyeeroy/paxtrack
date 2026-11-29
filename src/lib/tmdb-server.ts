@@ -1,3 +1,5 @@
+import type { MediaType, SearchResult } from "./types";
+
 const BASE = "https://api.themoviedb.org/3";
 
 export async function tmdb<T = any>(path: string, params: Record<string, string> = {}, revalidate = 3600): Promise<T> {
@@ -12,4 +14,49 @@ export async function tmdb<T = any>(path: string, params: Record<string, string>
 export function isAnime(genreIds: number[] | undefined, lang: string | undefined, country?: string[]) {
   const animation = (genreIds ?? []).includes(16);
   return animation && (lang === "ja" || (country ?? []).includes("JP"));
+}
+
+type TmdbResult = {
+  id: number;
+  media_type?: string;
+  title?: string;
+  name?: string;
+  release_date?: string;
+  first_air_date?: string;
+  poster_path?: string | null;
+  genre_ids?: number[];
+  original_language?: string;
+  origin_country?: string[];
+};
+
+/** The one TMDB → library projection, shared by search and browse. */
+export function toSearchResult(r: TmdbResult, fallbackType?: MediaType): SearchResult | null {
+  const type = (r.media_type ?? fallbackType) as MediaType | undefined;
+  if (type !== "tv" && type !== "movie") return null;
+  return {
+    tmdbId: r.id as number,
+    type,
+    title: (r.title ?? r.name ?? "") as string,
+    year: String(r.release_date ?? r.first_air_date ?? "").slice(0, 4),
+    poster: (r.poster_path ?? null) as string | null,
+    anime: isAnime(r.genre_ids, r.original_language, r.origin_country),
+  };
+}
+
+export function positivePage(value: string | null, cap = Infinity): number {
+  const raw = Number(value ?? "1");
+  const page = Number.isFinite(raw) ? Math.max(Math.floor(raw), 1) : 1;
+  return Math.min(page, cap);
+}
+
+export function pageResponse(results: SearchResult[], data: any, page: number, cap = Infinity) {
+  return {
+    results,
+    page: (data.page as number) || page,
+    totalPages: Math.min((data.total_pages as number) || 1, cap),
+  };
+}
+
+export function jsonError(message: string, status: number) {
+  return Response.json({ error: message }, { status });
 }

@@ -1,5 +1,16 @@
 export type Status = "watching" | "planned" | "completed" | "dropped";
 export type MediaType = "tv" | "movie";
+export type Category = "discover" | "trending" | "popular" | "top-rated" | "in-cinema";
+
+/** Stable library id for a TMDB title. */
+export function itemId(type: MediaType, tmdbId: number): string {
+  return `${type}-${tmdbId}`;
+}
+
+/** Index a library snapshot by id for O(1) lookups. */
+export function byId(items: Item[]): Map<string, Item> {
+  return new Map(items.map((i) => [i.id, i]));
+}
 
 export interface Item {
   id: string; // `${type}-${tmdbId}`

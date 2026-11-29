@@ -10,14 +10,14 @@ import {
   filtersActive as discoverFiltersActive,
   type DiscoverFilters,
 } from "@/lib/discover";
-import type { Item, SearchResult } from "@/lib/types";
+import { byId, itemId, type Item, type SearchResult } from "@/lib/types";
 import { uniqueResults } from "@/lib/paged";
 import Browse from "./Browse";
 import { DiscoverFilterSheet } from "./DiscoverFilters";
 import MediaRow from "./MediaRow";
 import PullUpToLoad from "./PullUpToLoad";
 import { DEFAULT_FILTERS, filtersActive, matchesFilters, SearchFilterSheet, type SearchFilterState } from "./SearchFilters";
-import { Empty, IconClose, IconFilterList, IconSearch, ScreenHeader } from "./ui";
+import { Empty, IconClose, IconFilterList, IconSearch, LoadMoreControl, ScreenHeader } from "./ui";
 
 interface SearchPage {
   results: SearchResult[];
@@ -152,10 +152,10 @@ export default function Search({
     else setFilterOpen(true);
   }, [browsing]);
 
-  const tracked = new Map(items.map((i) => [i.id, i]));
+  const tracked = byId(items);
   // Pulling loads raw pages; if filters hide everything the user can still pull
   // for more, so canPull deliberately uses the unfiltered count.
-  const visibleResults = results.filter((r) => matchesFilters(r, tracked.get(`${r.type}-${r.tmdbId}`), filters));
+  const visibleResults = results.filter((r) => matchesFilters(r, tracked.get(itemId(r.type, r.tmdbId)), filters));
   const canPull = results.length > 0 && page < totalPages && state === "idle" && !loadingMore;
 
   // Mutually exclusive placeholder states, collapsed to one keyed node so the
@@ -277,7 +277,7 @@ export default function Search({
 
           <ul>
             {visibleResults.map((r) => {
-              const id = `${r.type}-${r.tmdbId}`;
+              const id = itemId(r.type, r.tmdbId);
               return (
                 <li key={id} className="cv px-4">
                   <MediaRow result={r} have={tracked.get(id)} onOpen={onOpen} />
@@ -286,24 +286,7 @@ export default function Search({
             })}
           </ul>
 
-          {results.length > 0 && page < totalPages ? (
-            <div className="hidden px-4 py-6 text-center sm:block">
-              {loadingMore ? (
-                <p role="status" className="text-xs text-faint">
-                  Loading more…
-                </p>
-              ) : (
-                <Button
-                  variant="ghost"
-                  data-pull-allow-click
-                  onClick={() => void loadMore()}
-                  className="h-10 rounded-full border-0 bg-surface px-4 font-normal text-[13px] text-dim hover:bg-surface hover:text-dim active:bg-raised dark:hover:bg-surface"
-                >
-                  Load more
-                </Button>
-              )}
-            </div>
-          ) : null}
+          {results.length > 0 && page < totalPages ? <LoadMoreControl loading={loadingMore} onClick={() => void loadMore()} /> : null}
         </PullUpToLoad>
       )}
       </PullUpToLoad>

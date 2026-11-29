@@ -10,7 +10,8 @@ import {
   type RefObject,
 } from "react";
 import { discoverCacheKey, discoverQuery, filtersActive, type DiscoverFilters } from "@/lib/discover";
-import type { Item, SearchResult } from "@/lib/types";
+import { snapIndex, snapJump } from "@/lib/snap";
+import { byId, itemId, type Category, type Item, type SearchResult } from "@/lib/types";
 import {
   flattenPages,
   nextSharedPage,
@@ -20,13 +21,10 @@ import {
   UNLIMITED_PAGES,
   type PagedResults,
 } from "@/lib/paged";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import MediaRow from "./MediaRow";
 import PullUpToLoad from "./PullUpToLoad";
-import { Empty } from "./ui";
-
-type Category = "discover" | "trending" | "popular" | "top-rated" | "in-cinema";
+import { Empty, LoadMoreControl, SectionHeading } from "./ui";
 
 const SHELVES: { key: Category; label: string; hint: string }[] = [
   { key: "discover", label: "Discover", hint: "Fresh finds" },
@@ -101,7 +99,7 @@ export default function Browse({
   const [active, setActive] = useState(0);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const colRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const tracked = new Map(items.map((i) => [i.id, i]));
+  const tracked = byId(items);
   const columns = useMemo(() => columnsFor(discoverFilters), [discoverFilters]);
   const firstLoad = useRef(true);
 
@@ -161,30 +159,14 @@ export default function Browse({
     const vp = viewportRef.current;
     const s = step();
     if (!vp || s <= 0) return;
-    const index = Math.max(0, Math.min(SHELVES.length - 1, Math.round(vp.scrollLeft / s)));
+    const index = snapIndex(vp, SHELVES.length, s);
     setActive((prev) => (prev === index ? prev : index));
   };
 
   const jumpTo = (index: number) => {
     const vp = viewportRef.current;
     if (!vp) return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // Snap-stop: always can trap a programmatic multi-column jump at the first
-    // page. Relax it for this scroll and restore it when the scroll ends.
-    const cols = Array.from(vp.querySelectorAll<HTMLElement>("[data-snap-col]"));
-    cols.forEach((c) => (c.style.scrollSnapStop = "normal"));
-    let done = false;
-    const restore = () => {
-      if (done) return;
-      done = true;
-      cols.forEach((c) => (c.style.scrollSnapStop = ""));
-      vp.removeEventListener("scrollend", restore);
-      window.clearTimeout(timer);
-    };
-    const timer = window.setTimeout(restore, 800);
-    vp.addEventListener("scrollend", restore);
-    vp.scrollTo({ left: index * step(), behavior: reduced ? "auto" : "smooth" });
-    if (reduced) restore();
+    snapJump(vp, "[data-snap-col]", index * step());
     setActive(index);
   };
 
@@ -397,7 +379,7 @@ export default function Browse({
         scrollRef={scrollRef}
       >
         <div className="pt-1">
-          <p className="px-4 pb-2 text-[11px] font-medium uppercase tracking-wider text-faint">Discover · filtered</p>
+          <SectionHeading className="px-4 pb-2">Discover · filtered</SectionHeading>
           {!discoverShelf?.pages[1] ? (
             <div className="px-4">
               <SkeletonRows count={6} />
@@ -405,7 +387,7 @@ export default function Browse({
           ) : discoverList.length ? (
             <ul>
               {discoverList.map((r, i) => {
-                const id = `${r.type}-${r.tmdbId}`;
+                const id = itemId(r.type, r.tmdbId);
                 return (
                   <li key={`${i}-${id}`} className="cv px-4">
                     <MediaRow result={r} have={tracked.get(id)} onOpen={openFromRow} />
@@ -417,22 +399,7 @@ export default function Browse({
             <Empty title="No matches" hint="Try changing your filters." />
           )}
           {discoverNext !== null && discoverShelf?.pages[1] ? (
-            <div className="hidden px-4 py-6 text-center sm:block">
-              {discoverLoading ? (
-                <p role="status" className="text-xs text-faint">
-                  Loading more…
-                </p>
-              ) : (
-                <Button
-                  variant="ghost"
-                  data-pull-allow-click
-                  onClick={() => void loadDiscover()}
-                  className="h-10 rounded-full border-0 bg-surface px-4 font-normal text-[13px] text-dim hover:bg-surface hover:text-dim active:bg-raised dark:hover:bg-surface"
-                >
-                  Load more
-                </Button>
-              )}
-            </div>
+            <LoadMoreControl loading={discoverLoading} onClick={() => void loadDiscover()} />
           ) : null}
         </div>
       </PullUpToLoad>
@@ -466,14 +433,14 @@ export default function Browse({
                 className="mr-2.5 w-[82%] shrink-0 snap-start snap-always"
               >
                 <div className="flex items-baseline justify-between pb-2 pr-3">
-                  <h2 className="text-[11px] font-medium uppercase tracking-wider text-faint">{s.label}</h2>
+                  <SectionHeading as="h2">{s.label}</SectionHeading>
                   <span className="text-[10px] text-faint">{s.hint}</span>
                 </div>
                 {initial ? (
                   <SkeletonRows count={6} />
                 ) : list.length ? (
                   list.map((r, index) => {
-                    const id = `${r.type}-${r.tmdbId}`;
+                    const id = itemId(r.type, r.tmdbId);
                     // TMDB repeats titles across pages, so the id alone is not
                     // unique here. Pages only append, making the position stable.
                     return <MediaRow key={`${index}-${id}`} result={r} have={tracked.get(id)} onOpen={openFromRow} />;
@@ -492,22 +459,7 @@ export default function Browse({
 
         {/* One control for all columns, outside the carousel — no per-column buttons. */}
         {next !== null ? (
-          <div className="hidden px-4 py-3 text-center sm:block">
-            {loading ? (
-              <p role="status" className="text-xs text-faint">
-                Loading more…
-              </p>
-            ) : (
-              <Button
-                variant="ghost"
-                data-pull-allow-click
-                onClick={() => void loadShared()}
-                className="h-10 rounded-full border-0 bg-surface px-4 font-normal text-[13px] text-dim hover:bg-surface hover:text-dim active:bg-raised dark:hover:bg-surface"
-              >
-                Load more
-              </Button>
-            )}
-          </div>
+          <LoadMoreControl loading={loading} onClick={() => void loadShared()} className="py-3" />
         ) : null}
 
         <div className="pointer-events-none sticky bottom-[calc(env(safe-area-inset-bottom)+4px)] z-20 mt-auto flex justify-center">

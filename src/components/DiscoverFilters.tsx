@@ -15,10 +15,7 @@ import {
   ComboboxChip,
   ComboboxChips,
   ComboboxChipsInput,
-  ComboboxContent,
-  ComboboxEmpty,
   ComboboxItem,
-  ComboboxList,
   ComboboxValue,
   useComboboxAnchor,
 } from "@/components/ui/combobox";
@@ -30,11 +27,12 @@ import {
   useDiscoverFilterHistory,
 } from "@/lib/filter-history";
 import { cn } from "@/lib/utils";
-import { Empty } from "@/components/ui";
+import { Empty, SectionHeading } from "@/components/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { History, Star, XIcon } from "lucide-react";
 import {
+  ComboboxPopup,
   FilterCombobox,
   FilterDrawer,
   FilterSection,
@@ -180,20 +178,17 @@ export function DiscoverFilterSheet({
                   )}
                 </ComboboxValue>
               </ComboboxChips>
-              <ComboboxContent anchor={genreAnchor} className="rounded-xl border-line bg-raised text-fg shadow-xl">
-                <ComboboxEmpty className="px-3 py-2 text-[13px] text-dim">No genres found.</ComboboxEmpty>
-                <ComboboxList className="max-h-[min(50dvh,20rem)]">
-                  {(option: FilterOption<string>) => (
-                    <ComboboxItem
-                      key={option.value}
-                      value={option}
-                      className="py-2.5 pr-8 pl-3 text-[15px] data-highlighted:bg-surface data-highlighted:text-fg focus:bg-surface focus:text-fg"
-                    >
-                      {option.label}
-                    </ComboboxItem>
-                  )}
-                </ComboboxList>
-              </ComboboxContent>
+              <ComboboxPopup anchor={genreAnchor} emptyLabel="No genres found.">
+                {(option: FilterOption<string>) => (
+                  <ComboboxItem
+                    key={option.value}
+                    value={option}
+                    className="py-2.5 pr-8 pl-3 text-[15px] data-highlighted:bg-surface data-highlighted:text-fg focus:bg-surface focus:text-fg"
+                  >
+                    {option.label}
+                  </ComboboxItem>
+                )}
+              </ComboboxPopup>
             </Combobox>
           </FilterSection>
   
@@ -232,7 +227,7 @@ export function DiscoverFilterSheet({
           {history.length ? (
               <>
               <div className="flex items-center justify-between gap-2 px-1 pb-2">
-                <p className="text-[11px] font-medium uppercase tracking-wider text-faint">Recent filters</p>
+                <SectionHeading>Recent filters</SectionHeading>
                 <Badge
                   variant="outline"
                   render={

@@ -1,7 +1,7 @@
-import { useSyncExternalStore } from "react";
+import { useExternalStore } from "./external-store";
 import { idbClear, idbFlush, idbGetAll, idbPut, idbPutIfNewer, idbPutMany } from "./idb";
 import { flatEps, statsFor } from "./episodes";
-import type { Backup, EpData, Item, SearchResult, Status, TitlePayload } from "./types";
+import { itemId, type Backup, type EpData, type Item, type SearchResult, type Status, type TitlePayload } from "./types";
 
 export interface Snapshot {
   items: Item[];
@@ -25,7 +25,7 @@ function emit() {
 }
 
 export function useStore(): Snapshot {
-  return useSyncExternalStore(
+  return useExternalStore(
     (cb) => {
       listeners.add(cb);
       return () => listeners.delete(cb);
@@ -102,10 +102,6 @@ export async function resetLocalData() {
 /** Increments when the local library is replaced; stale async work must stop. */
 export function getStoreEpoch() {
   return epoch;
-}
-
-export function getItem(id: string) {
-  return items.get(id);
 }
 
 /** Apply items pulled from the cloud (last-write-wins). Returns true if anything changed. */
@@ -230,7 +226,7 @@ export async function importBackup(incomingItems: Item[], incomingEps: EpData[])
 
 /** Open a search result in the detail view without adding it to the library. */
 export function createPreview(r: SearchResult): Item {
-  const id = `${r.type}-${r.tmdbId}`;
+  const id = itemId(r.type, r.tmdbId);
   const existing = items.get(id);
   // A removed title stays in the map as a deleted tombstone. Reopening it from
   // search must produce a fresh preview, otherwise edits keep it hidden forever.
@@ -292,7 +288,7 @@ function isOngoing(i: Item) {
 }
 
 export function addItem(r: SearchResult, status: Status): Item {
-  const id = `${r.type}-${r.tmdbId}`;
+  const id = itemId(r.type, r.tmdbId);
   const existing = items.get(id);
   const now = Date.now();
   const item: Item = existing
@@ -390,38 +386,4 @@ export function setSeason(id: string, season: number, on: boolean) {
       } else delete w[e.key];
     }
   });
-}
-
-/** +1: mark the next aired episode (or the movie) as watched. */
-export function markNext(id: string): boolean {
-  const item = items.get(id);
-  if (!item) return false;
-  if (item.type === "movie") {
-    if (item.watched.m) return false;
-    toggleEpisode(id, "m");
-    return true;
-  }
-  const st = statsFor(item, epsObj[id]);
-  if (!st.next) return false;
-  toggleEpisode(id, st.next.key);
-  return true;
-}
-
-/** -1: unmark the furthest watched episode. */
-export function unmarkLast(id: string): boolean {
-  const item = items.get(id);
-  if (!item) return false;
-  if (item.type === "movie") {
-    if (!item.watched.m) return false;
-    toggleEpisode(id, "m");
-    return true;
-  }
-  const eps = flatEps(epsObj[id]);
-  for (let i = eps.length - 1; i >= 0; i--) {
-    if (item.watched[eps[i].key]) {
-      toggleEpisode(id, eps[i].key);
-      return true;
-    }
-  }
-  return false;
 }

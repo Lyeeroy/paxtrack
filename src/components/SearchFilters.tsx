@@ -1,5 +1,6 @@
 "use client";
 
+import { STATUS_OPTIONS } from "@/lib/status";
 import type { Item, SearchResult, Status } from "@/lib/types";
 import { FilterCombobox, FilterDrawer, FilterSection, FilterToggle, type FilterOption } from "./FilterControls";
 
@@ -41,10 +42,7 @@ const TYPES: FilterOption<TypeFilter>[] = [
 const LIBRARIES: FilterOption<LibraryFilter>[] = [
   { value: "all", label: "Any" },
   { value: "in", label: "In library" },
-  { value: "watching", label: "Watching" },
-  { value: "planned", label: "Planned" },
-  { value: "completed", label: "Done" },
-  { value: "dropped", label: "Dropped" },
+  ...STATUS_OPTIONS.map((s) => ({ value: s.id, label: s.label })),
   { value: "out", label: "Not in library" },
 ];
 

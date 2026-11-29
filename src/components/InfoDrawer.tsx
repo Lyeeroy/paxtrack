@@ -18,6 +18,7 @@ import {
   type LinkContext,
 } from "@/lib/links";
 import type { TitleInfo } from "@/lib/refresh";
+import { snapIndex, snapJump } from "@/lib/snap";
 import { haptic, showToast } from "@/lib/toast";
 import type { Item } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -393,7 +394,7 @@ export default function InfoDrawer({
   const onScroll = () => {
     const vp = pager.current;
     if (!vp || jumping.current || vp.clientWidth <= 0) return;
-    const index = Math.max(0, Math.min(PAGES.length - 1, Math.round(vp.scrollLeft / vp.clientWidth)));
+    const index = snapIndex(vp, PAGES.length);
     const next = PAGES[index].id;
     setPage((prev) => (prev === next ? prev : next));
   };
@@ -402,25 +403,10 @@ export default function InfoDrawer({
     const vp = pager.current;
     const index = PAGES.findIndex((entry) => entry.id === id);
     if (vp && index >= 0 && vp.clientWidth > 0) {
-      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      // snap-stop: always can trap a programmatic jump past a page; relax it
-      // for this scroll and restore it when the scroll ends (as Browse does).
-      const pages = Array.from(vp.querySelectorAll<HTMLElement>("[data-snap-page]"));
-      pages.forEach((p) => (p.style.scrollSnapStop = "normal"));
       jumping.current = true;
-      let done = false;
-      const restore = () => {
-        if (done) return;
-        done = true;
+      snapJump(vp, "[data-snap-page]", index * vp.clientWidth, () => {
         jumping.current = false;
-        pages.forEach((p) => (p.style.scrollSnapStop = ""));
-        vp.removeEventListener("scrollend", restore);
-        window.clearTimeout(timer);
-      };
-      const timer = window.setTimeout(restore, 800);
-      vp.addEventListener("scrollend", restore);
-      vp.scrollTo({ left: index * vp.clientWidth, behavior: reduced ? "auto" : "smooth" });
-      if (reduced) restore();
+      });
     }
     setPage(id);
   };
@@ -573,6 +559,7 @@ export default function InfoDrawer({
         {expanded ? (
           <NavCapsule
             variant="tab"
+            idPrefix="info-drawer-tab"
             items={PAGES}
             value={page}
             onNavigate={(id) => { haptic(8); goToPage(id); }}

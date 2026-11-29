@@ -34,7 +34,7 @@ src/app/                     Route Handlers and route files (server-side)
   auth/reset/page.tsx        "Choose a new password" screen
   auth/error/page.tsx        Sign-in link failure screen
   page.tsx                   Renders <App /> — the whole app is client-side
-  layout.tsx / manifest.ts / globals.css / icon.svg / apple-icon.tsx
+  layout.tsx / manifest.ts / globals.css / icon.svg / apple-icon.png
 src/components/              All UI, every file "use client"
   App.tsx                    Shell, tab state, boot sequence, detail navigation
   Library / Detail / Search / Browse / Upcoming / History / Settings / CloudSync

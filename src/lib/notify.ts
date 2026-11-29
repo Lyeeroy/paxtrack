@@ -1,4 +1,4 @@
-import { addDays, flatEps, todayStr } from "./episodes";
+import { addDays, flatEps, formatEpKey, todayStr } from "./episodes";
 import { kvGet, kvSet } from "./idb";
 import { getStoreEpoch } from "./store";
 import type { EpData, Item } from "./types";
@@ -68,7 +68,7 @@ export function dueReleases(items: Item[], eps: Record<string, EpData>): Release
         out.push({
           id: `${it.id}:${e.key}`,
           title: it.title,
-          body: `S${e.s} E${e.e} ${e.air === today ? "airs today" : "is out"}`,
+          body: `${formatEpKey(e.key)} ${e.air === today ? "airs today" : "is out"}`,
         });
       }
     }

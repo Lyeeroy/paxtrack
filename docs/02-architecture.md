@@ -85,7 +85,7 @@ Both deduplicate through the `kv` store key `notified` (capped at 600 ids) and u
 
 ## Service worker caching (`public/sw.js`)
 
-- `SHELL` (`shell-v4`) caches `/` and other same-origin assets; bump it when icons change.
+- `SHELL` (`shell-v5`) caches `/` and other same-origin assets; bump it when icons change.
 - `STATIC` caches `/_next/static/*` cache-first; `IMAGES` caches `image.tmdb.org` posters cache-first, trimmed to 400 entries.
 - `/api/*` is deliberately not cached — data lives in IndexedDB.
 - Navigations are network-first with the cached shell as fallback; other same-origin requests are stale-while-revalidate.

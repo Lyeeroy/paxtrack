@@ -4,22 +4,17 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { quickWatch } from "@/lib/actions";
 import { flatEps, formatEp, relDay, statsFor, todayStr, type Ep } from "@/lib/episodes";
 import { cachedInfo, loadInfo, refreshItem, type TitleInfo } from "@/lib/refresh";
+import { STATUS_OPTIONS } from "@/lib/status";
 import { markUpTo, removeItem, setSeason, setStatus, toggleEpisode, unmarkFrom } from "@/lib/store";
 import { haptic, showToast } from "@/lib/toast";
-import type { EpData, Item, Status } from "@/lib/types";
+import type { EpData, Item } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import InfoDrawer from "./InfoDrawer";
 import PullUpToLoad from "./PullUpToLoad";
-import { IconBack, IconCheck, Poster, Progress, SwipeRow, TypeTag } from "./ui";
-
-const STATUSES: { id: Status; label: string }[] = [
-  { id: "watching", label: "Watching" },
-  { id: "planned", label: "Planned" },
-  { id: "completed", label: "Done" },
-  { id: "dropped", label: "Dropped" },
-];
+import { useTapAgain } from "./useTapAgain";
+import { IconBack, IconCheck, Poster, Progress, SectionHeading, SwipeRow, TypeTag } from "./ui";
 
 // shadcn's Button base adds a border, padding, a font and a press translate.
 // Neutralise those so Detail keeps its existing flat, token-styled buttons;
@@ -87,8 +82,8 @@ export default function Detail({
   onUntrack: (item: Item) => void;
 }) {
   const [season, setSeasonSel] = useState<number | null>(null);
-  const [confirm, setConfirm] = useState(false);
-  const [confirmUntrack, setConfirmUntrack] = useState(false);
+  const { armed: confirm, arm: armRemove, disarm: disarmRemove } = useTapAgain<boolean>();
+  const { armed: confirmUntrack, arm: armUntrack, disarm: disarmUntrack } = useTapAgain<boolean>();
   const [info, setInfo] = useState<TitleInfo | null>(() => cachedInfo(item.id));
   const [infoResolved, setInfoResolved] = useState(() => !!info);
   const edge = useRef<{ x: number; y: number } | null>(null);
@@ -247,7 +242,7 @@ export default function Detail({
           </div>
   
           <div role="radiogroup" aria-label="Status" className="mt-5 grid grid-cols-4 gap-1 px-4">
-            {STATUSES.map((s) => {
+            {STATUS_OPTIONS.map((s) => {
               const active = !item.preview && item.status === s.id;
               const armed = active && confirmUntrack;
               return (
@@ -257,11 +252,10 @@ export default function Detail({
                   aria-checked={active}
                   onClick={() => {
                     if (active && st.watched > 0 && !confirmUntrack) {
-                      setConfirmUntrack(true);
-                      setTimeout(() => setConfirmUntrack(false), 3000);
+                      armUntrack(true);
                       return;
                     }
-                    setConfirmUntrack(false);
+                    disarmUntrack();
                     if (active) onUntrack(item);
                     else setStatus(item.id, s.id);
                   }}
@@ -345,9 +339,9 @@ export default function Detail({
               {list.length ? (
                 <div className="mt-2">
                   <div className="flex items-center justify-between px-4 pb-1 pt-2">
-                    <p className="text-[11px] uppercase tracking-wider text-faint">
+                    <SectionHeading className="font-normal">
                       {list.filter((e) => item.watched[e.key]).length} / {list.length}
-                    </p>
+                    </SectionHeading>
                     <Button
                       variant="ghost"
                       onClick={() => setSeason(item.id, current, !seasonDone)}
@@ -376,10 +370,10 @@ export default function Detail({
               variant="ghost"
               onClick={() => {
                 if (!confirm) {
-                  setConfirm(true);
-                  setTimeout(() => setConfirm(false), 3000);
+                  armRemove(true);
                   return;
                 }
+                disarmRemove();
                 removeItem(item.id);
                 showToast(`${item.title} removed`);
                 onClose();

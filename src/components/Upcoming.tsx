@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { addDays, flatEps, formatEp, relDay, todayStr } from "@/lib/episodes";
-import { notificationsEnabled, notificationsSupported, setNotificationsEnabled } from "@/lib/notify";
+import { setNotificationsEnabled } from "@/lib/notify";
 import type { EpData, Item } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { Empty, Poster, ScreenHeader } from "./ui";
+import { useNotificationSettings } from "./useNotificationSettings";
+import { Empty, Poster, ScreenHeader, SectionHeading } from "./ui";
 
 interface Row {
   id: string;
@@ -16,14 +17,7 @@ interface Row {
 }
 
 export default function Upcoming({ items, eps, onOpen }: { items: Item[]; eps: Record<string, EpData>; onOpen: (id: string) => void }) {
-  const [notif, setNotif] = useState(false);
-  const [supported, setSupported] = useState(false);
-  useEffect(() => {
-    /* eslint-disable react-hooks/set-state-in-effect -- notification APIs only exist in the browser */
-    setNotif(notificationsEnabled());
-    setSupported(notificationsSupported());
-    /* eslint-enable react-hooks/set-state-in-effect */
-  }, []);
+  const { notif, setNotif, supported } = useNotificationSettings();
 
   const { fresh, soon } = useMemo(() => {
     const today = todayStr();
@@ -98,14 +92,14 @@ export default function Upcoming({ items, eps, onOpen }: { items: Item[]; eps: R
 
       {fresh.length ? (
         <section>
-          <h2 className="px-4 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wider text-accent">New to watch</h2>
+          <SectionHeading as="h2" tone="accent" className="px-4 pb-1 pt-3">New to watch</SectionHeading>
           <ul>{fresh.map(row)}</ul>
         </section>
       ) : null}
 
       {groups.map((g) => (
         <section key={g.date}>
-          <h2 className="px-4 pb-1 pt-4 text-[11px] font-medium uppercase tracking-wider text-faint">{relDay(g.date)}</h2>
+          <SectionHeading as="h2" className="px-4 pb-1 pt-4">{relDay(g.date)}</SectionHeading>
           <ul>{g.rows.map(row)}</ul>
         </section>
       ))}

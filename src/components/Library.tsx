@@ -3,16 +3,10 @@
 import { memo, useMemo, useState } from "react";
 import { formatEp, relDay, statsFor } from "@/lib/episodes";
 import { quickUnwatch, quickWatch } from "@/lib/actions";
+import { STATUS_OPTIONS } from "@/lib/status";
 import type { EpData, Item, Status } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Empty, IconCheck, IconPlus, Poster, Progress, ScreenHeader, SwipeRow, TypeTag } from "./ui";
-
-const FILTERS: { id: Status; label: string }[] = [
-  { id: "watching", label: "Watching" },
-  { id: "planned", label: "Planned" },
-  { id: "completed", label: "Done" },
-  { id: "dropped", label: "Dropped" },
-];
 
 let lastFilter: Status = "watching";
 
@@ -120,7 +114,7 @@ export default function Library({
         aria-label="Filter by status"
         className="no-scrollbar flex gap-1.5 overflow-x-auto overscroll-x-contain px-4 pb-3 pt-1"
       >
-        {FILTERS.map((f) => (
+        {STATUS_OPTIONS.map((f) => (
           <button
             key={f.id}
             role="tab"
@@ -147,7 +141,7 @@ export default function Library({
       ) : (
         <div>
           <Empty
-            title={items.length ? `Nothing in ${FILTERS.find((f) => f.id === filter)?.label}` : "Your library is empty"}
+            title={items.length ? `Nothing in ${STATUS_OPTIONS.find((f) => f.id === filter)?.label}` : "Your library is empty"}
             hint={items.length ? undefined : "Search for a show, anime or movie to start tracking."}
           />
           {!items.length ? (

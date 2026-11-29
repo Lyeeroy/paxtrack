@@ -1,11 +1,5 @@
 import { toast } from "@/components/ui/toast";
 
-export interface Toast {
-  id: number;
-  msg: string;
-  undo?: () => void;
-}
-
 let activeId: string | null = null;
 
 export function showToast(msg: string, undo?: () => void) {

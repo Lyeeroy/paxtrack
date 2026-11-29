@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from "react";
 import { getCurrentUser, onAuthChange } from "./auth";
+import { useExternalStore } from "./external-store";
 import { refreshStale } from "./refresh";
 import { allItemsRaw, applyRemote, onLocalChange, resetLocalData } from "./store";
 import { getSupabase, isSupabaseConfigured } from "./supabase/client";
@@ -37,7 +37,7 @@ function setState(patch: Partial<SyncState>) {
 }
 
 export function useSyncState(): SyncState {
-  return useSyncExternalStore(
+  return useExternalStore(
     (cb) => {
       listeners.add(cb);
       return () => listeners.delete(cb);

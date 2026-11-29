@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -196,6 +196,23 @@ function clearInputOnFocus(event: { currentTarget: HTMLInputElement }) {
  * values carry both the stored id and the displayed label. Tapping the field
  * wipes the label so typing starts fresh; the selection itself stays put.
  */
+/** The shared popup body for filter comboboxes: empty state + option list. */
+export function ComboboxPopup({
+  children,
+  emptyLabel = "No matches",
+  ...contentProps
+}: {
+  children: (option: FilterOption<string>) => ReactNode;
+  emptyLabel?: string;
+} & Omit<ComponentProps<typeof ComboboxContent>, "children">) {
+  return (
+    <ComboboxContent {...contentProps} className="rounded-xl border-line bg-raised text-fg shadow-xl">
+      <ComboboxEmpty className="px-3 py-2 text-[13px] text-dim">{emptyLabel}</ComboboxEmpty>
+      <ComboboxList className="max-h-[min(50dvh,20rem)]">{children}</ComboboxList>
+    </ComboboxContent>
+  );
+}
+
 export function FilterCombobox({
   label,
   value,
@@ -227,20 +244,17 @@ export function FilterCombobox({
         placeholder={options[0]?.label ?? label}
         className="h-11 w-full rounded-xl border-0 bg-raised px-1 has-[[data-slot=input-group-control]:focus-visible]:ring-1 has-[[data-slot=input-group-control]:focus-visible]:ring-accent/60 [&_[data-slot=input-group-control]]:h-11 [&_[data-slot=input-group-control]]:px-2 [&_[data-slot=input-group-control]]:pr-9 [&_[data-slot=input-group-control]]:text-[16px] [&_[data-slot=input-group-control]]:text-fg [&_[data-slot=input-group-control]]:placeholder:text-dim"
       />
-      <ComboboxContent className="rounded-xl border-line bg-raised text-fg shadow-xl">
-        <ComboboxEmpty className="px-3 py-2 text-[13px] text-dim">No matches</ComboboxEmpty>
-        <ComboboxList className="max-h-[min(50dvh,20rem)]">
-          {(option: FilterOption<string>) => (
-            <ComboboxItem
-              key={option.value}
-              value={option}
-              className="py-2.5 pr-8 pl-3 text-[15px] data-highlighted:bg-surface data-highlighted:text-fg focus:bg-surface focus:text-fg"
-            >
-              {option.label}
-            </ComboboxItem>
-          )}
-        </ComboboxList>
-      </ComboboxContent>
+      <ComboboxPopup>
+        {(option: FilterOption<string>) => (
+          <ComboboxItem
+            key={option.value}
+            value={option}
+            className="py-2.5 pr-8 pl-3 text-[15px] data-highlighted:bg-surface data-highlighted:text-fg focus:bg-surface focus:text-fg"
+          >
+            {option.label}
+          </ComboboxItem>
+        )}
+      </ComboboxPopup>
     </Combobox>
   );
 }

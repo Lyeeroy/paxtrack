@@ -87,6 +87,8 @@ create policy "Users can update their own tracked items"
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
 
+-- Kept for dashboard/manual cleanup: the app itself never issues DELETE, it
+-- tombstones rows with deleted = true via upsert (see src/lib/sync.ts).
 drop policy if exists "Users can delete their own tracked items" on public.tracked_items;
 create policy "Users can delete their own tracked items"
   on public.tracked_items

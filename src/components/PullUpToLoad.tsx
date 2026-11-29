@@ -35,16 +35,14 @@ function fillProgress(raw: number, down: boolean) {
   return Math.min(1, Math.max(0, (raw - start) / (end - start)));
 }
 
-function atBottom(scrollRef: RefObject<HTMLElement | null> | undefined) {
-  const el = scrollRef?.current;
-  if (el) return el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
-  const doc = document.documentElement;
-  return window.scrollY + window.innerHeight >= doc.scrollHeight - 1;
+function atBottom(scrollRef: RefObject<HTMLElement | null>) {
+  const el = scrollRef.current;
+  return !!el && el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
 }
 
-function atTop(scrollRef: RefObject<HTMLElement | null> | undefined) {
-  const el = scrollRef?.current;
-  return el ? el.scrollTop <= 1 : window.scrollY <= 1;
+function atTop(scrollRef: RefObject<HTMLElement | null>) {
+  const el = scrollRef.current;
+  return !!el && el.scrollTop <= 1;
 }
 
 function isTyping() {
@@ -97,8 +95,8 @@ export default function PullUpToLoad({
   allowTyping?: boolean;
   /** `up` pulls from the bottom; `down` pulls from the top. */
   direction?: "up" | "down";
-  /** Scroll container for either direction; defaults to the document. */
-  scrollRef?: RefObject<HTMLElement | null>;
+  /** The page's scroll container, used for either direction. */
+  scrollRef: RefObject<HTMLElement | null>;
   /** Used in the progressbar's aria labels. */
   actionLabel?: string;
   busyLabel?: string;
@@ -218,7 +216,7 @@ export default function PullUpToLoad({
     if (!el) return;
 
     const isDown = () => directionRef.current === "down";
-    const scrollPos = () => scrollRefRef.current?.current?.scrollTop ?? window.scrollY;
+    const scrollPos = () => scrollRefRef.current.current?.scrollTop ?? 0;
     const atEdge = () => (isDown() ? atTop(scrollRefRef.current) : atBottom(scrollRefRef.current));
 
     const onStart = (e: TouchEvent) => {

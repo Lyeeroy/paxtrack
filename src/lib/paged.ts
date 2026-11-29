@@ -1,7 +1,7 @@
-import type { SearchResult } from "@/lib/types";
+import { itemId, type SearchResult } from "@/lib/types";
 
 /** Default Browse columns stop after this many pages (100 titles at 20/page). */
-export const BROWSE_PAGE_CAP = 5;
+const BROWSE_PAGE_CAP = 5;
 
 /** Filtered Discover follows TMDB's own page count instead of an app-side cap. */
 export const UNLIMITED_PAGES = Infinity;
@@ -16,7 +16,7 @@ export interface PagedResults {
 export function uniqueResults(list: SearchResult[]): SearchResult[] {
   const seen = new Set<string>();
   return list.filter((r) => {
-    const id = `${r.type}-${r.tmdbId}`;
+    const id = itemId(r.type, r.tmdbId);
     if (seen.has(id)) return false;
     seen.add(id);
     return true;

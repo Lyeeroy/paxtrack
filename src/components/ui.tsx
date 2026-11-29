@@ -4,6 +4,7 @@ import { useRef, type ReactNode } from "react";
 import { haptic } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Empty as EmptyRoot, EmptyDescription, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Progress as ProgressRoot, ProgressIndicator, ProgressTrack } from "@/components/ui/progress";
 import type { LucideIcon } from "lucide-react";
@@ -120,6 +121,61 @@ export function ScreenHeader({ title, right, sub }: { title: string; right?: Rea
   );
 }
 
+/** The desktop-only "Load more" fallback; on phones the pull gesture owns pagination. */
+export function LoadMoreControl({
+  loading,
+  onClick,
+  className,
+}: {
+  loading: boolean;
+  onClick: () => void;
+  className?: string;
+}) {
+  return (
+    <div className={cn("hidden px-4 py-6 text-center sm:block", className)}>
+      {loading ? (
+        <p role="status" className="text-xs text-faint">
+          Loading more…
+        </p>
+      ) : (
+        <Button
+          variant="ghost"
+          data-pull-allow-click
+          onClick={onClick}
+          className="h-10 rounded-full border-0 bg-surface px-4 font-normal text-[13px] text-dim hover:bg-surface hover:text-dim active:bg-raised dark:hover:bg-surface"
+        >
+          Load more
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** The app's small uppercase section label. */
+export function SectionHeading({
+  children,
+  tone = "faint",
+  className,
+  as: Tag = "p",
+}: {
+  children: ReactNode;
+  tone?: "faint" | "accent";
+  className?: string;
+  as?: "p" | "h2" | "h3";
+}) {
+  return (
+    <Tag
+      className={cn(
+        "text-[11px] font-medium uppercase tracking-wider",
+        tone === "accent" ? "text-accent" : "text-faint",
+        className,
+      )}
+    >
+      {children}
+    </Tag>
+  );
+}
+
 export function Empty({ title, hint, icon, className }: { title: string; hint?: string; icon?: ReactNode; className?: string }) {
   return (
     <EmptyRoot
@@ -146,14 +202,12 @@ export function SwipeRow({
   onSwipeLeft,
   rightLabel,
   leftLabel,
-  className = "",
 }: {
   children: ReactNode;
   onSwipeRight?: () => void;
   onSwipeLeft?: () => void;
   rightLabel?: string;
   leftLabel?: string;
-  className?: string;
 }) {
   const content = useRef<HTMLDivElement>(null);
   const bgR = useRef<HTMLDivElement>(null);
@@ -172,7 +226,7 @@ export function SwipeRow({
   };
 
   return (
-    <div data-swipe className={`relative overflow-hidden ${className}`}>
+    <div data-swipe className="relative overflow-hidden">
       {onSwipeRight ? (
         <div ref={bgR} aria-hidden className="absolute inset-0 flex items-center bg-accent/15 px-5 text-sm font-medium text-accent opacity-0">
           {rightLabel}

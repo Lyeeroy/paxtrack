@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import { initAuth } from "@/lib/auth";
 import { checkNotifications, notificationsEnabled, registerPeriodic } from "@/lib/notify";
 import { refreshStale } from "@/lib/refresh";
+import { snapIndex, snapJump } from "@/lib/snap";
 import { discardPreview, getSnapshot, getStoreEpoch, initStore, removeItem, useStore } from "@/lib/store";
 import { startAutoSync } from "@/lib/sync";
 import { haptic, showToast } from "@/lib/toast";
@@ -180,35 +181,16 @@ export default function App() {
       cancelAnimationFrame(snapRaf.current);
       snapRaf.current = 0;
     }
-    const targetLeft = index * vp.clientWidth;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // snap-stop: always can trap a programmatic jump at the first page; relax
-    // it for this scroll and restore it when the scroll ends (as Browse does).
-    const pages = Array.from(vp.querySelectorAll<HTMLElement>("[data-snap-page]"));
-    pages.forEach((page) => (page.style.scrollSnapStop = "normal"));
     jumping.current = true;
-    let done = false;
-    let timer = 0;
-    const restore = () => {
-      if (done) return;
-      done = true;
+    let settled = false;
+    const cleanup = snapJump(vp, "[data-snap-page]", index * vp.clientWidth, () => {
+      settled = true;
       jumping.current = false;
       jumpCleanup.current = null;
       vp.style.scrollSnapType = "";
-      pages.forEach((page) => (page.style.scrollSnapStop = ""));
-      vp.removeEventListener("scrollend", restore);
-      window.clearTimeout(timer);
       setSettledTab(TABS[index].id);
-    };
-    if (Math.abs(vp.scrollLeft - targetLeft) < 1) {
-      restore();
-      return;
-    }
-    jumpCleanup.current = restore;
-    timer = window.setTimeout(restore, 800);
-    vp.addEventListener("scrollend", restore);
-    vp.scrollTo({ left: targetLeft, behavior: reduced ? "auto" : "smooth" });
-    if (reduced) restore();
+    });
+    if (!settled) jumpCleanup.current = cleanup;
   }, []);
 
   const selectTab = (id: Tab) => {
@@ -236,7 +218,7 @@ export default function App() {
   const onPagerScroll = () => {
     const vp = pager.current;
     if (!vp || vp.clientWidth <= 0) return;
-    const index = Math.max(0, Math.min(TABS.length - 1, Math.round(vp.scrollLeft / vp.clientWidth)));
+    const index = snapIndex(vp, TABS.length);
     const dir = vp.scrollLeft > lastScroll.current ? 1 : vp.scrollLeft < lastScroll.current ? -1 : 0;
     lastScroll.current = vp.scrollLeft;
     const ahead = dir === 0 ? undefined : TABS[index + dir]?.id;
@@ -255,7 +237,7 @@ export default function App() {
         cancelAnimationFrame(snapRaf.current);
         snapRaf.current = 0;
       }
-      const from = Math.max(0, Math.min(TABS.length - 1, Math.round(vp.scrollLeft / vp.clientWidth)));
+      const from = snapIndex(vp, TABS.length);
       mountPages(TABS.slice(Math.min(from, target), Math.max(from, target) + 1).map((t) => t.id));
       setTab(TABS[target].id);
 

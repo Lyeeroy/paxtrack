@@ -18,11 +18,10 @@ import {
 } from "@/lib/auth";
 import { syncNow, useSyncState } from "@/lib/sync";
 import { showToast } from "@/lib/toast";
+import { INPUT_CLASS_H10, validatePassword } from "./auth-styles";
+import { SectionHeading } from "./ui";
 
 type Mode = "signin" | "signup" | "reset";
-
-const inputClass =
-  "mt-1.5 h-10 w-full rounded-lg border-0 bg-black px-3 py-0 text-[16px] outline-none placeholder:text-faint focus:ring-1 focus:ring-accent/60 focus-visible:border-transparent focus-visible:ring-1 focus-visible:ring-accent/60 md:text-[16px] dark:bg-black";
 
 export default function CloudSync() {
   const auth = useAuth();
@@ -72,13 +71,15 @@ export default function CloudSync() {
       setError(isEmailAuth ? "Enter your email address." : "Enter a username.");
       return;
     }
-    if (mode !== "reset" && password.length < 8) {
-      setError("Use at least 8 characters for your password.");
-      return;
-    }
-    if (mode === "signup" && password !== confirm) {
-      setError("Passwords don't match.");
-      return;
+    if (mode !== "reset") {
+      const problem = validatePassword(password, mode === "signup" ? confirm : password, {
+        short: "Use at least 8 characters for your password.",
+        mismatch: "Passwords don't match.",
+      });
+      if (problem) {
+        setError(problem);
+        return;
+      }
     }
 
     const account = isEmailAuth ? raw : normalizeUsername(raw);
@@ -130,12 +131,12 @@ export default function CloudSync() {
   const submitPasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
     setPasswordError(null);
-    if (newPassword.length < 8) {
-      setPasswordError("Use at least 8 characters for your new password.");
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setPasswordError("New passwords don't match.");
+    const problem = validatePassword(newPassword, confirmPassword, {
+      short: "Use at least 8 characters for your new password.",
+      mismatch: "New passwords don't match.",
+    });
+    if (problem) {
+      setPasswordError(problem);
       return;
     }
     setPasswordBusy(true);
@@ -156,7 +157,7 @@ export default function CloudSync() {
 
   return (
     <section className="px-4 pt-5">
-      <h2 className="pb-2 text-[11px] font-medium uppercase tracking-wider text-faint">Cloud sync</h2>
+      <SectionHeading as="h2" className="pb-2">Cloud sync</SectionHeading>
 
       <div className="divide-y divide-line/70 overflow-hidden rounded-2xl bg-surface">
         {!auth.configured ? (
@@ -232,7 +233,7 @@ export default function CloudSync() {
                       onChange={(e) => setCurrentPassword(e.target.value)}
                       autoComplete="current-password"
                       required
-                      className={inputClass}
+                      className={INPUT_CLASS_H10}
                     />
                   </Field>
                   <Field className="gap-0">
@@ -247,7 +248,7 @@ export default function CloudSync() {
                       autoComplete="new-password"
                       minLength={8}
                       required
-                      className={inputClass}
+                      className={INPUT_CLASS_H10}
                     />
                   </Field>
                   <Field className="gap-0">
@@ -262,7 +263,7 @@ export default function CloudSync() {
                       autoComplete="new-password"
                       minLength={8}
                       required
-                      className={inputClass}
+                      className={INPUT_CLASS_H10}
                     />
                   </Field>
                 </FieldGroup>
@@ -312,7 +313,7 @@ export default function CloudSync() {
                   autoCapitalize="none"
                   spellCheck={false}
                   required
-                  className={inputClass}
+                  className={INPUT_CLASS_H10}
                 />
               </Field>
               {!isEmailAuth && mode === "signup" ? (
@@ -333,7 +334,7 @@ export default function CloudSync() {
                     autoComplete={mode === "signup" ? "new-password" : "current-password"}
                     minLength={8}
                     required
-                    className={inputClass}
+                    className={INPUT_CLASS_H10}
                   />
                 </Field>
               ) : null}
@@ -352,7 +353,7 @@ export default function CloudSync() {
                     autoComplete="new-password"
                     minLength={8}
                     required
-                    className={inputClass}
+                    className={INPUT_CLASS_H10}
                   />
                 </Field>
               ) : null}

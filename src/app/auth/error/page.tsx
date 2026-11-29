@@ -1,6 +1,4 @@
-import Link from "next/link";
-import { buttonVariants } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { AuthHomeLink } from "@/components/auth-styles";
 
 export const metadata = { title: "Sign-in error · Tracker" };
 
@@ -23,15 +21,7 @@ export default async function AuthError({
       <p className="mt-4 text-sm leading-relaxed text-dim">
         If you already confirmed your email, go back and sign in with your email and password.
       </p>
-      <Link
-        href="/"
-        className={cn(
-          buttonVariants(),
-          "mt-8 inline-flex h-11 items-center justify-center rounded-full bg-fg px-6 text-sm font-medium text-black hover:bg-fg active:opacity-80",
-        )}
-      >
-        Back to Tracker
-      </Link>
+      <AuthHomeLink className="mt-8" hoverClass="hover:bg-fg" />
     </main>
   );
 }

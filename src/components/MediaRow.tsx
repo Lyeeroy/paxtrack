@@ -1,50 +1,24 @@
 "use client";
 
-import { memo, useEffect, useRef, useState, type CSSProperties } from "react";
+import { memo, useState, type CSSProperties } from "react";
 import { refreshItem } from "@/lib/refresh";
+import { STATUS_OPTIONS } from "@/lib/status";
 import { addItem, createPreview, removeItem } from "@/lib/store";
 import { haptic, showToast } from "@/lib/toast";
-import type { Item, SearchResult, Status } from "@/lib/types";
+import { itemId, type Item, type SearchResult, type Status } from "@/lib/types";
+import { useTapAgain } from "./useTapAgain";
 import { IconPlus, Poster, TypeTag } from "./ui";
 
-const STATUSES: { id: Status; label: string }[] = [
-  { id: "watching", label: "Watching" },
-  { id: "planned", label: "Planned" },
-  { id: "completed", label: "Done" },
-  { id: "dropped", label: "Dropped" },
-];
-
 /** A searchable title row: the poster/name rolls out and four statuses roll in, in place. */
-function MediaRow({
-  result,
-  have,
-  onOpen,
-  className = "",
-  style,
-}: {
-  result: SearchResult;
-  have?: Item;
-  onOpen: (id: string, preview?: Item) => void;
-  className?: string;
-  style?: CSSProperties;
-}) {
+function MediaRow({ result, have, onOpen }: { result: SearchResult; have?: Item; onOpen: (id: string, preview?: Item) => void }) {
   const [expanded, setExpanded] = useState(false);
-  const [confirmStatus, setConfirmStatus] = useState<Status | null>(null);
-  const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const id = `${result.type}-${result.tmdbId}`;
-
-  useEffect(() => () => { if (confirmTimer.current) clearTimeout(confirmTimer.current); }, []);
-
-  const disarm = () => {
-    if (confirmTimer.current) clearTimeout(confirmTimer.current);
-    confirmTimer.current = null;
-    setConfirmStatus(null);
-  };
+  const { armed: confirmStatus, arm, disarm } = useTapAgain<Status>();
+  const id = itemId(result.type, result.tmdbId);
 
   const add = (status: Status) => {
     haptic();
     const item = addItem(result, status);
-    showToast(`${result.title} · added to ${STATUSES.find((s) => s.id === status)?.label}`);
+    showToast(`${result.title} · added to ${STATUS_OPTIONS.find((s) => s.id === status)?.label}`);
     void refreshItem(item);
     setExpanded(false);
   };
@@ -55,12 +29,7 @@ function MediaRow({
     const active = !!have && !have.deleted && have.status === status;
     if (active && confirmStatus !== status) {
       haptic();
-      setConfirmStatus(status);
-      if (confirmTimer.current) clearTimeout(confirmTimer.current);
-      confirmTimer.current = setTimeout(() => {
-        confirmTimer.current = null;
-        setConfirmStatus(null);
-      }, 3000);
+      arm(status);
       return;
     }
     if (active) {
@@ -85,7 +54,7 @@ function MediaRow({
   };
 
   return (
-    <div className={`border-b border-line/60 ${className}`} style={style}>
+    <div className="border-b border-line/60">
       <div className="flex items-center gap-3 py-2.5">
         <div className="relative h-16 min-w-0 flex-1" style={{ perspective: 600 }}>
           <div
@@ -116,7 +85,7 @@ function MediaRow({
             }`}
             style={back}
           >
-            {STATUSES.map((s) => {
+            {STATUS_OPTIONS.map((s) => {
               const armed = confirmStatus === s.id;
               return (
                 <button

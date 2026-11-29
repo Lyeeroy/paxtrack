@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from "react";
 import {
   DEFAULT_DISCOVER_FILTERS,
   discoverCacheKey,
@@ -8,6 +7,8 @@ import {
   normalizeFilters,
   type DiscoverFilters,
 } from "./discover";
+import { useExternalStore } from "./external-store";
+import { readStoredArray } from "./storage";
 
 const KEY = "tracker:discover-filter-history";
 /** Starred entries are never trimmed; only recent unstarred ones are capped. */
@@ -26,16 +27,11 @@ let entries: DiscoverHistoryEntry[] | null = null;
 const listeners = new Set<() => void>();
 
 function load(): DiscoverHistoryEntry[] {
-  if (typeof window === "undefined") return EMPTY;
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return EMPTY;
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return EMPTY;
-    const seen = new Set<string>();
-    const out: DiscoverHistoryEntry[] = [];
-    for (const item of parsed) {
-      if (!item || typeof item !== "object") continue;
+  const seen = new Set<string>();
+  const found = readStoredArray<DiscoverHistoryEntry>(
+    KEY,
+    (item): DiscoverHistoryEntry | null => {
+      if (!item || typeof item !== "object") return null;
       const saved = item as Partial<DiscoverHistoryEntry> & { filters?: Partial<DiscoverFilters> };
       const f = normalizeFilters({
         ...DEFAULT_DISCOVER_FILTERS,
@@ -46,22 +42,21 @@ function load(): DiscoverHistoryEntry[] {
         yearFrom: typeof saved.filters?.yearFrom === "string" ? saved.filters.yearFrom : "",
         yearTo: typeof saved.filters?.yearTo === "string" ? saved.filters.yearTo : "",
       });
-      if (!filtersActive(f)) continue;
+      if (!filtersActive(f)) return null;
       const id = discoverCacheKey(f);
-      if (seen.has(id)) continue;
+      if (seen.has(id)) return null;
       seen.add(id);
-      out.push({
+      return {
         id,
         filters: f,
         starred: saved.starred === true,
         usedAt: Number(saved.usedAt) || 0,
-      });
-    }
-    return out.sort((a, b) => b.usedAt - a.usedAt);
-  } catch {
-    // Corrupt JSON or storage disabled: an empty history is harmless.
-    return EMPTY;
-  }
+      };
+    },
+    EMPTY,
+  );
+  // Corrupt JSON or storage disabled: an empty history is harmless.
+  return found === EMPTY ? found : found.sort((a, b) => b.usedAt - a.usedAt);
 }
 
 function snapshot(): DiscoverHistoryEntry[] {
@@ -81,7 +76,7 @@ function commit(next: DiscoverHistoryEntry[]) {
 
 /** Same external-store shape as the other localStorage-backed modules. */
 export function useDiscoverFilterHistory(): DiscoverHistoryEntry[] {
-  return useSyncExternalStore(
+  return useExternalStore(
     (cb) => {
       listeners.add(cb);
       return () => {

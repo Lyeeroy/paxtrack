@@ -6,7 +6,7 @@
  * Supabase confirmation and password-reset emails.
  */
 const rawMode = (process.env.NEXT_PUBLIC_AUTH_MODE ?? "").trim().toLowerCase();
-export const authMode: "username" | "email" = rawMode === "email" ? "email" : "username";
+const authMode: "username" | "email" = rawMode === "email" ? "email" : "username";
 export const isEmailAuth = authMode === "email";
 
 /** Usernames are 3-20 characters: a letter, then letters, digits or underscores. */
@@ -22,7 +22,7 @@ export function normalizeUsername(value: string): string | null {
  * non-deliverable address from the username so no real email is needed. Email
  * confirmation must be disabled in Supabase for this mode.
  */
-export const USERNAME_EMAIL_DOMAIN = "users.example.com";
+const USERNAME_EMAIL_DOMAIN = "users.example.com";
 
 export function usernameToEmail(username: string) {
   return `${username}@${USERNAME_EMAIL_DOMAIN}`;

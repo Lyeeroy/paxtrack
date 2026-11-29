@@ -1,6 +1,6 @@
-import { useSyncExternalStore } from "react";
 import type { User } from "@supabase/supabase-js";
 import { isEmailAuth, normalizeUsername, usernameToEmail, USERNAME_HINT } from "./auth-config";
+import { useExternalStore } from "./external-store";
 import { getSupabase, isSupabaseConfigured } from "./supabase/client";
 
 /** The name shown in the UI for a signed-in account. */
@@ -47,7 +47,7 @@ function setState(patch: Partial<AuthState>) {
 }
 
 export function useAuth(): AuthState {
-  return useSyncExternalStore(
+  return useExternalStore(
     (cb) => {
       listeners.add(cb);
       return () => listeners.delete(cb);

@@ -45,11 +45,15 @@ export interface Stats {
   upcoming: Ep | null;
   /** number of aired and unwatched episodes */
   backlog: number;
-  lastAiredIdx: number;
+}
+
+/** Formats an episode key like "1x5" as "S1 E5". */
+export function formatEpKey(key: string): string {
+  return `S${key.replace("x", " E")}`;
 }
 
 export function formatEp(ep: { s: number; e: number }): string {
-  return `S${ep.s} E${ep.e}`;
+  return formatEpKey(`${ep.s}x${ep.e}`);
 }
 
 export function statsFor(item: Item, data: EpData | undefined, today = todayStr()): Stats {
@@ -64,7 +68,6 @@ export function statsFor(item: Item, data: EpData | undefined, today = todayStr(
       next: null,
       upcoming: null,
       backlog: released && !w ? 1 : 0,
-      lastAiredIdx: 0,
     };
   }
   const eps = flatEps(data);
@@ -98,7 +101,6 @@ export function statsFor(item: Item, data: EpData | undefined, today = todayStr(
     next,
     upcoming,
     backlog,
-    lastAiredIdx: last,
   };
 }
 

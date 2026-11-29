@@ -1,4 +1,4 @@
-import { flatEps, formatEp, statsFor } from "./episodes";
+import { flatEps, formatEp, formatEpKey, statsFor } from "./episodes";
 import { toggleEpisode } from "./store";
 import { showToast } from "./toast";
 import type { EpData, Item } from "./types";
@@ -33,7 +33,7 @@ export function quickUnwatch(item: Item, data: EpData | undefined) {
   }
   const k = key;
   toggleEpisode(item.id, k);
-  showToast(`${item.title} · ${k === "m" ? "Unwatched" : "Removed " + k.replace("x", " E").replace(/^/, "S")}`, () =>
+  showToast(`${item.title} · ${k === "m" ? "Unwatched" : "Removed " + formatEpKey(k)}`, () =>
     toggleEpisode(item.id, k),
   );
 }

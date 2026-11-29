@@ -1,3 +1,4 @@
+import { readStoredArray } from "./storage";
 import type { MediaType } from "./types";
 
 const CUSTOM_LINKS_KEY = "tracker:customLinks";
@@ -21,15 +22,11 @@ export interface LinkContext {
 /** Saved custom links are templates, not frozen URLs: expandTemplate() runs
  * on use so {season}/{episode} follow the library's current progress. */
 export function getCustomLinks(): string[] {
-  if (typeof window === "undefined") return EMPTY_TEMPLATES;
-  try {
-    const raw = localStorage.getItem(CUSTOM_LINKS_KEY);
-    if (!raw) return EMPTY_TEMPLATES;
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((link): link is string => typeof link === "string") : EMPTY_TEMPLATES;
-  } catch {
-    return EMPTY_TEMPLATES;
-  }
+  return readStoredArray<string>(
+    CUSTOM_LINKS_KEY,
+    (link) => (typeof link === "string" ? link : null),
+    EMPTY_TEMPLATES,
+  );
 }
 
 export function saveCustomLinks(templates: string[]) {

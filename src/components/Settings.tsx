@@ -1,8 +1,8 @@
 "use client";
 
-import { Children, Fragment, isValidElement, useEffect, useRef, useState } from "react";
+import { Children, Fragment, isValidElement, useRef, useState } from "react";
 import { parseBackup } from "@/lib/backup";
-import { notificationsEnabled, notificationsSupported, setNotificationsEnabled } from "@/lib/notify";
+import { setNotificationsEnabled } from "@/lib/notify";
 import { createBackup, importBackup, planBackupMerge, type MergePlan } from "@/lib/store";
 import { showToast } from "@/lib/toast";
 import type { EpData, Item } from "@/lib/types";
@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import CloudSync from "./CloudSync";
-import { IconCopy, IconDownload, IconUpload, ScreenHeader } from "./ui";
+import { useNotificationSettings } from "./useNotificationSettings";
+import { IconCopy, IconDownload, IconUpload, ScreenHeader, SectionHeading } from "./ui";
 
 interface PendingBackup {
   items: Item[];
@@ -29,7 +30,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   });
   return (
     <section className="px-4 pt-5">
-      <h2 className="pb-2 text-[11px] font-medium uppercase tracking-wider text-faint">{title}</h2>
+      <SectionHeading as="h2" className="pb-2">{title}</SectionHeading>
       <div className="overflow-hidden rounded-2xl bg-surface">
         {rows.map((row, i) => (
           <Fragment key={row.key}>
@@ -43,17 +44,9 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 export default function Settings() {
-  const [notif, setNotif] = useState(false);
-  const [supported, setSupported] = useState(false);
+  const { notif, setNotif, supported } = useNotificationSettings();
   const [pending, setPending] = useState<PendingBackup | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    /* eslint-disable react-hooks/set-state-in-effect -- notification APIs only exist in the browser */
-    setNotif(notificationsEnabled());
-    setSupported(notificationsSupported());
-    /* eslint-enable react-hooks/set-state-in-effect */
-  }, []);
 
   const backupJson = () => JSON.stringify(createBackup(), null, 2);
 
