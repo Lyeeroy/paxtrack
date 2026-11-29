@@ -114,7 +114,11 @@ export default function Library({
   return (
     <div>
       <ScreenHeader title="Library" sub={`${items.length} ${items.length === 1 ? "title" : "titles"}`} />
-      <div role="tablist" aria-label="Filter by status" className="no-scrollbar flex gap-1.5 overflow-x-auto px-4 pb-3 pt-1">
+      <div
+        role="tablist"
+        aria-label="Filter by status"
+        className="no-scrollbar flex gap-1.5 overflow-x-auto overscroll-x-contain px-4 pb-3 pt-1"
+      >
         {FILTERS.map((f) => (
           <button
             key={f.id}

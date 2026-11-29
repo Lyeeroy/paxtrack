@@ -7,7 +7,7 @@ import {
   useReducer,
   useRef,
   useState,
-  type TouchEvent as ReactTouchEvent,
+  type RefObject,
 } from "react";
 import { discoverCacheKey, discoverQuery, filtersActive, type DiscoverFilters } from "@/lib/discover";
 import type { Item, SearchResult } from "@/lib/types";
@@ -81,21 +81,20 @@ function SkeletonRows({ count }: { count: number }) {
 export default function Browse({
   items,
   onOpen,
-  onOverscroll,
   discoverFilters,
+  scrollRef,
 }: {
   items: Item[];
   onOpen: (id: string, preview?: Item) => void;
-  /** Drag past the first/last column moves to the adjacent tab instead. */
-  onOverscroll?: (dir: 1 | -1) => void;
   /** Active Discover filters: a non-default set turns the carousel into one full-width list. */
   discoverFilters: DiscoverFilters;
+  /** The page's vertical scroller, so the pull reads the right edge. */
+  scrollRef: RefObject<HTMLElement | null>;
 }) {
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const [active, setActive] = useState(0);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const colRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const touch = useRef<{ x: number; y: number } | null>(null);
   const tracked = new Map(items.map((i) => [i.id, i]));
   const columns = useMemo(() => columnsFor(discoverFilters), [discoverFilters]);
   const firstLoad = useRef(true);
@@ -183,24 +182,9 @@ export default function Browse({
     setActive(index);
   };
 
-  // Native scrolling handles the rubber band at the ends; only the tab change
-  // needs to be delegated, and only for a deliberate horizontal flick there.
-  const onTouchStart = (e: ReactTouchEvent<HTMLDivElement>) => {
-    const t = e.touches[0];
-    touch.current = { x: t.clientX, y: t.clientY };
-  };
-  const onTouchEnd = (e: ReactTouchEvent<HTMLDivElement>) => {
-    const start = touch.current;
-    touch.current = null;
-    const vp = viewportRef.current;
-    if (!start || !vp) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - start.x;
-    const dy = t.clientY - start.y;
-    if (Math.abs(dx) <= 70 || Math.abs(dx) <= Math.abs(dy) * 2) return;
-    if (vp.scrollLeft <= 1 && dx > 0) onOverscroll?.(-1);
-    else if (vp.scrollLeft >= vp.scrollWidth - vp.clientWidth - 1 && dx < 0) onOverscroll?.(1);
-  };
+  // The track and the tab pager are both horizontal scrollers, so a drag that
+  // reaches the first/last column chains into the pager natively. No touch
+  // handlers here: a JS side-flick used to fight the chained native scroll.
 
   const openFromRow = useCallback(
     (id: string, preview?: Item) => {
@@ -252,7 +236,12 @@ export default function Browse({
 
   if (filterOn) {
     return (
-      <PullUpToLoad canLoad={discoverNext !== null && !discoverLoading} onLoad={loadDiscover} resetKey={discoverColumn.key}>
+      <PullUpToLoad
+        canLoad={discoverNext !== null && !discoverLoading}
+        onLoad={loadDiscover}
+        resetKey={discoverColumn.key}
+        scrollRef={scrollRef}
+      >
         <div className="pt-1">
           <p className="px-4 pb-2 text-[11px] font-medium uppercase tracking-wider text-faint">Discover · filtered</p>
           {!discoverShelf?.pages[1] ? (
@@ -296,16 +285,14 @@ export default function Browse({
   }
 
   return (
-    <PullUpToLoad canLoad={canPull} onLoad={loadShared} resetKey={active}>
+    <PullUpToLoad canLoad={canPull} onLoad={loadShared} resetKey={active} scrollRef={scrollRef}>
       <div className="pt-3">
         <div
           ref={viewportRef}
           data-swipe
-          className="browse-viewport no-scrollbar flex snap-x snap-mandatory scroll-pl-4 select-none overflow-x-auto overscroll-x-contain"
+          className="browse-viewport no-scrollbar flex snap-x snap-mandatory scroll-pl-4 select-none overflow-x-auto overscroll-x-auto"
           style={{ touchAction: "pan-x pan-y" }}
           onScroll={onScroll}
-          onTouchStart={onTouchStart}
-          onTouchEnd={onTouchEnd}
           role="group"
           aria-label="Browse categories"
         >
@@ -344,8 +331,8 @@ export default function Browse({
               </div>
             );
           })}
-          {/* Lets the last column align to the scrollport start under snap. */}
-          <div className="w-[18%] shrink-0" aria-hidden />
+          {/* No trailing spacer: the track ends at the last column, so a swipe
+              there hits the edge and delegates to the next tab immediately. */}
         </div>
 
         {/* One control for all columns, outside the carousel — no per-column buttons. */}

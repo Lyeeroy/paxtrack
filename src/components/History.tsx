@@ -56,8 +56,8 @@ export default function History({ items, eps, onOpen }: { items: Item[]; eps: Re
         count: 1,
       });
     }
-    // The weekly count is intentionally computed when this view renders; it
-    // remounts when the user switches tabs.
+    // The weekly count is intentionally computed when this view renders; a
+    // store change (or the first visit) refreshes it.
     // eslint-disable-next-line react-hooks/purity
     const weekAgo = Date.now() - 7 * 86400000;
     return { entries: out, total: raw.length, week: raw.filter((r) => r.ts > weekAgo).length };

@@ -1,7 +1,7 @@
 # 0008 — Browse uses native scroll-snap, not a JS pager
 
 - Date: 2026-11-25
-- Status: accepted
+- Status: accepted — the tab-switch context is superseded by [0015](./0015-full-width-tab-pager.md); the Browse decision stands
 
 ## Context
 
@@ -20,9 +20,9 @@ Research confirmed the native model:
 **The browser owns the Browse gesture. Do not reintroduce a JS pager.**
 
 - `App.tsx` keeps `<main>` at `touchAction: "pan-x pan-y"` (not `pan-y`). Reverse this and native horizontal panning in Browse stops working.
-- `Browse.tsx` is a plain scroll container: `overflow-x-auto`, `snap-x snap-mandatory`, `overscroll-x-contain`, `no-scrollbar` and `touch-action: pan-x pan-y`. Every column has `scroll-snap-align: start` and `scroll-snap-stop: always`; that combination is the one-column cap.
-- A leading `w-4` spacer with `scroll-pl-4` reproduces the original left inset; a trailing `w-[18%]` spacer lets the last column align to the scrollport start. `GAP` must stay in sync with the column's `mr-2.5`.
-- JS is limited to what the browser cannot express: `onScroll` derives the active page for the dots, dot taps call `scrollTo({ behavior: "smooth" })` (instant under `prefers-reduced-motion`), and a >70 px horizontal flick at scroll position 0/max delegates to the adjacent tab through `onOverscroll`.
+- `Browse.tsx` is a plain scroll container: `overflow-x-auto`, `snap-x snap-mandatory`, `no-scrollbar` and `touch-action: pan-x pan-y`. Every column has `scroll-snap-align: start` and `scroll-snap-stop: always`; that combination is the one-column cap. Its `overscroll-x` was `contain` here; [0015](./0015-full-width-tab-pager.md) changed it to `auto` so a pan reaching the last column chains into the tab pager.
+- A leading `w-4` spacer with `scroll-pl-4` reproduces the original left inset; a trailing `w-[18%]` spacer lets the last column align to the scrollport start. `GAP` must stay in sync with the column's `mr-2.5`. (The trailing spacer was removed in [0015](./0015-full-width-tab-pager.md): it left blank drag space at the last column.)
+- JS is limited to what the browser cannot express: `onScroll` derives the active page for the dots, dot taps call `scrollTo({ behavior: "smooth" })` (instant under `prefers-reduced-motion`). A >70 px edge flick originally delegated to the adjacent tab through `onOverscroll`; [0015](./0015-full-width-tab-pager.md) removed it in favour of native chaining into the tab pager.
 - `scroll-snap-stop: always` can also trap a **programmatic** multi-column dot jump at the first snap point. Dot handlers relax it to `normal` for the duration of that scroll and restore it on `scrollend` (with a timeout fallback).
 - Poster rows do not shift or tilt with position — the earlier `--px` parallax was removed; it added motion without value.
 
@@ -31,5 +31,5 @@ Research confirmed the native model:
 - Momentum, flick speed and interruption handling now come from the OS and feel native on cheap phones; there is no main-thread rAF loop, no velocity estimation, and no page-commit bookkeeping in `Browse.tsx`.
 - `touch-action: pan-x pan-y` on `<main>` means other tabs' `overflow-x-auto` rows (Library/Detail chips) also become natively scrollable. That is desirable, but the screen-level tab swipe still works because there is no horizontally scrollable ancestor on those tabs for the browser to latch onto; `data-swipe` keeps Browse out of that handler.
 - Edge tab switching at the first/last column remains a small JS touch handler because native rubber-banding cannot delegate navigation. It must stay threshold-based and horizontal-only so vertical scrolling is never stolen.
-- Any future change that adds `pointermove`-driven transforms, pointer capture, or a custom fling to this component is a regression — it undoes the decision this ADR records. Verify changes on a real phone: one column per flick, natural coast, vertical page scroll over Browse, direct dot jumps, and tab change on edge flicks.
+- Any future change that adds `pointermove`-driven transforms, pointer capture, or a custom fling to this component is a regression — it undoes the decision this ADR records. Verify changes on a real phone: one column per flick, natural coast, vertical page scroll over Browse, direct dot jumps, and tab change by chaining past the first/last column.
 - See [05-gotchas.md](../05-gotchas.md) and [06-ui-design.md](../06-ui-design.md) for the constraints and UX spec.

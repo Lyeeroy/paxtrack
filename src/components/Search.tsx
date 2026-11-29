@@ -29,12 +29,13 @@ export default function Search({
   items,
   onOpen,
   inputRef,
-  onSwipeTab,
+  scrollRef,
 }: {
   items: Item[];
   onOpen: (id: string, preview?: Item) => void;
   inputRef: RefObject<HTMLInputElement | null>;
-  onSwipeTab?: (dir: 1 | -1) => void;
+  /** The page's vertical scroller, so pulls read the right edge. */
+  scrollRef: RefObject<HTMLElement | null>;
 }) {
   const cached = cache.get(lastQuery.trim());
   const [q, setQ] = useState(lastQuery);
@@ -154,6 +155,7 @@ export default function Search({
         onLoad={openFiltersFromPull}
         resetKey={`${browsing ? "browse" : "results"}:${filterOpen || discoverFilterOpen ? "open" : "closed"}`}
         direction="down"
+        scrollRef={scrollRef}
         actionLabel="open filters"
         busyLabel="Opening filters"
         indicator="chevron"
@@ -214,9 +216,9 @@ export default function Search({
       </div>
 
       {browsing ? (
-        <Browse items={items} onOpen={onOpen} onOverscroll={onSwipeTab} discoverFilters={discoverFilters} />
+        <Browse items={items} onOpen={onOpen} discoverFilters={discoverFilters} scrollRef={scrollRef} />
       ) : (
-        <PullUpToLoad canLoad={canPull} onLoad={loadMore}>
+        <PullUpToLoad canLoad={canPull} onLoad={loadMore} scrollRef={scrollRef}>
           {state === "offline" ? <Empty title="You're offline" hint="Search needs a connection. Your library works offline." /> : null}
           {state === "error" ? <Empty title="Couldn't reach TMDB" hint="Try again in a moment." /> : null}
           {state === "loading" && !results.length ? <Empty title="Searching…" /> : null}

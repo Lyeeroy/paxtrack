@@ -35,7 +35,9 @@ function fillProgress(raw: number, down: boolean) {
   return Math.min(1, Math.max(0, (raw - start) / (end - start)));
 }
 
-function atBottom() {
+function atBottom(scrollRef: RefObject<HTMLElement | null> | undefined) {
+  const el = scrollRef?.current;
+  if (el) return el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
   const doc = document.documentElement;
   return window.scrollY + window.innerHeight >= doc.scrollHeight - 1;
 }
@@ -93,9 +95,9 @@ export default function PullUpToLoad({
   className?: string;
   /** Let the gesture start while a text field inside the wrapper has focus. */
   allowTyping?: boolean;
-  /** `up` pulls from the document bottom; `down` pulls from a scroll container's top. */
+  /** `up` pulls from the bottom; `down` pulls from the top. */
   direction?: "up" | "down";
-  /** Scroll container for `down`; defaults to the document. */
+  /** Scroll container for either direction; defaults to the document. */
   scrollRef?: RefObject<HTMLElement | null>;
   /** Used in the progressbar's aria labels. */
   actionLabel?: string;
@@ -216,11 +218,8 @@ export default function PullUpToLoad({
     if (!el) return;
 
     const isDown = () => directionRef.current === "down";
-    const scrollPos = () =>
-      isDown()
-        ? (scrollRefRef.current?.current?.scrollTop ?? window.scrollY)
-        : window.scrollY;
-    const atEdge = () => (isDown() ? atTop(scrollRefRef.current) : atBottom());
+    const scrollPos = () => scrollRefRef.current?.current?.scrollTop ?? window.scrollY;
+    const atEdge = () => (isDown() ? atTop(scrollRefRef.current) : atBottom(scrollRefRef.current));
 
     const onStart = (e: TouchEvent) => {
       if (e.touches.length !== 1 || busyRef.current || !canLoadRef.current)
@@ -400,8 +399,8 @@ export default function PullUpToLoad({
     return () => document.removeEventListener("visibilitychange", onHide);
   }, [springBack]);
 
-  // Search is hidden (not unmounted) on a tab switch. The portal lives on body,
-  // so it must hide itself when its own subtree is no longer rendered.
+  // Pages stay mounted off-screen on a tab switch. The portal lives on body, so
+  // it must hide itself when its own subtree is no longer visible.
   useEffect(() => {
     const el = rootRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
