@@ -104,8 +104,10 @@ export default function App() {
     setInfoOpen(true);
   }, [detailId, previewItem, infoOpen]);
   const closeInfo = useCallback(() => {
+    // Close the sheet on this tick: waiting for `popstate` to flip `open` can
+    // let Base UI settle the sheet back before its exit animation runs.
+    setInfoOpen(false);
     if (window.history.state?.info) window.history.back();
-    else setInfoOpen(false);
   }, []);
   const close = useCallback(() => {
     if (infoOpen) {
@@ -383,7 +385,13 @@ export default function App() {
               >
                 <div
                   ref={scrollRefs[id]}
-                  className="no-scrollbar h-full overflow-y-auto overscroll-y-contain pb-[calc(env(safe-area-inset-bottom)+96px)]"
+                  className={`no-scrollbar h-full overflow-y-auto overscroll-y-contain ${
+                    // Search ends with the sticky Browse dots, so it needs less
+                    // clearance below the last row than the other tabs.
+                    id === "search"
+                      ? "pb-[calc(env(safe-area-inset-bottom)+68px)]"
+                      : "pb-[calc(env(safe-area-inset-bottom)+96px)]"
+                  }`}
                   style={{ touchAction: "pan-x pan-y" }}
                 >
                   {mounted.includes(id) ? (
@@ -399,7 +407,6 @@ export default function App() {
                         scrollRef={searchScroll}
                         pagerRef={pager}
                         onSettleTab={settlePage}
-                        isActive={tab === "search"}
                       />
                     ) : id === "history" ? (
                       <History items={items} eps={eps} onOpen={open} />

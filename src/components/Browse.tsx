@@ -9,7 +9,6 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { createPortal } from "react-dom";
 import { discoverCacheKey, discoverQuery, filtersActive, type DiscoverFilters } from "@/lib/discover";
 import type { Item, SearchResult } from "@/lib/types";
 import {
@@ -88,7 +87,6 @@ export default function Browse({
   scrollRef,
   pagerRef,
   onSettleTab,
-  isActive = true,
 }: {
   items: Item[];
   onOpen: (id: string, preview?: Item) => void;
@@ -98,13 +96,9 @@ export default function Browse({
   scrollRef: RefObject<HTMLElement | null>;
   pagerRef?: RefObject<HTMLDivElement | null>;
   onSettleTab?: (target: number, releaseVx: number) => void;
-  isActive?: boolean;
 }) {
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const [active, setActive] = useState(0);
-  const [portalReady, setPortalReady] = useState(false);
-  /* eslint-disable-next-line react-hooks/set-state-in-effect -- the portal needs the DOM */
-  useEffect(() => setPortalReady(true), []);
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const colRefs = useRef<(HTMLDivElement | null)[]>([]);
   const tracked = new Map(items.map((i) => [i.id, i]));
@@ -396,6 +390,7 @@ export default function Browse({
   if (filterOn) {
     return (
       <PullUpToLoad
+        className="flex flex-1 flex-col"
         canLoad={discoverNext !== null && !discoverLoading}
         onLoad={loadDiscover}
         resetKey={discoverColumn.key}
@@ -445,8 +440,8 @@ export default function Browse({
   }
 
   return (
-    <PullUpToLoad canLoad={canPull} onLoad={loadShared} resetKey={active} scrollRef={scrollRef}>
-      <div className="pt-3">
+    <PullUpToLoad className="flex flex-1 flex-col" canLoad={canPull} onLoad={loadShared} resetKey={active} scrollRef={scrollRef}>
+      <div className="flex flex-1 flex-col pt-3">
         <div
           ref={viewportRef}
           data-swipe
@@ -515,9 +510,7 @@ export default function Browse({
           </div>
         ) : null}
 
-        {portalReady && isActive
-          ? createPortal(
-              <div className="browse-dots pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+76px)] z-20 flex justify-center">
+        <div className="pointer-events-none sticky bottom-[calc(env(safe-area-inset-bottom)+4px)] z-20 mt-auto flex justify-center">
           <div className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 backdrop-blur-sm">
             {SHELVES.map((s, i) => (
               <button
@@ -529,10 +522,7 @@ export default function Browse({
               />
             ))}
           </div>
-        </div>,
-              document.body,
-            )
-          : null}
+        </div>
       </div>
     </PullUpToLoad>
   );

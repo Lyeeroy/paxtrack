@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -35,7 +36,6 @@ export default function Search({
   scrollRef,
   pagerRef,
   onSettleTab,
-  isActive = true,
 }: {
   items: Item[];
   onOpen: (id: string, preview?: Item) => void;
@@ -44,7 +44,6 @@ export default function Search({
   scrollRef: RefObject<HTMLElement | null>;
   pagerRef?: RefObject<HTMLDivElement | null>;
   onSettleTab?: (target: number, releaseVx: number) => void;
-  isActive?: boolean;
 }) {
   const cached = cache.get(lastQuery.trim());
   const [q, setQ] = useState(lastQuery);
@@ -59,6 +58,7 @@ export default function Search({
   const [filterOpen, setFilterOpen] = useState(false);
   const [discoverFilters, setDiscoverFilters] = useState<DiscoverFilters>(DEFAULT_DISCOVER_FILTERS);
   const [discoverFilterOpen, setDiscoverFilterOpen] = useState(false);
+  const reduce = useReducedMotion() ?? false;
   const browsing = !q.trim();
   const headerFilterActive = browsing ? discoverFiltersActive(discoverFilters) : filtersActive(filters);
   const closeSheets = () => {
@@ -79,7 +79,9 @@ export default function Search({
     setResults(hit?.results ?? []);
     setPage(hit?.page ?? 0);
     setTotalPages(hit?.totalPages ?? 0);
-    setState("idle");
+    // Show "Searching…" through the debounce too; flickering "No results" →
+    // "Searching…" inside 200 ms is unreadable and delays nothing.
+    setState(key && !hit ? "loading" : "idle");
     /* eslint-enable react-hooks/set-state-in-effect */
     // An empty query shows the Browse columns, not a vertical trending list.
     if (!key || hit) return;
@@ -156,10 +158,32 @@ export default function Search({
   const visibleResults = results.filter((r) => matchesFilters(r, tracked.get(`${r.type}-${r.tmdbId}`), filters));
   const canPull = results.length > 0 && page < totalPages && state === "idle" && !loadingMore;
 
+  // Mutually exclusive placeholder states, collapsed to one keyed node so the
+  // entrance animation swaps them without touching the results list.
+  let emptyKey: string | null = null;
+  let emptyNode: ReactNode = null;
+  if (state === "offline") {
+    emptyKey = "offline";
+    emptyNode = <Empty title="You're offline" hint="Search needs a connection. Your library works offline." />;
+  } else if (state === "error") {
+    emptyKey = "error";
+    emptyNode = <Empty title="Couldn't reach TMDB" hint="Try again in a moment." />;
+  } else if (state === "loading" && !results.length) {
+    emptyKey = "searching";
+    emptyNode = <Empty title="Searching…" />;
+  } else if (state === "idle" && !results.length) {
+    emptyKey = "no-results";
+    emptyNode = <Empty title="No results" />;
+  } else if (state === "idle" && results.length && !visibleResults.length) {
+    emptyKey = "no-matches";
+    emptyNode = <Empty title="No matches" hint="Try changing your filters." />;
+  }
+
   return (
-    <div>
+    <div className="flex min-h-full flex-col">
       {/* Pull down from the top: the whole Search screen lifts, chevron opens filters. */}
       <PullUpToLoad
+        className="flex flex-1 flex-col"
         canLoad={!filterOpen && !discoverFilterOpen}
         onLoad={openFiltersFromPull}
         resetKey={`${browsing ? "browse" : "results"}:${filterOpen || discoverFilterOpen ? "open" : "closed"}`}
@@ -235,16 +259,20 @@ export default function Search({
           scrollRef={scrollRef}
           pagerRef={pagerRef}
           onSettleTab={onSettleTab}
-          isActive={isActive}
         />
       ) : (
         <PullUpToLoad canLoad={canPull} onLoad={loadMore} scrollRef={scrollRef}>
-          {state === "offline" ? <Empty title="You're offline" hint="Search needs a connection. Your library works offline." /> : null}
-          {state === "error" ? <Empty title="Couldn't reach TMDB" hint="Try again in a moment." /> : null}
-          {state === "loading" && !results.length ? <Empty title="Searching…" /> : null}
-          {state === "idle" && !results.length ? <Empty title="No results" /> : null}
-          {state === "idle" && results.length && !visibleResults.length ? (
-            <Empty title="No matches" hint="Try changing your filters." />
+          {/* Entrance only: an exiting placeholder would sit over live rows and
+              delay the instant feedback this app is built around. */}
+          {emptyKey ? (
+            <motion.div
+              key={emptyKey}
+              initial={{ opacity: 0, y: reduce ? 0 : 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: reduce ? 0 : 0.16, ease: "easeOut" }}
+            >
+              {emptyNode}
+            </motion.div>
           ) : null}
 
           <ul>

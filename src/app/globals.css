@@ -110,15 +110,6 @@ button {
   z-index: 42;
 }
 
-
-/* The dots are sticky inside the transformed subtree; fade them while pulling. */
-.browse-dots {
-  transition: opacity 140ms ease-out;
-}
-[data-pulling] .browse-dots {
-  opacity: 0;
-}
-
 @keyframes slide-in {
   from {
     transform: translateX(24px);
