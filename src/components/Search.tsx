@@ -30,12 +30,16 @@ export default function Search({
   onOpen,
   inputRef,
   scrollRef,
+  pagerRef,
+  onSettleTab,
 }: {
   items: Item[];
   onOpen: (id: string, preview?: Item) => void;
   inputRef: RefObject<HTMLInputElement | null>;
   /** The page's vertical scroller, so pulls read the right edge. */
   scrollRef: RefObject<HTMLElement | null>;
+  pagerRef?: RefObject<HTMLDivElement | null>;
+  onSettleTab?: (target: number, releaseVx: number) => void;
 }) {
   const cached = cache.get(lastQuery.trim());
   const [q, setQ] = useState(lastQuery);
@@ -216,7 +220,14 @@ export default function Search({
       </div>
 
       {browsing ? (
-        <Browse items={items} onOpen={onOpen} discoverFilters={discoverFilters} scrollRef={scrollRef} />
+        <Browse
+          items={items}
+          onOpen={onOpen}
+          discoverFilters={discoverFilters}
+          scrollRef={scrollRef}
+          pagerRef={pagerRef}
+          onSettleTab={onSettleTab}
+        />
       ) : (
         <PullUpToLoad canLoad={canPull} onLoad={loadMore} scrollRef={scrollRef}>
           {state === "offline" ? <Empty title="You're offline" hint="Search needs a connection. Your library works offline." /> : null}

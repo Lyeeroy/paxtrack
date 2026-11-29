@@ -80,25 +80,6 @@ export default function App() {
   const jumpCleanup = useRef<(() => void) | null>(null);
   const snapRaf = useRef(0);
   const lastScroll = useRef(0);
-  // Native paging wins when the browser gives the pager the gesture. A swipe
-  // that starts with a little vertical drift can get locked to the page's
-  // vertical scroller instead, and Browse's nested snap track can trap drags
-  // at its first/last column; this assist rescues those cases.
-  const pageAssist = useRef<{
-    id: number;
-    x: number;
-    y: number;
-    left: number;
-    claimLeft: number;
-    claimX: number;
-    lastX: number;
-    lastT: number;
-    vx: number;
-    active: boolean;
-    eligible: boolean;
-    edge: "left" | "right" | "both" | null;
-  } | null>(null);
-  const suppressAssistClick = useRef(0);
 
   useEffect(() => {
     tabRef.current = tab;
@@ -204,6 +185,18 @@ export default function App() {
     });
   }, []);
 
+  // Pre-mount immediate neighbors once settled so swiping into an adjacent
+  // tab never mounts a component mid-gesture (keeps 60/120 fps on the swipe).
+  useEffect(() => {
+    if (!ready) return;
+    const idx = TABS.findIndex((t) => t.id === settledTab);
+    if (idx < 0) return;
+    const neighbors = [TABS[idx - 1]?.id, TABS[idx + 1]?.id].filter((id): id is Tab => !!id);
+    if (!neighbors.length) return;
+    const t = window.setTimeout(() => mountPages(neighbors), 150);
+    return () => window.clearTimeout(t);
+  }, [ready, settledTab, mountPages]);
+
   const scrollToPage = useCallback((index: number) => {
     const vp = pager.current;
     if (!vp || vp.clientWidth <= 0) return;
@@ -280,141 +273,19 @@ export default function App() {
     if (id !== tab) setTab(id);
   };
 
-  // A nested vertical scroller can lock a swipe to the vertical axis before the
-  // pager sees it (most often on Search, whose whole page scrolls), and Browse's
-  // nested snap-mandatory track can trap horizontal drags at its first/last
-  // column instead of chaining out. Native panning still handles clean swipes;
-  // this listener rescues locked-axis swipes and Browse edge escapes, tracking
-  // 1:1 and handing the finish back to scrollToPage while snap stays off until
-  // the scroll settles.
-  useEffect(() => {
-    const vp = pager.current;
-    if (!ready || !vp) return;
-
-    const ownsHorizontal = (
-      target: EventTarget | null,
-    ): { ok: boolean; edge: "left" | "right" | "both" | null } => {
-      const el = target as HTMLElement | null;
-      if (!el || !vp.contains(el)) return { ok: false, edge: null };
-      if (el.closest("input, textarea, select, [contenteditable='true']")) {
-        return { ok: false, edge: null };
-      }
-      // Swipe rows (not Browse's carousel) always own their horizontal gestures.
-      if (el.closest("[data-swipe]:not(.browse-viewport)")) {
-        return { ok: false, edge: null };
-      }
-      for (let n: HTMLElement | null = el; n && n !== vp; n = n.parentElement) {
-        const ox = getComputedStyle(n).overflowX;
-        if ((ox === "auto" || ox === "scroll") && n.scrollWidth > n.clientWidth + 1) {
-          if (n.classList.contains("browse-viewport")) {
-            const atLeft = n.scrollLeft <= 2;
-            const atRight = n.scrollLeft >= n.scrollWidth - n.clientWidth - 2;
-            if (!atLeft && !atRight) return { ok: false, edge: null };
-            return {
-              ok: true,
-              edge: atLeft && atRight ? "both" : atLeft ? "left" : "right",
-            };
-          }
-          return { ok: false, edge: null };
-        }
-      }
-      return { ok: true, edge: null };
-    };
-
-    const onStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1) {
-        pageAssist.current = null;
-        return;
-      }
-      // A finger down immediately cancels any in-progress programmatic nav jump
-      // or settle animation so the user's touch takes control immediately.
+  const settlePage = useCallback(
+    (target: number, releaseVx: number) => {
+      const vp = pager.current;
+      if (!vp || vp.clientWidth <= 0) return;
+      jumpCleanup.current?.();
       if (snapRaf.current) {
         cancelAnimationFrame(snapRaf.current);
         snapRaf.current = 0;
-        jumping.current = false;
-        vp.style.scrollSnapType = "";
       }
-      if (jumping.current) jumpCleanup.current?.();
-      const own = ownsHorizontal(e.target);
-      if (!own.ok) {
-        pageAssist.current = null;
-        return;
-      }
-      const t = e.touches[0];
-      pageAssist.current = {
-        id: t.identifier,
-        x: t.clientX,
-        y: t.clientY,
-        left: vp.scrollLeft,
-        claimLeft: vp.scrollLeft,
-        claimX: t.clientX,
-        lastX: t.clientX,
-        lastT: e.timeStamp,
-        vx: 0,
-        active: false,
-        eligible: true,
-        edge: own.edge,
-      };
-    };
+      const from = Math.max(0, Math.min(TABS.length - 1, Math.round(vp.scrollLeft / vp.clientWidth)));
+      mountPages(TABS.slice(Math.min(from, target), Math.max(from, target) + 1).map((t) => t.id));
+      setTab(TABS[target].id);
 
-    const onMove = (e: TouchEvent) => {
-      const a = pageAssist.current;
-      if (!a || e.touches.length !== 1) return;
-      const t = e.touches[0];
-      if (t.identifier !== a.id) return;
-      const dx = t.clientX - a.x;
-      const dy = t.clientY - a.y;
-
-      if (!a.active) {
-        // The browser is already panning the pager: let it keep the gesture.
-        if (Math.abs(vp.scrollLeft - a.left) > 1) {
-          a.eligible = false;
-          return;
-        }
-        if (!a.eligible) return;
-        const absX = Math.abs(dx);
-        const absY = Math.abs(dy);
-        // Inside Browse at an edge, decide at ~8px before Browse latches;
-        // elsewhere, wait until 14px so native compositor snap wins first.
-        const slop = a.edge ? 8 : 14;
-        if (absX < slop && absY < 8) return;
-        if (absY >= 8 && absX <= absY * 1.15) {
-          a.eligible = false;
-          return;
-        }
-        if (absX < slop) return;
-        // Inside Browse at an edge, inward drags belong to Browse itself.
-        if (a.edge === "left" && dx < 0) {
-          a.eligible = false;
-          return;
-        }
-        if (a.edge === "right" && dx > 0) {
-          a.eligible = false;
-          return;
-        }
-        // If the browser already locked a native scroller, don't fight it.
-        if (!e.cancelable) {
-          a.eligible = false;
-          return;
-        }
-        a.active = true;
-        vp.style.scrollSnapType = "none";
-        a.claimLeft = vp.scrollLeft;
-        a.claimX = t.clientX;
-        a.lastX = t.clientX;
-        a.lastT = e.timeStamp;
-      }
-
-      if (e.cancelable) e.preventDefault();
-      const dt = Math.max(1, e.timeStamp - a.lastT);
-      a.vx = (t.clientX - a.lastX) / dt;
-      a.lastX = t.clientX;
-      a.lastT = e.timeStamp;
-      const max = vp.scrollWidth - vp.clientWidth;
-      vp.scrollLeft = Math.max(0, Math.min(max, a.claimLeft - (t.clientX - a.claimX)));
-    };
-
-    const settlePage = (target: number, releaseVx: number) => {
       const targetLeft = target * vp.clientWidth;
       const startLeft = vp.scrollLeft;
       const dist = targetLeft - startLeft;
@@ -430,9 +301,7 @@ export default function App() {
         done();
         return;
       }
-      // Continue smoothly from the finger's release velocity using a cubic
-      // Hermite spline (no overshoot, no restart from zero speed).
-      const rawV = -releaseVx; // finger left (vx < 0) => scrollLeft increases
+      const rawV = -releaseVx;
       const sameDir = rawV * dist > 0;
       const duration = Math.max(160, Math.min(250, Math.abs(dist) / Math.max(0.7, sameDir ? Math.abs(rawV) : 0.9)));
       const maxV = (2 * Math.abs(dist)) / duration;
@@ -455,43 +324,35 @@ export default function App() {
         }
       };
       snapRaf.current = requestAnimationFrame(tick);
-    };
+    },
+    [mountPages],
+  );
 
-    const finish = (cancelled: boolean) => {
-      const a = pageAssist.current;
-      pageAssist.current = null;
-      if (!a?.active) return;
-      suppressAssistClick.current = Date.now() + 350;
-      const width = vp.clientWidth;
-      const from = Math.max(0, Math.min(TABS.length - 1, Math.round(a.left / width)));
-      let target = from;
-      // Count the pre-claim slop too, so a ~half-page drag still advances.
-      const travel = a.lastX - a.x;
-      if (Math.abs(travel) > width / 2) target = from + (travel < 0 ? 1 : -1);
-      else if (Math.abs(a.vx) > 0.35 && Math.abs(travel) > 12) target = from + (a.vx < 0 ? 1 : -1);
-      target = Math.max(0, Math.min(TABS.length - 1, cancelled ? from : target));
-      mountPages(TABS.slice(Math.min(from, target), Math.max(from, target) + 1).map((t) => t.id));
-      setTab(TABS[target].id);
-      settlePage(target, cancelled ? 0 : a.vx);
-    };
+  // Keep the pager purely native on the compositor (no non-passive touchmove on
+  // the pager itself). Only cancel in-flight animations on touchstart, sync
+  // settled state on scrollend, and keep scrollLeft aligned on resize.
+  useEffect(() => {
+    const vp = pager.current;
+    if (!ready || !vp) return;
 
-    const onEnd = () => finish(false);
-    const onCancel = () => finish(true);
-    const onClick = (e: MouseEvent) => {
-      if (Date.now() < suppressAssistClick.current) {
-        e.preventDefault();
-        e.stopPropagation();
+    const onStart = () => {
+      if (snapRaf.current) {
+        cancelAnimationFrame(snapRaf.current);
+        snapRaf.current = 0;
+        jumping.current = false;
+        vp.style.scrollSnapType = "";
       }
+      if (jumping.current) jumpCleanup.current?.();
     };
     const onScrollEnd = () => {
-      if (jumping.current || pageAssist.current?.active || vp.clientWidth <= 0) return;
+      if (jumping.current || snapRaf.current || vp.clientWidth <= 0) return;
       const index = Math.max(0, Math.min(TABS.length - 1, Math.round(vp.scrollLeft / vp.clientWidth)));
       const id = TABS[index].id;
       setTab(id);
       setSettledTab(id);
     };
     const ro = new ResizeObserver(() => {
-      if (jumping.current || pageAssist.current?.active || vp.clientWidth <= 0) return;
+      if (jumping.current || snapRaf.current || vp.clientWidth <= 0) return;
       const index = Math.max(0, TABS.findIndex((t) => t.id === tabRef.current));
       const targetLeft = index * vp.clientWidth;
       if (Math.abs(vp.scrollLeft - targetLeft) > 1) {
@@ -500,12 +361,7 @@ export default function App() {
       }
     });
     ro.observe(vp);
-
     vp.addEventListener("touchstart", onStart, { passive: true });
-    vp.addEventListener("touchmove", onMove, { passive: false });
-    vp.addEventListener("touchend", onEnd, { passive: true });
-    vp.addEventListener("touchcancel", onCancel, { passive: true });
-    vp.addEventListener("click", onClick, true);
     vp.addEventListener("scrollend", onScrollEnd);
     return () => {
       ro.disconnect();
@@ -514,14 +370,10 @@ export default function App() {
         snapRaf.current = 0;
       }
       vp.removeEventListener("touchstart", onStart);
-      vp.removeEventListener("touchmove", onMove);
-      vp.removeEventListener("touchend", onEnd);
-      vp.removeEventListener("touchcancel", onCancel);
-      vp.removeEventListener("click", onClick, true);
       vp.removeEventListener("scrollend", onScrollEnd);
       vp.style.scrollSnapType = "";
     };
-  }, [ready, scrollToPage, mountPages]);
+  }, [ready]);
 
   const scrollRefs: Record<Tab, RefObject<HTMLDivElement | null>> = {
     library: libraryScroll,
@@ -574,6 +426,8 @@ export default function App() {
                         onOpen={open}
                         inputRef={searchInput}
                         scrollRef={searchScroll}
+                        pagerRef={pager}
+                        onSettleTab={settlePage}
                       />
                     ) : id === "history" ? (
                       <History items={items} eps={eps} onOpen={open} />

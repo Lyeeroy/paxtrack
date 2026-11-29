@@ -83,6 +83,8 @@ export default function Browse({
   onOpen,
   discoverFilters,
   scrollRef,
+  pagerRef,
+  onSettleTab,
 }: {
   items: Item[];
   onOpen: (id: string, preview?: Item) => void;
@@ -90,6 +92,8 @@ export default function Browse({
   discoverFilters: DiscoverFilters;
   /** The page's vertical scroller, so the pull reads the right edge. */
   scrollRef: RefObject<HTMLElement | null>;
+  pagerRef?: RefObject<HTMLDivElement | null>;
+  onSettleTab?: (target: number, releaseVx: number) => void;
 }) {
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const [active, setActive] = useState(0);
@@ -204,6 +208,153 @@ export default function Browse({
   const loading = next !== null && columns.some((c) => inflight.has(keyOf(c.key, next)));
   const canPull = next !== null && !loading;
   const filterOn = filtersActive(discoverFilters);
+  const onSettleRef = useRef(onSettleTab);
+  useEffect(() => {
+    onSettleRef.current = onSettleTab;
+  }, [onSettleTab]);
+
+  // Nested snap-mandatory tracks don't reliably chain overscroll out to the
+  // outer tab pager on mobile. Only attach this edge-escape listener on the
+  // first/last column so middle columns stay 100% pure compositor scroll-snap.
+  useEffect(() => {
+    const el = viewportRef.current;
+    const pager = pagerRef?.current;
+    const settle = onSettleRef.current;
+    if (filterOn || !el || !pager || !settle) return;
+    if (active !== 0 && active !== SHELVES.length - 1) return;
+
+    let suppressClick = 0;
+    let drag: {
+      id: number;
+      x: number;
+      y: number;
+      left: number;
+      claimLeft: number;
+      claimX: number;
+      lastX: number;
+      lastT: number;
+      vx: number;
+      active: boolean;
+      eligible: boolean;
+      edge: "left" | "right" | "both";
+    } | null = null;
+
+    const onStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) {
+        drag = null;
+        return;
+      }
+      const atLeft = el.scrollLeft <= 2;
+      const atRight = el.scrollLeft >= el.scrollWidth - el.clientWidth - 2;
+      if (!atLeft && !atRight) {
+        drag = null;
+        return;
+      }
+      const t = e.touches[0];
+      drag = {
+        id: t.identifier,
+        x: t.clientX,
+        y: t.clientY,
+        left: pager.scrollLeft,
+        claimLeft: pager.scrollLeft,
+        claimX: t.clientX,
+        lastX: t.clientX,
+        lastT: e.timeStamp,
+        vx: 0,
+        active: false,
+        eligible: true,
+        edge: atLeft && atRight ? "both" : atLeft ? "left" : "right",
+      };
+    };
+
+    const onMove = (e: TouchEvent) => {
+      const d = drag;
+      if (!d || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      if (t.identifier !== d.id) return;
+      const dx = t.clientX - d.x;
+      const dy = t.clientY - d.y;
+
+      if (!d.active) {
+        if (!d.eligible) return;
+        const absX = Math.abs(dx);
+        const absY = Math.abs(dy);
+        if (absX < 8 && absY < 8) return;
+        if (absX <= absY * 1.15) {
+          d.eligible = false;
+          return;
+        }
+        if (d.edge === "left" && dx < 0) {
+          d.eligible = false;
+          return;
+        }
+        if (d.edge === "right" && dx > 0) {
+          d.eligible = false;
+          return;
+        }
+        if (!e.cancelable) {
+          d.eligible = false;
+          return;
+        }
+        d.active = true;
+        pager.style.scrollSnapType = "none";
+        d.claimLeft = pager.scrollLeft;
+        d.claimX = d.x;
+        d.lastX = t.clientX;
+        d.lastT = e.timeStamp;
+      }
+
+      if (e.cancelable) e.preventDefault();
+      const dt = Math.max(1, e.timeStamp - d.lastT);
+      d.vx = (t.clientX - d.lastX) / dt;
+      d.lastX = t.clientX;
+      d.lastT = e.timeStamp;
+      const max = pager.scrollWidth - pager.clientWidth;
+      pager.scrollLeft = Math.max(0, Math.min(max, d.claimLeft - (t.clientX - d.claimX)));
+    };
+
+    const finish = (cancelled: boolean) => {
+      const d = drag;
+      drag = null;
+      if (!d?.active) return;
+      suppressClick = Date.now() + 350;
+      const width = pager.clientWidth;
+      if (width <= 0) {
+        pager.style.scrollSnapType = "";
+        return;
+      }
+      const pages = Math.max(1, Math.round(pager.scrollWidth / width));
+      const from = Math.max(0, Math.min(pages - 1, Math.round(d.left / width)));
+      let target = from;
+      const travel = d.lastX - d.x;
+      if (Math.abs(travel) > width / 2) target = from + (travel < 0 ? 1 : -1);
+      else if (Math.abs(d.vx) > 0.35 && Math.abs(travel) > 12) target = from + (d.vx < 0 ? 1 : -1);
+      target = Math.max(0, Math.min(pages - 1, cancelled ? from : target));
+      onSettleRef.current?.(target, cancelled ? 0 : d.vx);
+    };
+
+    const onEnd = () => finish(false);
+    const onCancel = () => finish(true);
+    const onClick = (e: MouseEvent) => {
+      if (Date.now() < suppressClick) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    el.addEventListener("touchstart", onStart, { passive: true });
+    el.addEventListener("touchmove", onMove, { passive: false });
+    el.addEventListener("touchend", onEnd, { passive: true });
+    el.addEventListener("touchcancel", onCancel, { passive: true });
+    el.addEventListener("click", onClick, true);
+    return () => {
+      el.removeEventListener("touchstart", onStart);
+      el.removeEventListener("touchmove", onMove);
+      el.removeEventListener("touchend", onEnd);
+      el.removeEventListener("touchcancel", onCancel);
+      el.removeEventListener("click", onClick, true);
+    };
+  }, [active, filterOn, pagerRef]);
 
   /** One pull/button press loads the same next page for every column that has one. */
   const loadShared = useCallback(async () => {
