@@ -32,6 +32,7 @@ export default function Search({
   scrollRef,
   pagerRef,
   onSettleTab,
+  isActive = true,
 }: {
   items: Item[];
   onOpen: (id: string, preview?: Item) => void;
@@ -40,6 +41,7 @@ export default function Search({
   scrollRef: RefObject<HTMLElement | null>;
   pagerRef?: RefObject<HTMLDivElement | null>;
   onSettleTab?: (target: number, releaseVx: number) => void;
+  isActive?: boolean;
 }) {
   const cached = cache.get(lastQuery.trim());
   const [q, setQ] = useState(lastQuery);
@@ -227,6 +229,7 @@ export default function Search({
           scrollRef={scrollRef}
           pagerRef={pagerRef}
           onSettleTab={onSettleTab}
+          isActive={isActive}
         />
       ) : (
         <PullUpToLoad canLoad={canPull} onLoad={loadMore} scrollRef={scrollRef}>

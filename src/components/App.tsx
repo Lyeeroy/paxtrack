@@ -428,6 +428,7 @@ export default function App() {
                         scrollRef={searchScroll}
                         pagerRef={pager}
                         onSettleTab={settlePage}
+                        isActive={tab === "search"}
                       />
                     ) : id === "history" ? (
                       <History items={items} eps={eps} onOpen={open} />
