@@ -3,10 +3,19 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { ScreenHeader } from "@/components/ui";
+import { cn } from "@/lib/utils";
 import { isEmailAuth } from "@/lib/auth-config";
 import { describeAuthError, initAuth, updatePassword, useAuth } from "@/lib/auth";
 import { showToast } from "@/lib/toast";
+
+const inputClass =
+  "mt-1.5 h-11 w-full rounded-lg border-0 bg-black px-3 py-0 text-[16px] outline-none focus:ring-1 focus:ring-accent/60 focus-visible:border-transparent focus-visible:ring-1 focus-visible:ring-accent/60 md:text-[16px] dark:bg-black";
 
 export default function ResetPassword() {
   const auth = useAuth();
@@ -52,7 +61,13 @@ export default function ResetPassword() {
       ) : !auth.configured ? (
         <div className="px-6 py-12 text-center">
           <p className="text-sm text-dim">Cloud sync isn&apos;t configured for this deployment.</p>
-          <Link href="/" className="mt-6 inline-flex h-11 items-center rounded-full bg-fg px-6 text-sm font-medium text-black">
+          <Link
+            href="/"
+            className={cn(
+              buttonVariants(),
+              "mt-6 inline-flex h-11 items-center rounded-full bg-fg px-6 text-sm font-medium text-black hover:bg-fg/90",
+            )}
+          >
             Back to Tracker
           </Link>
         </div>
@@ -60,7 +75,13 @@ export default function ResetPassword() {
         <div className="px-6 py-12 text-center">
           <p className="text-sm text-dim">Password reset is only available when email sign-in is enabled.</p>
           <p className="mt-2 text-xs text-faint">This deployment uses username sign-in, so there is no email to send a reset link to.</p>
-          <Link href="/" className="mt-6 inline-flex h-11 items-center rounded-full bg-fg px-6 text-sm font-medium text-black">
+          <Link
+            href="/"
+            className={cn(
+              buttonVariants(),
+              "mt-6 inline-flex h-11 items-center rounded-full bg-fg px-6 text-sm font-medium text-black hover:bg-fg/90",
+            )}
+          >
             Back to Tracker
           </Link>
         </div>
@@ -68,55 +89,65 @@ export default function ResetPassword() {
         <div className="px-6 py-12 text-center">
           <p className="text-sm text-dim">This reset link is invalid or has expired.</p>
           <p className="mt-2 text-xs text-faint">Open Settings in the app and request a new password reset email.</p>
-          <Link href="/" className="mt-6 inline-flex h-11 items-center rounded-full bg-fg px-6 text-sm font-medium text-black">
+          <Link
+            href="/"
+            className={cn(
+              buttonVariants(),
+              "mt-6 inline-flex h-11 items-center rounded-full bg-fg px-6 text-sm font-medium text-black hover:bg-fg/90",
+            )}
+          >
             Back to Tracker
           </Link>
         </div>
       ) : (
-        <form onSubmit={submit} className="mx-4 mt-4 space-y-4 rounded-2xl bg-surface p-4">
-          <div>
-            <label htmlFor="new-password" className="text-xs text-dim">
-              New password
-            </label>
-            <input
-              id="new-password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="new-password"
-              minLength={8}
-              required
-              className="mt-1.5 h-11 w-full rounded-lg bg-black px-3 text-[16px] outline-none focus:ring-1 focus:ring-accent/60"
-            />
-          </div>
-          <div>
-            <label htmlFor="confirm-password" className="text-xs text-dim">
-              Confirm new password
-            </label>
-            <input
-              id="confirm-password"
-              type="password"
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-              autoComplete="new-password"
-              minLength={8}
-              required
-              className="mt-1.5 h-11 w-full rounded-lg bg-black px-3 text-[16px] outline-none focus:ring-1 focus:ring-accent/60"
-            />
-          </div>
-          {error ? (
-            <p role="alert" className="text-xs leading-relaxed text-warn">
-              {error}
-            </p>
-          ) : null}
-          <button
-            type="submit"
-            disabled={busy}
-            className="h-11 w-full rounded-full bg-fg text-sm font-medium text-black active:opacity-80 disabled:opacity-50"
-          >
-            {busy ? "Saving…" : "Save new password"}
-          </button>
-        </form>
+        <Card className="mx-4 mt-4 gap-0 rounded-2xl bg-surface py-0 ring-0">
+          <CardContent className="p-4">
+            <form onSubmit={submit} className="flex flex-col gap-4">
+              <Field className="gap-0">
+                <FieldLabel htmlFor="new-password" className="block w-full text-xs font-normal leading-normal text-dim">
+                  New password
+                </FieldLabel>
+                <Input
+                  id="new-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
+                  className={inputClass}
+                />
+              </Field>
+              <Field className="gap-0">
+                <FieldLabel htmlFor="confirm-password" className="block w-full text-xs font-normal leading-normal text-dim">
+                  Confirm new password
+                </FieldLabel>
+                <Input
+                  id="confirm-password"
+                  type="password"
+                  value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
+                  className={inputClass}
+                />
+              </Field>
+              {error ? (
+                <Alert className="rounded-none border-0 bg-transparent p-0 text-xs leading-relaxed text-warn">
+                  <AlertDescription className="text-xs leading-relaxed text-warn">{error}</AlertDescription>
+                </Alert>
+              ) : null}
+              <Button
+                type="submit"
+                disabled={busy}
+                className="h-11 w-full rounded-full bg-fg text-sm font-medium text-black hover:bg-fg/90 active:opacity-80 disabled:opacity-50"
+              >
+                {busy ? "Saving…" : "Save new password"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
       )}
     </main>
   );

@@ -30,6 +30,7 @@ import {
   useDiscoverFilterHistory,
 } from "@/lib/filter-history";
 import { cn } from "@/lib/utils";
+import { Empty } from "@/components/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { History, Star, XIcon } from "lucide-react";
@@ -249,33 +250,32 @@ export function DiscoverFilterSheet({
               <ul className="min-h-0 flex-1 divide-y divide-line/70 overflow-y-auto overscroll-contain">
                 {history.map((entry) => (
                   <li key={entry.id} className="flex items-center gap-1 border-b border-line/60 last:border-0">
-                    <button
+                    <Button
+                      variant="ghost"
                       type="button"
                       onClick={() => applyHistory(entry.filters)}
-                      className="flex min-h-[52px] min-w-0 flex-1 flex-col items-start py-2 text-left active:opacity-80"
+                      className="flex h-auto min-h-[52px] min-w-0 flex-1 flex-col items-start gap-0 whitespace-normal rounded-none px-0 py-2 text-left font-normal hover:bg-transparent active:opacity-80"
                     >
                       <span className="w-full break-words text-[14px] leading-snug text-fg">{describeDiscoverFilters(entry.filters)}</span>
                       <span className="mt-0.5 text-[11px] text-faint">{entry.starred ? "Starred" : "Recent"}</span>
-                    </button>
-                    <button
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
                       type="button"
                       onClick={() => toggleDiscoverHistoryStar(entry.id)}
                       aria-label={entry.starred ? "Unstar filter" : "Star filter"}
                       aria-pressed={entry.starred}
-                      className="flex size-11 shrink-0 items-center justify-center rounded-full text-dim active:bg-raised hover:text-fg"
+                      className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
                     >
                       <Star className={cn("size-5", entry.starred && "fill-accent text-accent")} />
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
             </>
           ) : (
-            <div className="flex h-full flex-col items-center justify-center gap-1.5 px-8 text-center">
-              <History className="size-5 text-faint" />
-              <p className="text-[14px] text-dim">No filter history yet</p>
-              <p className="text-xs text-faint">Filters you use are saved here. Star one to keep it.</p>
-            </div>
+            <Empty icon={<History className="size-5 text-faint" />} title="No filter history yet" hint="Filters you use are saved here. Star one to keep it." />
           )}
         </div>
       ) : null}

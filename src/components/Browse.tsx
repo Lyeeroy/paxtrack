@@ -21,6 +21,8 @@ import {
   UNLIMITED_PAGES,
   type PagedResults,
 } from "@/lib/paged";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import MediaRow from "./MediaRow";
 import PullUpToLoad from "./PullUpToLoad";
 import { Empty } from "./ui";
@@ -68,10 +70,10 @@ function SkeletonRows({ count }: { count: number }) {
     <>
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className="flex items-center gap-3 border-b border-line/60 py-2.5">
-          <div className="h-16 w-11 shrink-0 rounded-md bg-surface" />
-          <div className="flex-1 space-y-2">
-            <div className="h-3 w-3/4 rounded bg-surface" />
-            <div className="h-2.5 w-1/2 rounded bg-surface" />
+          <Skeleton className="h-16 w-11 shrink-0 rounded-md bg-surface" />
+          <div className="flex flex-1 flex-col gap-2">
+            <Skeleton className="h-3 w-3/4 rounded bg-surface" />
+            <Skeleton className="h-2.5 w-1/2 rounded bg-surface" />
           </div>
         </div>
       ))}
@@ -426,13 +428,14 @@ export default function Browse({
                   Loading more…
                 </p>
               ) : (
-                <button
+                <Button
+                  variant="ghost"
                   data-pull-allow-click
                   onClick={() => void loadDiscover()}
-                  className="h-10 rounded-full bg-surface px-4 text-[13px] text-dim active:bg-raised"
+                  className="h-10 rounded-full border-0 bg-surface px-4 font-normal text-[13px] text-dim hover:bg-surface hover:text-dim active:bg-raised dark:hover:bg-surface"
                 >
                   Load more
-                </button>
+                </Button>
               )}
             </div>
           ) : null}
@@ -500,13 +503,14 @@ export default function Browse({
                 Loading more…
               </p>
             ) : (
-              <button
+              <Button
+                variant="ghost"
                 data-pull-allow-click
                 onClick={() => void loadShared()}
-                className="h-10 rounded-full bg-surface px-4 text-[13px] text-dim active:bg-raised"
+                className="h-10 rounded-full border-0 bg-surface px-4 font-normal text-[13px] text-dim hover:bg-surface hover:text-dim active:bg-raised dark:hover:bg-surface"
               >
                 Load more
-              </button>
+              </Button>
             )}
           </div>
         ) : null}

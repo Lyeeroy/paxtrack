@@ -11,7 +11,7 @@ These are patterns already established in the codebase. Follow them unless there
 
 ## External stores instead of Context/Redux
 
-State that changes outside React (IndexedDB, Supabase auth, sync status, toasts) uses the same hand-rolled pattern:
+State that changes outside React (IndexedDB, Supabase auth, sync status) uses the same hand-rolled pattern:
 
 ```ts
 let state = INITIAL;
@@ -25,7 +25,7 @@ export function useX() {
 }
 ```
 
-Used in `store.ts`, `auth.ts`, `sync.ts` and `toast.ts`. When adding a new global state source, copy this shape. Keep the server snapshot a stable module constant to avoid hydration mismatches.
+Used in `store.ts`, `auth.ts` and `sync.ts`. Toasts are the exception: `src/lib/toast.ts` is a thin facade over shadcn's Base UI toast manager that keeps the `showToast(msg, undo)` API, and `Toaster` is mounted once in `App.tsx`. When adding a new global state source, copy the `useSyncExternalStore` shape above. Keep the server snapshot a stable module constant to avoid hydration mismatches.
 
 ## Safety rules for async work
 
@@ -50,7 +50,7 @@ For the visual language **and UX rules** — phone-first, gestures and instant n
 
 - Tailwind 4 theme tokens are declared in `src/app/globals.css` under `@theme` (`bg`, `surface`, `raised`, `line`, `fg`, `dim`, `faint`, `accent`, `warn`, `danger`). Use `bg-surface`, `text-dim`, etc. — no arbitrary hex colours in components.
 - The palette is a deliberately restrained AMOLED dark theme (pure `#000` background, one green accent). Don't lighten it casually.
-- Build new controls from `ui.tsx` primitives: `ScreenHeader`, `Poster`, `Progress`, `TypeTag`, `Empty`, `SwipeRow` and the inline SVG `Icon*` components. Add an icon there rather than introducing an icon package. For overlays, compose the shadcn `Drawer` parts from `ui/drawer.tsx` directly — there is no `Sheet` wrapper.
+- Build new controls from shadcn parts in `src/components/ui/` (`Button`, `Input`, `Field*`, `Badge`, `Card`, `Separator`, `Progress`, `Empty`, `Switch`, `Skeleton`, `Alert`, `Toast`, `ToggleGroup`, `Combobox`, `Drawer`, …) — [ADR 0016](./decisions/0016-shadcn-first-ui.md). Restyle with app tokens via `className`; generated files are local source, so re-running `shadcn add <name>` without `--diff` overwrites those overrides. The `Icon*` exports in `ui.tsx` are thin lucide wrappers — import them from `@/components/ui` rather than introducing a second icon style. Keep using the in-house `ScreenHeader`, `Poster` and `SwipeRow` for the cases listed in that ADR. For overlays, compose the shadcn `Drawer` parts from `ui/drawer.tsx` directly — there is no `Sheet` wrapper.
 - Posters use a plain `<img>` with an intentional `// eslint-disable-next-line @next/next/no-img-element` — Next's image optimizer is avoided for the external TMDB host. Keep the suppression comment and its reason.
 - Safe-area insets (`env(safe-area-inset-*)`) are used in the tab bar, headers and toasts. Preserve them on new fixed-position UI.
 - Accessibility is expected: `aria-label`/`aria-pressed`/`aria-current`/`role` on controls, `aria-live` on async status, `role="progressbar"` with values, visible `:focus-visible` outline, and `prefers-reduced-motion` handling in CSS. Follow the existing components.
@@ -68,7 +68,7 @@ For the visual language **and UX rules** — phone-first, gestures and instant n
 
 ## Dependencies
 
-There are no runtime dependencies beyond Next/React/Supabase. Small utilities are written in-repo (`idb.ts` is ~1 KB, icons are inline SVG, no date library, no state library, no toast library). Before adding a package, check whether a local helper already exists — this is the "replicant" rule from [README.md](./README.md).
+Runtime dependencies are Next/React/Supabase plus the shadcn/Base UI layer (`@base-ui/react`, `class-variance-authority`, `cn`, `lucide-react`, `tw-animate-css`). Small utilities are still written in-repo (`idb.ts` is ~1 KB, no date library, no state library); icons are lucide wrapped in `ui.tsx` and toasts come from shadcn. Before adding a package, check whether a local helper already exists — this is the "replicant" rule from [README.md](./README.md).
 
 ## Verification
 

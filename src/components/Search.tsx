@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import {
   DEFAULT_DISCOVER_FILTERS,
   filtersActive as discoverFiltersActive,
@@ -170,24 +173,26 @@ export default function Search({
       <ScreenHeader
         title="Search"
         right={
-          <button
+          <Button
+            variant="ghost"
             type="button"
             onClick={() => (browsing ? setDiscoverFilterOpen(true) : setFilterOpen(true))}
             aria-label={browsing ? "Discover filters" : "Search filters"}
             aria-haspopup="dialog"
             aria-expanded={browsing ? discoverFilterOpen : filterOpen}
-            className={`-mb-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full active:bg-raised ${
-              headerFilterActive ? "text-accent" : "text-dim hover:text-fg"
-            }`}
+            className={cn(
+              "-mb-1 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:bg-raised dark:hover:bg-transparent",
+              headerFilterActive ? "text-accent hover:text-accent" : "text-dim hover:text-fg",
+            )}
           >
-            <IconFilterList className="h-5 w-5 translate-y-[5px]" />
-          </button>
+            <IconFilterList className="size-5 translate-y-[5px]" />
+          </Button>
         }
       />
       <div className="px-4 pb-3 pt-1">
         <label className="flex h-11 items-center gap-2 overflow-hidden rounded-xl bg-surface px-3 text-dim focus-within:ring-1 focus-within:ring-accent/60">
           <IconSearch className="h-5 w-5 shrink-0" />
-          <input
+          <Input
             ref={inputRef}
             type="search"
             value={q}
@@ -201,10 +206,11 @@ export default function Search({
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
-            className="h-full min-w-0 flex-1 bg-transparent text-[16px] text-fg outline-none placeholder:text-faint"
+            className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 py-0 text-[16px] text-fg outline-none placeholder:text-faint focus-visible:border-transparent focus-visible:ring-0 md:text-[16px] dark:bg-transparent"
           />
           {q ? (
-            <button
+            <Button
+              variant="ghost"
               type="button"
               onClick={() => {
                 setQ("");
@@ -213,10 +219,10 @@ export default function Search({
                 inputRef.current?.focus();
               }}
               aria-label="Clear search"
-              className="-mr-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-dim active:bg-raised hover:text-fg"
+              className="-mr-2.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 text-dim hover:bg-transparent hover:text-fg active:bg-raised dark:hover:bg-transparent"
             >
-              <IconClose className="h-5 w-5" />
-            </button>
+              <IconClose className="size-5" />
+            </Button>
           ) : null}
         </label>
       </div>
@@ -259,13 +265,14 @@ export default function Search({
                   Loading more…
                 </p>
               ) : (
-                <button
+                <Button
+                  variant="ghost"
                   data-pull-allow-click
                   onClick={() => void loadMore()}
-                  className="h-10 rounded-full bg-surface px-4 text-[13px] text-dim active:bg-raised"
+                  className="h-10 rounded-full border-0 bg-surface px-4 font-normal text-[13px] text-dim hover:bg-surface hover:text-dim active:bg-raised dark:hover:bg-surface"
                 >
                   Load more
-                </button>
+                </Button>
               )}
             </div>
           ) : null}

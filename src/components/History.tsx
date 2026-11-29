@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { flatEps, todayStr, addDays, relDay } from "@/lib/episodes";
 import type { EpData, Item } from "@/lib/types";
+import { Button } from "@/components/ui/button";
 import { Empty, Poster, ScreenHeader } from "./ui";
 
 interface Entry {
@@ -81,7 +82,7 @@ export default function History({ items, eps, onOpen }: { items: Item[]; eps: Re
                   {day === today || day === addDays(today, -1) ? relDay(day, today) : new Date(e.ts).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}
                 </h2>
               ) : null}
-              <button onClick={() => onOpen(e.id)} className="flex w-full items-center gap-3 border-b border-line/60 px-4 py-2 text-left active:bg-surface">
+              <Button onClick={() => onOpen(e.id)} className="flex h-auto w-full items-center gap-3 rounded-none border-0 border-b border-line/60 bg-transparent px-4 py-2 text-left font-normal text-inherit hover:bg-transparent active:bg-surface">
                 <Poster path={e.poster} title={e.title} w={32} h={46} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{e.title}</p>
@@ -90,16 +91,16 @@ export default function History({ items, eps, onOpen }: { items: Item[]; eps: Re
                 <time className="shrink-0 text-xs tabular-nums text-faint" dateTime={new Date(e.ts).toISOString()}>
                   {new Date(e.ts).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
                 </time>
-              </button>
+              </Button>
             </li>
           );
         })}
       </ul>
       {entries.length > limit ? (
         <div className="flex justify-center py-6">
-          <button onClick={() => setLimit(limit + 100)} className="h-10 rounded-full border border-line px-5 text-sm text-dim active:bg-raised">
+          <Button onClick={() => setLimit(limit + 100)} className="h-10 rounded-full border border-line bg-transparent px-5 font-normal text-dim hover:bg-transparent active:bg-raised">
             Show more
-          </button>
+          </Button>
         </div>
       ) : null}
     </div>

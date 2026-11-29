@@ -1,6 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { isEmailAuth, normalizeUsername, USERNAME_HINT } from "@/lib/auth-config";
 import {
   changePassword,
@@ -18,7 +22,7 @@ import { showToast } from "@/lib/toast";
 type Mode = "signin" | "signup" | "reset";
 
 const inputClass =
-  "mt-1.5 h-10 w-full rounded-lg bg-black px-3 text-[16px] outline-none placeholder:text-faint focus:ring-1 focus:ring-accent/60";
+  "mt-1.5 h-10 w-full rounded-lg border-0 bg-black px-3 py-0 text-[16px] outline-none placeholder:text-faint focus:ring-1 focus:ring-accent/60 focus-visible:border-transparent focus-visible:ring-1 focus-visible:ring-accent/60 md:text-[16px] dark:bg-black";
 
 export default function CloudSync() {
   const auth = useAuth();
@@ -173,12 +177,13 @@ export default function CloudSync() {
                 <p className="text-[15px]">Signed in</p>
                 <p className="mt-0.5 truncate text-xs text-dim">{displayName(auth.user)}</p>
               </div>
-              <button
+              <Button
+                variant="ghost"
                 onClick={() => void doSignOut()}
-                className="h-10 shrink-0 rounded-full border border-line px-4 text-sm text-dim active:bg-raised"
+                className="h-10 shrink-0 rounded-full border border-line px-4 text-sm font-normal text-dim hover:bg-transparent hover:text-dim dark:hover:bg-transparent active:bg-raised"
               >
                 Sign out
-              </button>
+              </Button>
             </div>
             <div className="flex items-center justify-between gap-3 px-4 py-3.5">
               <div>
@@ -187,82 +192,92 @@ export default function CloudSync() {
                   {statusText}
                 </p>
               </div>
-              <button
+              <Button
+                variant="ghost"
                 onClick={() => void syncNow()}
                 disabled={sync.status === "syncing"}
-                className="h-10 shrink-0 rounded-full border border-line px-4 text-sm text-accent active:bg-raised disabled:opacity-50"
+                className="h-10 shrink-0 rounded-full border border-line px-4 text-sm font-normal text-accent hover:bg-transparent hover:text-accent dark:hover:bg-transparent active:bg-raised disabled:opacity-50"
               >
                 Sync now
-              </button>
+              </Button>
             </div>
             <div className="flex items-center justify-between gap-3 px-4 py-3.5">
               <div>
                 <p className="text-[15px]">Password</p>
                 <p className="mt-0.5 text-xs text-dim">Change the password for this account.</p>
               </div>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
                 onClick={() => {
                   setChangingPassword((v) => !v);
                   setPasswordError(null);
                 }}
-                className="h-10 shrink-0 rounded-full border border-line px-4 text-sm text-accent active:bg-raised"
+                className="h-10 shrink-0 rounded-full border border-line px-4 text-sm font-normal text-accent hover:bg-transparent hover:text-accent dark:hover:bg-transparent active:bg-raised"
               >
                 {changingPassword ? "Cancel" : "Change"}
-              </button>
+              </Button>
             </div>
             {changingPassword ? (
               <form onSubmit={submitPasswordChange} className="px-4 py-3.5">
-                <label htmlFor="current-password" className="block text-xs text-dim">
-                  Current password
-                </label>
-                <input
-                  id="current-password"
-                  type="password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  autoComplete="current-password"
-                  required
-                  className={inputClass}
-                />
-                <label htmlFor="new-password" className="mt-3 block text-xs text-dim">
-                  New password
-                </label>
-                <input
-                  id="new-password"
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  autoComplete="new-password"
-                  minLength={8}
-                  required
-                  className={inputClass}
-                />
-                <label htmlFor="confirm-password" className="mt-3 block text-xs text-dim">
-                  Confirm new password
-                </label>
-                <input
-                  id="confirm-password"
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  autoComplete="new-password"
-                  minLength={8}
-                  required
-                  className={inputClass}
-                />
+                <FieldGroup className="gap-0">
+                  <Field className="gap-0">
+                    <FieldLabel htmlFor="current-password" className="block w-full text-xs font-normal leading-normal text-dim">
+                      Current password
+                    </FieldLabel>
+                    <Input
+                      id="current-password"
+                      type="password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      autoComplete="current-password"
+                      required
+                      className={inputClass}
+                    />
+                  </Field>
+                  <Field className="gap-0">
+                    <FieldLabel htmlFor="new-password" className="mt-3 block w-full text-xs font-normal leading-normal text-dim">
+                      New password
+                    </FieldLabel>
+                    <Input
+                      id="new-password"
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                      className={inputClass}
+                    />
+                  </Field>
+                  <Field className="gap-0">
+                    <FieldLabel htmlFor="confirm-password" className="mt-3 block w-full text-xs font-normal leading-normal text-dim">
+                      Confirm new password
+                    </FieldLabel>
+                    <Input
+                      id="confirm-password"
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      autoComplete="new-password"
+                      minLength={8}
+                      required
+                      className={inputClass}
+                    />
+                  </Field>
+                </FieldGroup>
                 {passwordError ? (
-                  <p role="alert" className="mt-3 text-xs leading-relaxed text-warn">
-                    {passwordError}
-                  </p>
+                  <Alert className="mt-3 rounded-none border-0 bg-transparent p-0 text-xs leading-relaxed text-warn">
+                    <AlertDescription className="text-xs leading-relaxed text-warn">{passwordError}</AlertDescription>
+                  </Alert>
                 ) : null}
-                <button
+                <Button
                   type="submit"
                   disabled={passwordBusy}
-                  className="mt-4 h-10 w-full rounded-full bg-fg text-sm font-medium text-black active:opacity-80 disabled:opacity-50"
+                  className="mt-4 h-10 w-full rounded-full bg-fg text-sm font-medium text-black hover:bg-fg/90 active:opacity-80 disabled:opacity-50"
                 >
                   {passwordBusy ? "Saving…" : "Change password"}
-                </button>
+                </Button>
               </form>
             ) : null}
           </>
@@ -281,68 +296,72 @@ export default function CloudSync() {
                   : "Your library stays on this device until you sign in. Sign in to back it up and sync across devices."}
             </p>
 
-            <label htmlFor="sync-identifier" className="mt-3 block text-xs text-dim">
-              {isEmailAuth ? "Email" : "Username"}
-            </label>
-            <input
-              id="sync-identifier"
-              type={isEmailAuth ? "email" : "text"}
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              placeholder={isEmailAuth ? "you@example.com" : "yourname"}
-              autoComplete={isEmailAuth ? "email" : "username"}
-              inputMode={isEmailAuth ? "email" : "text"}
-              autoCapitalize="none"
-              spellCheck={false}
-              required
-              className={inputClass}
-            />
-            {!isEmailAuth && mode === "signup" ? (
-              <p className="mt-1 text-[11px] leading-relaxed text-faint">{USERNAME_HINT}</p>
-            ) : null}
-
-            {mode !== "reset" ? (
-              <>
-                <label htmlFor="sync-password" className="mt-3 block text-xs text-dim">
-                  Password
-                </label>
-                <input
-                  id="sync-password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="At least 8 characters"
-                  autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                  minLength={8}
+            <FieldGroup className="gap-0">
+              <Field className="gap-0">
+                <FieldLabel htmlFor="sync-identifier" className="mt-3 block w-full text-xs font-normal leading-normal text-dim">
+                  {isEmailAuth ? "Email" : "Username"}
+                </FieldLabel>
+                <Input
+                  id="sync-identifier"
+                  type={isEmailAuth ? "email" : "text"}
+                  value={identifier}
+                  onChange={(e) => setIdentifier(e.target.value)}
+                  placeholder={isEmailAuth ? "you@example.com" : "yourname"}
+                  autoComplete={isEmailAuth ? "email" : "username"}
+                  inputMode={isEmailAuth ? "email" : "text"}
+                  autoCapitalize="none"
+                  spellCheck={false}
                   required
                   className={inputClass}
                 />
-              </>
-            ) : null}
+              </Field>
+              {!isEmailAuth && mode === "signup" ? (
+                <p className="mt-1 text-[11px] leading-relaxed text-faint">{USERNAME_HINT}</p>
+              ) : null}
 
-            {mode === "signup" ? (
-              <>
-                <label htmlFor="sync-confirm" className="mt-3 block text-xs text-dim">
-                  Confirm password
-                </label>
-                <input
-                  id="sync-confirm"
-                  type="password"
-                  value={confirm}
-                  onChange={(e) => setConfirm(e.target.value)}
-                  placeholder="Repeat your password"
-                  autoComplete="new-password"
-                  minLength={8}
-                  required
-                  className={inputClass}
-                />
-              </>
-            ) : null}
+              {mode !== "reset" ? (
+                <Field className="gap-0">
+                  <FieldLabel htmlFor="sync-password" className="mt-3 block w-full text-xs font-normal leading-normal text-dim">
+                    Password
+                  </FieldLabel>
+                  <Input
+                    id="sync-password"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="At least 8 characters"
+                    autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                    minLength={8}
+                    required
+                    className={inputClass}
+                  />
+                </Field>
+              ) : null}
+
+              {mode === "signup" ? (
+                <Field className="gap-0">
+                  <FieldLabel htmlFor="sync-confirm" className="mt-3 block w-full text-xs font-normal leading-normal text-dim">
+                    Confirm password
+                  </FieldLabel>
+                  <Input
+                    id="sync-confirm"
+                    type="password"
+                    value={confirm}
+                    onChange={(e) => setConfirm(e.target.value)}
+                    placeholder="Repeat your password"
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                    className={inputClass}
+                  />
+                </Field>
+              ) : null}
+            </FieldGroup>
 
             {error ? (
-              <p role="alert" className="mt-3 text-xs leading-relaxed text-warn">
-                {error}
-              </p>
+              <Alert className="mt-3 rounded-none border-0 bg-transparent p-0 text-xs leading-relaxed text-warn">
+                <AlertDescription className="text-xs leading-relaxed text-warn">{error}</AlertDescription>
+              </Alert>
             ) : null}
             {message ? (
               <p aria-live="polite" className="mt-3 text-xs leading-relaxed text-accent">
@@ -350,10 +369,10 @@ export default function CloudSync() {
               </p>
             ) : null}
 
-            <button
+            <Button
               type="submit"
               disabled={busy}
-              className="mt-4 h-10 w-full rounded-full bg-fg text-sm font-medium text-black active:opacity-80 disabled:opacity-50"
+              className="mt-4 h-10 w-full rounded-full bg-fg text-sm font-medium text-black hover:bg-fg/90 active:opacity-80 disabled:opacity-50"
             >
               {busy
                 ? "Working…"
@@ -362,25 +381,36 @@ export default function CloudSync() {
                   : mode === "reset"
                     ? "Send reset link"
                     : "Sign in"}
-            </button>
+            </Button>
 
             <div className="mt-3 flex items-center justify-between gap-3 text-xs">
-              <button
+              <Button
                 type="button"
+                variant="ghost"
                 onClick={() => switchMode(mode === "signup" ? "signin" : "signup")}
-                className="text-accent active:opacity-70"
+                className="h-auto w-auto p-0 text-xs font-normal text-accent hover:bg-transparent hover:text-accent dark:hover:bg-transparent active:opacity-70"
               >
                 {mode === "signup" ? "Already have an account? Sign in" : "New here? Create an account"}
-              </button>
+              </Button>
               {isEmailAuth && mode === "signin" ? (
-                <button type="button" onClick={() => switchMode("reset")} className="shrink-0 text-dim active:opacity-70">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => switchMode("reset")}
+                  className="h-auto w-auto shrink-0 p-0 text-xs font-normal text-dim hover:bg-transparent hover:text-dim dark:hover:bg-transparent active:opacity-70"
+                >
                   Forgot password?
-                </button>
+                </Button>
               ) : null}
               {mode === "reset" ? (
-                <button type="button" onClick={() => switchMode("signin")} className="shrink-0 text-dim active:opacity-70">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => switchMode("signin")}
+                  className="h-auto w-auto shrink-0 p-0 text-xs font-normal text-dim hover:bg-transparent hover:text-dim dark:hover:bg-transparent active:opacity-70"
+                >
                   Back to sign in
-                </button>
+                </Button>
               ) : null}
             </div>
           </form>

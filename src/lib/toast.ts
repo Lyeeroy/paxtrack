@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { toast } from "@/components/ui/toast";
 
 export interface Toast {
   id: number;
@@ -6,36 +6,32 @@ export interface Toast {
   undo?: () => void;
 }
 
-let current: Toast | null = null;
-let n = 0;
-let timer: ReturnType<typeof setTimeout> | undefined;
-const listeners = new Set<() => void>();
-
-function set(t: Toast | null) {
-  current = t;
-  listeners.forEach((l) => l());
-}
+let activeId: string | null = null;
 
 export function showToast(msg: string, undo?: () => void) {
-  clearTimeout(timer);
-  set({ id: ++n, msg, undo });
-  timer = setTimeout(() => set(null), 4000);
+  if (activeId !== null) toast.close(activeId);
+  activeId = toast.add({
+    title: msg,
+    timeout: 4000,
+    priority: "low",
+    actionProps: undo
+      ? {
+          children: "Undo",
+          className: "h-9 shrink-0 rounded-full px-3 text-[13px] font-medium text-accent",
+          onClick: () => {
+            undo();
+            dismissToast();
+          },
+        }
+      : undefined,
+  });
 }
 
 export function dismissToast() {
-  clearTimeout(timer);
-  set(null);
-}
-
-export function useToast(): Toast | null {
-  return useSyncExternalStore(
-    (cb) => {
-      listeners.add(cb);
-      return () => listeners.delete(cb);
-    },
-    () => current,
-    () => null,
-  );
+  if (activeId !== null) {
+    toast.close(activeId);
+    activeId = null;
+  }
 }
 
 export function haptic(ms = 10) {

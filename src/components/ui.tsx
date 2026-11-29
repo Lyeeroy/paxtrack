@@ -2,135 +2,61 @@
 
 import { useRef, type ReactNode } from "react";
 import { haptic } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Empty as EmptyRoot, EmptyDescription, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Progress as ProgressRoot, ProgressIndicator, ProgressTrack } from "@/components/ui/progress";
+import type { LucideIcon } from "lucide-react";
+import {
+  LayoutGrid,
+  CalendarDays,
+  Search as SearchIcon,
+  History,
+  SlidersHorizontal,
+  ListFilter,
+  Plus,
+  Check,
+  ChevronLeft,
+  X,
+  Download,
+  Copy,
+  Upload,
+  Info,
+  Cast,
+  MonitorPlay,
+  Link2,
+  ChevronUp,
+  ChevronDown,
+  ExternalLink,
+} from "lucide-react";
 
 type IconProps = { className?: string };
-const base = {
-  width: 24,
-  height: 24,
-  viewBox: "0 0 24 24",
-  fill: "none",
-  stroke: "currentColor",
-  strokeWidth: 1.8,
-  strokeLinecap: "round" as const,
-  strokeLinejoin: "round" as const,
-  "aria-hidden": true,
-};
+function appIcon(Icon: LucideIcon, strokeWidth = 1.8) {
+  return function AppIcon({ className }: IconProps) {
+    return <Icon className={className} strokeWidth={strokeWidth} aria-hidden="true" />;
+  };
+}
 
-export const IconLibrary = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <rect x="4" y="4" width="7" height="7" rx="1.5" />
-    <rect x="13" y="4" width="7" height="7" rx="1.5" />
-    <rect x="4" y="13" width="7" height="7" rx="1.5" />
-    <rect x="13" y="13" width="7" height="7" rx="1.5" />
-  </svg>
-);
-export const IconCalendar = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <rect x="4" y="5" width="16" height="15" rx="2" />
-    <path d="M4 10h16M9 3v4M15 3v4" />
-  </svg>
-);
-export const IconSearch = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <circle cx="11" cy="11" r="6.5" />
-    <path d="m20 20-4.2-4.2" />
-  </svg>
-);
-export const IconHistory = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5" />
-    <path d="M4 4v4.5h4.5M12 8v4.5l3 1.5" />
-  </svg>
-);
-export const IconSettings = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
-    <circle cx="16" cy="7" r="2" />
-    <circle cx="8" cy="17" r="2" />
-  </svg>
-);
-export const IconFilterList = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <path d="M4 7h16M7 12h10M10 17h4" />
-  </svg>
-);
-export const IconPlus = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <path d="M12 5v14M5 12h14" />
-  </svg>
-);
-export const IconCheck = ({ className }: IconProps) => (
-  <svg {...base} className={className} strokeWidth={2.4}>
-    <path d="m5 12.5 4.5 4.5L19 7.5" />
-  </svg>
-);
-export const IconBack = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <path d="m15 5-7 7 7 7" />
-  </svg>
-);
-export const IconClose = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <path d="M6 6l12 12M18 6 6 18" />
-  </svg>
-);
-export const IconDownload = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <path d="M12 3v12M7.5 10.5 12 15l4.5-4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-  </svg>
-);
-export const IconCopy = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <rect x="8" y="8" width="12" height="12" rx="2" />
-    <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
-  </svg>
-);
-export const IconUpload = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-  </svg>
-);
-export const IconInfo = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <circle cx="12" cy="12" r="9" />
-    <path d="M12 11v5.5M12 7.5h.01" />
-  </svg>
-);
-export const IconCast = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <circle cx="9" cy="8" r="3" />
-    <path d="M3.5 19v-1.5A4.5 4.5 0 0 1 8 13h2a4.5 4.5 0 0 1 4.5 4.5V19" />
-    <path d="M16 5.6a3 3 0 0 1 0 5.8M17.5 13.4a4.5 4.5 0 0 1 3 4.2V19" />
-  </svg>
-);
-export const IconWatch = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <rect x="3" y="5" width="18" height="14" rx="2.5" />
-    <path d="m10.5 9.5 5 2.5-5 2.5z" />
-  </svg>
-);
-export const IconLink = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <path d="M10 14a4 4 0 0 0 5.7 0l2.3-2.3a4 4 0 0 0-5.7-5.7L11 7.3" />
-    <path d="M14 10a4 4 0 0 0-5.7 0L6 12.3a4 4 0 0 0 5.7 5.7L13 16.7" />
-  </svg>
-);
-export const IconExpandUp = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <path d="m6 14 6-6 6 6" />
-  </svg>
-);
-export const IconExpandDown = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <path d="m6 10 6 6 6-6" />
-  </svg>
-);
-export const IconExternal = ({ className }: IconProps) => (
-  <svg {...base} className={className}>
-    <path d="M13 5h6v6M19 5l-8 8" />
-    <path d="M19 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4" />
-  </svg>
-);
+export const IconLibrary = appIcon(LayoutGrid);
+export const IconCalendar = appIcon(CalendarDays);
+export const IconSearch = appIcon(SearchIcon);
+export const IconHistory = appIcon(History);
+export const IconSettings = appIcon(SlidersHorizontal);
+export const IconFilterList = appIcon(ListFilter);
+export const IconPlus = appIcon(Plus);
+export const IconCheck = appIcon(Check, 2.4);
+export const IconBack = appIcon(ChevronLeft);
+export const IconClose = appIcon(X);
+export const IconDownload = appIcon(Download);
+export const IconCopy = appIcon(Copy);
+export const IconUpload = appIcon(Upload);
+export const IconInfo = appIcon(Info);
+export const IconCast = appIcon(Cast);
+export const IconWatch = appIcon(MonitorPlay);
+export const IconLink = appIcon(Link2);
+export const IconExpandUp = appIcon(ChevronUp);
+export const IconExpandDown = appIcon(ChevronDown);
+export const IconExternal = appIcon(ExternalLink);
 
 export function posterUrl(path: string | null, w: 92 | 154 | 185 = 154) {
   return path ? `https://image.tmdb.org/t/p/w${w}${path}` : null;
@@ -155,23 +81,31 @@ export function Poster({ path, title, w = 44, h = 64 }: { path: string | null; t
 }
 
 export function Progress({ value, label }: { value: number; label?: string }) {
-  const pct = Math.round(value * 100);
   return (
-    <div
-      role="progressbar"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={pct}
+    <ProgressRoot
+      value={Math.round(value * 100)}
       aria-label={label ?? "Progress"}
-      className="h-[3px] w-full overflow-hidden rounded-full bg-line"
+      className="block w-full"
     >
-      <div className="h-full origin-left rounded-full bg-accent transition-transform duration-300" style={{ transform: `scaleX(${value})`, width: "100%" }} />
-    </div>
+      <ProgressTrack className="relative h-[3px] w-full overflow-hidden rounded-full bg-line">
+        <ProgressIndicator
+          className="h-full origin-left rounded-full bg-accent transition-transform duration-300"
+          style={{ width: "100%", transform: `scaleX(${value})` }}
+        />
+      </ProgressTrack>
+    </ProgressRoot>
   );
 }
 
 export function TypeTag({ anime, type }: { anime: boolean; type: "tv" | "movie" }) {
-  return <span className="text-[10px] font-medium uppercase tracking-wider text-faint">{anime ? "Anime" : type === "tv" ? "TV" : "Movie"}</span>;
+  return (
+    <Badge
+      variant="ghost"
+      className="h-auto w-auto rounded-none border-0 bg-transparent p-0 text-[10px] font-medium uppercase tracking-wider text-faint hover:bg-transparent hover:text-faint dark:hover:bg-transparent"
+    >
+      {anime ? "Anime" : type === "tv" ? "TV" : "Movie"}
+    </Badge>
+  );
 }
 
 export function ScreenHeader({ title, right, sub }: { title: string; right?: ReactNode; sub?: string }) {
@@ -186,12 +120,19 @@ export function ScreenHeader({ title, right, sub }: { title: string; right?: Rea
   );
 }
 
-export function Empty({ title, hint }: { title: string; hint?: string }) {
+export function Empty({ title, hint, icon, className }: { title: string; hint?: string; icon?: ReactNode; className?: string }) {
   return (
-    <div className="px-8 py-20 text-center">
-      <p className="text-[15px] text-dim">{title}</p>
-      {hint ? <p className="mt-1.5 text-xs text-faint">{hint}</p> : null}
-    </div>
+    <EmptyRoot
+      className={cn(
+        "w-full flex-none flex-col gap-0 rounded-none border-0 p-0 px-8 py-20 text-center text-wrap",
+        icon ? "flex items-center" : "block",
+        className,
+      )}
+    >
+      {icon ? <EmptyMedia className="mb-1.5">{icon}</EmptyMedia> : null}
+      <EmptyTitle className="font-normal tracking-normal text-[15px] text-dim">{title}</EmptyTitle>
+      {hint ? <EmptyDescription className="mt-1.5 text-xs text-faint">{hint}</EmptyDescription> : null}
+    </EmptyRoot>
   );
 }
 

@@ -4,6 +4,7 @@ import { memo, useMemo, useState } from "react";
 import { formatEp, relDay, statsFor } from "@/lib/episodes";
 import { quickUnwatch, quickWatch } from "@/lib/actions";
 import type { EpData, Item, Status } from "@/lib/types";
+import { Button } from "@/components/ui/button";
 import { Empty, IconCheck, IconPlus, Poster, Progress, ScreenHeader, SwipeRow, TypeTag } from "./ui";
 
 const FILTERS: { id: Status; label: string }[] = [
@@ -151,9 +152,9 @@ export default function Library({
           />
           {!items.length ? (
             <div className="flex justify-center">
-              <button onClick={goSearch} className="h-11 rounded-full bg-fg px-6 text-sm font-medium text-black active:opacity-80">
+              <Button onClick={goSearch} className="h-11 rounded-full bg-fg px-6 text-sm font-medium text-black hover:bg-fg active:opacity-80">
                 Find something to watch
-              </button>
+              </Button>
             </div>
           ) : null}
         </div>

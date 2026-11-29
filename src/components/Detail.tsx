@@ -7,6 +7,9 @@ import { cachedInfo, loadInfo, refreshItem, type TitleInfo } from "@/lib/refresh
 import { markUpTo, removeItem, setSeason, setStatus, toggleEpisode, unmarkFrom } from "@/lib/store";
 import { haptic, showToast } from "@/lib/toast";
 import type { EpData, Item, Status } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import InfoDrawer from "./InfoDrawer";
 import PullUpToLoad from "./PullUpToLoad";
 import { IconBack, IconCheck, Poster, Progress, SwipeRow, TypeTag } from "./ui";
@@ -17,6 +20,12 @@ const STATUSES: { id: Status; label: string }[] = [
   { id: "completed", label: "Done" },
   { id: "dropped", label: "Dropped" },
 ];
+
+// shadcn's Button base adds a border, padding, a font and a press translate.
+// Neutralise those so Detail keeps its existing flat, token-styled buttons;
+// call sites re-add the exact size, radius and press feedback they had before.
+const flatButton =
+  "border-0 bg-transparent p-0 text-inherit transition-none hover:bg-transparent hover:text-inherit active:not-aria-[haspopup]:translate-y-0";
 
 const EpRow = memo(function EpRow({ id, ep, watched, aired }: { id: string; ep: Ep; watched: boolean; aired: boolean }) {
   return (
@@ -177,32 +186,53 @@ export default function Detail({
       >
         <div className="mx-auto max-w-xl pb-[calc(env(safe-area-inset-bottom)+32px)]">
           <div className="sticky top-0 z-10 flex items-center bg-black/90 px-2 pt-[env(safe-area-inset-top)]">
-            <button onClick={onClose} aria-label="Back" className="flex h-12 w-12 items-center justify-center rounded-full text-fg active:bg-surface">
-              <IconBack />
-            </button>
+            <Button
+              variant="ghost"
+              onClick={onClose}
+              aria-label="Back"
+              className={cn(flatButton, "flex h-12 w-12 items-center justify-center rounded-full text-fg has-data-[icon=inline-start]:pl-0 hover:text-fg active:bg-surface")}
+            >
+              <IconBack className="size-6" data-icon="inline-start" />
+            </Button>
             <p className="min-w-0 flex-1 truncate pr-4 text-sm text-dim">{item.title}</p>
           </div>
   
           <div className="flex gap-4 px-4 pt-2">
-            <button
+            <Button
+              variant="ghost"
               onClick={onOpenInfo}
               aria-haspopup="dialog"
               aria-expanded={infoOpen}
               aria-label={`Details for ${item.title}`}
-              className="shrink-0 rounded-md active:opacity-80"
+              className={cn(flatButton, "h-auto shrink-0 rounded-md aria-expanded:bg-transparent aria-expanded:text-inherit active:opacity-80")}
             >
               <Poster path={item.poster} title={item.title} w={80} h={120} />
-            </button>
+            </Button>
             <div className="min-w-0 flex-1 pt-1">
               <h1 className="text-xl font-semibold leading-tight">
-                <button onClick={onOpenInfo} aria-haspopup="dialog" aria-expanded={infoOpen} className="max-w-full truncate text-left active:opacity-80">
+                <Button
+                  variant="ghost"
+                  onClick={onOpenInfo}
+                  aria-haspopup="dialog"
+                  aria-expanded={infoOpen}
+                  className={cn(
+                    flatButton,
+                    "inline-block h-auto max-w-full rounded-none text-left text-xl font-semibold leading-tight aria-expanded:bg-transparent aria-expanded:text-inherit active:opacity-80",
+                  )}
+                >
                   {item.title}
-                </button>
+                </Button>
               </h1>
               <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-dim">
                 <TypeTag anime={item.anime} type={item.type} />
                 {meta.map((m) => (
-                  <span key={m}>· {m}</span>
+                  <Badge
+                    key={m}
+                    variant="ghost"
+                    className="inline h-auto w-auto overflow-visible rounded-none border-0 bg-transparent p-0 text-xs font-normal text-dim transition-none hover:bg-transparent hover:text-dim"
+                  >
+                    · {m}
+                  </Badge>
                 ))}
               </div>
               <p className="mt-1 text-[11px] text-faint">Tap for details · drag up to expand</p>
@@ -253,17 +283,28 @@ export default function Detail({
   
           <div className="px-4 pt-3">
             {item.type === "movie" ? (
-              <button
+              <Button
+                variant="ghost"
                 onClick={() => toggleEpisode(item.id, "m")}
-                className={`h-12 w-full rounded-xl text-[15px] font-semibold active:opacity-80 ${item.watched.m ? "bg-surface text-accent" : "bg-accent text-black"}`}
+                className={cn(
+                  flatButton,
+                  "h-12 w-full rounded-xl text-[15px] font-semibold active:opacity-80",
+                  item.watched.m
+                    ? "bg-surface text-accent hover:bg-surface hover:text-accent"
+                    : "bg-accent text-black hover:bg-accent hover:text-black",
+                )}
               >
                 {item.watched.m ? "Watched · tap to undo" : "Mark as watched"}
-              </button>
+              </Button>
             ) : (
-              <button
+              <Button
+                variant="ghost"
                 onClick={() => quickWatch(item, data)}
                 disabled={!st.next}
-                className="h-12 w-full rounded-xl bg-accent text-[15px] font-semibold text-black active:opacity-80 disabled:bg-surface disabled:font-normal disabled:text-dim"
+                className={cn(
+                  flatButton,
+                  "h-12 w-full rounded-xl bg-accent text-[15px] font-semibold text-black hover:bg-accent hover:text-black active:opacity-80 disabled:bg-surface disabled:font-normal disabled:text-dim disabled:opacity-100",
+                )}
               >
                 {!data
                   ? "Loading episodes…"
@@ -272,7 +313,7 @@ export default function Detail({
                     : st.upcoming?.air
                       ? `Next: ${formatEp(st.upcoming)} · ${relDay(st.upcoming.air)}`
                       : "All caught up"}
-              </button>
+              </Button>
             )}
           </div>
   
@@ -281,15 +322,22 @@ export default function Detail({
               {seasons.length ? (
                 <div className="no-scrollbar mt-5 flex gap-1.5 overflow-x-auto px-4" role="tablist" aria-label="Seasons">
                   {seasons.map((n) => (
-                    <button
+                    <Button
                       key={n}
+                      variant="ghost"
                       role="tab"
                       aria-selected={n === current}
                       onClick={() => setSeasonSel(n)}
-                      className={`h-9 shrink-0 rounded-full px-3.5 text-[13px] ${n === current ? "bg-raised text-fg" : "text-dim active:bg-surface"}`}
+                      className={cn(
+                        flatButton,
+                        "h-9 shrink-0 rounded-full px-3.5 text-[13px]",
+                        n === current
+                          ? "bg-raised text-fg hover:bg-raised hover:text-fg"
+                          : "text-dim hover:text-dim active:bg-surface",
+                      )}
                     >
                       Season {n}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               ) : null}
@@ -300,9 +348,13 @@ export default function Detail({
                     <p className="text-[11px] uppercase tracking-wider text-faint">
                       {list.filter((e) => item.watched[e.key]).length} / {list.length}
                     </p>
-                    <button onClick={() => setSeason(item.id, current, !seasonDone)} className="h-9 rounded-full px-3 text-xs text-accent active:bg-surface">
+                    <Button
+                      variant="ghost"
+                      onClick={() => setSeason(item.id, current, !seasonDone)}
+                      className={cn(flatButton, "h-9 rounded-full px-3 text-xs text-accent hover:text-accent active:bg-surface")}
+                    >
                       {seasonDone ? "Clear season" : "Mark season watched"}
-                    </button>
+                    </Button>
                   </div>
                   <ul>
                     {list.map((e) => (
@@ -320,7 +372,8 @@ export default function Detail({
           ) : null}
   
           <div className="px-4 pt-10">
-            <button
+            <Button
+              variant="ghost"
               onClick={() => {
                 if (!confirm) {
                   setConfirm(true);
@@ -331,10 +384,16 @@ export default function Detail({
                 showToast(`${item.title} removed`);
                 onClose();
               }}
-              className={`h-11 w-full rounded-xl text-sm active:bg-surface ${confirm ? "bg-danger/15 text-danger" : "text-faint"}`}
+              className={cn(
+                flatButton,
+                "h-11 w-full rounded-xl text-sm active:bg-surface",
+                confirm
+                  ? "bg-danger/15 text-danger hover:bg-danger/15 hover:text-danger"
+                  : "text-faint hover:text-faint",
+              )}
             >
               {confirm ? "Tap again to remove" : "Remove from library"}
-            </button>
+            </Button>
           </div>
         </div>
       </PullUpToLoad>

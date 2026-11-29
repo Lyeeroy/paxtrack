@@ -6,8 +6,9 @@ import { checkNotifications, notificationsEnabled, registerPeriodic } from "@/li
 import { refreshStale } from "@/lib/refresh";
 import { discardPreview, getSnapshot, getStoreEpoch, initStore, removeItem, useStore } from "@/lib/store";
 import { startAutoSync } from "@/lib/sync";
-import { dismissToast, haptic, showToast, useToast } from "@/lib/toast";
+import { haptic, showToast } from "@/lib/toast";
 import type { Item } from "@/lib/types";
+import { Toaster } from "@/components/ui/toast";
 import Detail from "./Detail";
 import History from "./History";
 import Library from "./Library";
@@ -26,36 +27,6 @@ const TABS = [
   { id: "settings", label: "Settings", Icon: IconSettings },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
-
-function Toaster() {
-  const t = useToast();
-  if (!t) return null;
-  return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+84px)] z-50 flex justify-center px-4">
-      <div
-        key={t.id}
-        role="status"
-        aria-live="polite"
-        className="anim-up pointer-events-auto flex max-w-sm items-center gap-3 rounded-full border border-line bg-raised py-1 pl-4 pr-1.5 text-[13px] shadow-lg"
-      >
-        <span className="truncate py-2">{t.msg}</span>
-        {t.undo ? (
-          <button
-            onClick={() => {
-              t.undo?.();
-              dismissToast();
-            }}
-            className="h-9 shrink-0 rounded-full px-3 text-[13px] font-medium text-accent active:bg-black"
-          >
-            Undo
-          </button>
-        ) : (
-          <span className="w-2" />
-        )}
-      </div>
-    </div>
-  );
-}
 
 export default function App() {
   const { items, eps, ready } = useStore();

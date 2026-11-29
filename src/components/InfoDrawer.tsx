@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Empty } from "@/components/ui";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -17,6 +20,7 @@ import {
 import type { TitleInfo } from "@/lib/refresh";
 import { haptic, showToast } from "@/lib/toast";
 import type { Item } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import NavCapsule, { type NavEntry } from "./NavCapsule";
 import {
   IconCast,
@@ -94,14 +98,14 @@ function InfoPage({ item, info, infoResolved }: { item: Item; info: TitleInfo | 
       ) : !infoResolved ? (
         <p role="status" className="text-[13px] text-faint">Loading synopsis…</p>
       ) : (
-        <p className="text-[13px] text-faint">No synopsis available.</p>
+        <Empty className="px-0 py-3" title="No synopsis available." />
       )}
       {info?.genres?.length ? (
         <div className="mt-4 flex flex-wrap gap-1.5">
           {info.genres.map((g) => (
-            <span key={g} className="rounded-full bg-raised px-3 py-1.5 text-[13px] text-dim">
+            <Badge key={g} variant="secondary" className="h-auto rounded-full bg-raised px-3 py-1.5 text-[13px] text-dim">
               {g}
-            </span>
+            </Badge>
           ))}
         </div>
       ) : null}
@@ -119,8 +123,10 @@ function InfoPage({ item, info, infoResolved }: { item: Item; info: TitleInfo | 
 
 function CastPage({ info, infoResolved }: { info: TitleInfo | null; infoResolved: boolean }) {
   if (!info?.cast?.length) {
-    return (
-      <p className="text-[13px] text-faint">{infoResolved ? "No cast available." : "Loading cast…"}</p>
+    return infoResolved ? (
+      <Empty className="px-0 py-3" title="No cast available." />
+    ) : (
+      <p className="text-[13px] text-faint">Loading cast…</p>
     );
   }
   return (
@@ -145,9 +151,9 @@ function ProviderGroup({ title, names }: { title: string; names: string[] }) {
       <p className="text-[11px] uppercase tracking-wider text-faint">{title}</p>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {names.map((name) => (
-          <span key={name} className="rounded-full bg-raised px-3 py-1.5 text-[13px] text-dim">
+          <Badge key={name} variant="secondary" className="h-auto rounded-full bg-raised px-3 py-1.5 text-[13px] text-dim">
             {name}
-          </span>
+          </Badge>
         ))}
       </div>
     </div>
@@ -164,10 +170,10 @@ function WatchPage({ info, infoResolved }: { info: TitleInfo | null; infoResolve
     // Old browsers: the country code is still readable.
   }
   if (!watch) {
-    return (
-      <p className="text-[13px] text-faint">
-        {infoResolved ? "No watch providers listed for your region." : "Loading watch providers…"}
-      </p>
+    return infoResolved ? (
+      <Empty className="px-0 py-3" title="No watch providers listed for your region." />
+    ) : (
+      <p className="text-[13px] text-faint">Loading watch providers…</p>
     );
   }
   return (
@@ -178,7 +184,7 @@ function WatchPage({ info, infoResolved }: { info: TitleInfo | null; infoResolve
       <ProviderGroup title="Rent" names={watch.rent} />
       <ProviderGroup title="Buy" names={watch.buy} />
       {!watch.flatrate.length && !watch.free.length && !watch.rent.length && !watch.buy.length ? (
-        <p className="mt-3 text-[13px] text-dim">No providers listed for this region.</p>
+        <Empty className="px-0 py-3" title="No providers listed for this region." />
       ) : null}
       {watch.link ? (
         <a
@@ -230,14 +236,16 @@ function LinkRow({ label, value, href, onRemove }: { label: string; value?: stri
       >
         {body}
       </a>
-      <button
+      <Button
+        variant="ghost"
+        size="icon"
         type="button"
         onClick={onRemove}
         aria-label={`Remove ${label} link`}
-        className="mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-faint active:bg-raised active:text-danger"
+        className="mr-2 size-11 shrink-0 rounded-full text-faint hover:bg-transparent hover:text-faint active:bg-raised active:text-danger"
       >
         <IconClose className="size-4" />
-      </button>
+      </Button>
     </div>
   );
 }
@@ -300,14 +308,15 @@ function LinksPage({
 
         <div className="mt-3 flex flex-wrap gap-1.5">
           {TEMPLATE_TOKENS.map((token) => (
-            <button
+            <Button
               key={token}
+              variant="ghost"
               type="button"
               onClick={() => onTemplateChange(template + token)}
-              className="h-9 rounded-full bg-raised px-3 text-[13px] text-dim active:bg-line"
+              className="h-9 rounded-full bg-raised px-3 text-[13px] font-normal text-dim hover:bg-raised hover:text-dim active:bg-line"
             >
               {token}
-            </button>
+            </Button>
           ))}
         </div>
 
@@ -315,25 +324,31 @@ function LinksPage({
           {customUrl ?? "Enter a valid http(s) URL above."}
         </p>
         <div className="mt-3 flex gap-2">
-          <button
+          <Button
+            variant="ghost"
             type="button"
             onClick={onAdd}
             disabled={!customUrl}
-            className={`flex h-12 flex-1 items-center justify-center rounded-xl text-[15px] font-semibold ${
-              customUrl ? "bg-accent text-black active:opacity-80" : "bg-surface font-normal text-dim"
-            }`}
+            className={cn(
+              "flex h-12 flex-1 items-center justify-center rounded-xl text-[15px] font-semibold disabled:opacity-100",
+              customUrl
+                ? "bg-accent text-black hover:bg-accent hover:text-black active:opacity-80"
+                : "bg-surface font-normal text-dim hover:bg-surface hover:text-dim",
+            )}
           >
             Add
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
             type="button"
             onClick={onCopy}
             disabled={!customUrl}
             aria-label="Copy custom URL"
-            className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-raised text-dim active:opacity-80 disabled:text-faint"
+            className="size-12 shrink-0 rounded-xl bg-raised text-dim hover:bg-raised hover:text-dim active:opacity-80 disabled:opacity-100 disabled:text-faint"
           >
             <IconCopy className="size-5" />
-          </button>
+          </Button>
         </div>
       </div>
     </>
@@ -487,27 +502,30 @@ export default function InfoDrawer({
         <DrawerHeader className="relative pb-0 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
           <div className="min-w-0 flex-1 pr-24">
             <DrawerTitle className="text-[16px] font-semibold leading-tight text-fg">
-              <button
+              <Button
+                variant="ghost"
                 type="button"
                 onClick={copyTitle}
                 aria-label={`Copy title: ${item.title}`}
-                className="block w-full truncate rounded text-left active:opacity-80"
+                className="block h-auto w-full gap-0 truncate rounded px-0 py-0 text-left text-[16px] font-semibold leading-tight text-fg hover:bg-transparent hover:text-fg active:opacity-80"
               >
                 {item.title}
-              </button>
+              </Button>
             </DrawerTitle>
             <DrawerDescription className="mt-0.5 truncate text-xs text-dim">
               {PAGE_LABEL[page]}
             </DrawerDescription>
           </div>
-          <button
+          <Button
+            variant="ghost"
+            size="icon"
             type="button"
             onClick={() => setExpanded(!expanded)}
             aria-label={expanded ? "Collapse details" : "Expand details"}
-            className="absolute right-14 top-2 flex size-11 items-center justify-center rounded-full text-dim active:bg-raised hover:text-fg"
+            className="absolute right-14 top-2 size-11 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
           >
             {expanded ? <IconExpandDown className="size-5" /> : <IconExpandUp className="size-5" />}
-          </button>
+          </Button>
           <DrawerClose
             aria-label="Close"
             className="absolute right-2 top-2 flex size-11 items-center justify-center rounded-full text-dim active:bg-raised hover:text-fg"

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { addDays, flatEps, formatEp, relDay, todayStr } from "@/lib/episodes";
 import { notificationsEnabled, notificationsSupported, setNotificationsEnabled } from "@/lib/notify";
 import type { EpData, Item } from "@/lib/types";
+import { Button } from "@/components/ui/button";
 import { Empty, Poster, ScreenHeader } from "./ui";
 
 interface Row {
@@ -72,14 +73,14 @@ export default function Upcoming({ items, eps, onOpen }: { items: Item[]; eps: R
 
   const row = (r: Row) => (
     <li key={r.id + r.date} className="cv border-b border-line/60">
-      <button onClick={() => onOpen(r.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left active:bg-surface">
+      <Button onClick={() => onOpen(r.id)} className="flex h-auto w-full items-center gap-3 rounded-none border-0 bg-transparent px-4 py-2.5 text-left font-normal text-inherit hover:bg-transparent active:bg-surface">
         <Poster path={r.poster} title={r.title} w={36} h={52} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15px] font-medium">{r.title}</p>
           <p className="mt-0.5 text-xs text-dim">{r.label}</p>
         </div>
         <span className="shrink-0 text-xs text-faint">{relDay(r.date)}</span>
-      </button>
+      </Button>
     </li>
   );
 
@@ -87,12 +88,12 @@ export default function Upcoming({ items, eps, onOpen }: { items: Item[]; eps: R
     <div>
       <ScreenHeader title="Upcoming" sub="Releases for what you track" />
       {supported && !notif ? (
-        <button
+        <Button
           onClick={async () => setNotif(await setNotificationsEnabled(true))}
-          className="mx-4 mb-3 mt-1 flex h-11 w-[calc(100%-2rem)] items-center justify-between rounded-xl bg-surface px-4 text-sm text-dim active:bg-raised"
+          className="mx-4 mb-3 mt-1 flex h-11 w-[calc(100%-2rem)] items-center justify-between gap-0 rounded-xl border-0 bg-surface px-4 font-normal text-dim hover:bg-surface active:bg-raised"
         >
           Turn on release alerts <span className="text-accent">Enable</span>
-        </button>
+        </Button>
       ) : null}
 
       {fresh.length ? (

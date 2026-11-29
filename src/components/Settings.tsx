@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Children, Fragment, isValidElement, useEffect, useRef, useState } from "react";
 import { parseBackup } from "@/lib/backup";
 import { notificationsEnabled, notificationsSupported, setNotificationsEnabled } from "@/lib/notify";
 import { createBackup, importBackup, planBackupMerge, type MergePlan } from "@/lib/store";
 import { showToast } from "@/lib/toast";
 import type { EpData, Item } from "@/lib/types";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import CloudSync from "./CloudSync";
 import { IconCopy, IconDownload, IconUpload, ScreenHeader } from "./ui";
 
@@ -16,10 +19,25 @@ interface PendingBackup {
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  // The Data section also contains a visually hidden file input: skip it so a
+  // separator is drawn only between rows that actually paint, exactly where
+  // divide-y put its borders.
+  const rows = Children.toArray(children).filter((child): child is React.ReactElement => {
+    if (!isValidElement(child)) return false;
+    const className = (child.props as { className?: unknown }).className;
+    return typeof className !== "string" || !className.split(/\s+/).includes("hidden");
+  });
   return (
     <section className="px-4 pt-5">
       <h2 className="pb-2 text-[11px] font-medium uppercase tracking-wider text-faint">{title}</h2>
-      <div className="divide-y divide-line/70 overflow-hidden rounded-2xl bg-surface">{children}</div>
+      <div className="overflow-hidden rounded-2xl bg-surface">
+        {rows.map((row, i) => (
+          <Fragment key={row.key}>
+            {i > 0 ? <Separator className="bg-line/70" /> : null}
+            {row}
+          </Fragment>
+        ))}
+      </div>
     </section>
   );
 }
@@ -117,16 +135,13 @@ export default function Settings() {
             <p className="text-[15px]">Release notifications</p>
             <p className="mt-0.5 text-xs text-dim">{supported ? "Episodes and movies you track, on release day." : "Not supported in this browser. On iPhone, add to Home Screen first."}</p>
           </div>
-          <button
-            role="switch"
+          <Switch
+            checked={notif}
             aria-checked={notif}
             aria-label="Release notifications"
             disabled={!supported}
             onClick={async () => setNotif(await setNotificationsEnabled(!notif))}
-            className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-40 ${notif ? "bg-accent" : "bg-raised"}`}
-          >
-            <span className={`absolute left-0.5 top-0.5 h-6 w-6 rounded-full bg-white transition-transform ${notif ? "translate-x-5" : ""}`} />
-          </button>
+          />
         </div>
       </Section>
 
@@ -135,34 +150,34 @@ export default function Settings() {
           <span className="text-[15px]">Export backup (JSON)</span>
           <div className="flex shrink-0 items-center gap-1">
             {/* -my-2 cancels the buttons' vertical padding so this row matches the Import row's height. */}
-            <button
+            <Button
               type="button"
               onClick={downloadBackup}
               aria-label="Download backup JSON"
               title="Download JSON"
-              className="-my-2 rounded-lg p-2 text-dim active:bg-raised"
+              className="-my-2 h-auto gap-0 border-0 bg-transparent p-2 text-dim hover:bg-transparent active:bg-raised"
             >
-              <IconDownload className="h-5 w-5" />
-            </button>
-            <button
+              <IconDownload className="size-5" data-icon="inline-start" />
+            </Button>
+            <Button
               type="button"
               onClick={() => void copyBackup()}
               aria-label="Copy backup JSON"
               title="Copy JSON"
-              className="-my-2 rounded-lg p-2 text-dim active:bg-raised"
+              className="-my-2 h-auto gap-0 border-0 bg-transparent p-2 text-dim hover:bg-transparent active:bg-raised"
             >
-              <IconCopy className="h-5 w-5" />
-            </button>
+              <IconCopy className="size-5" data-icon="inline-start" />
+            </Button>
           </div>
         </div>
-        <button
+        <Button
           type="button"
           onClick={() => fileRef.current?.click()}
-          className="flex w-full items-center justify-between px-4 py-3.5 text-left active:bg-raised"
+          className="flex h-auto w-full items-center justify-between gap-0 rounded-none border-0 bg-transparent px-4 py-3.5 text-left font-normal text-inherit has-data-[icon=inline-end]:pr-4 hover:bg-transparent active:bg-raised"
         >
           <span className="text-[15px]">Import backup (JSON)</span>
-          <IconUpload className="h-5 w-5 shrink-0 text-dim" />
-        </button>
+          <IconUpload className="size-5 shrink-0 text-dim" data-icon="inline-end" />
+        </Button>
         <input ref={fileRef} type="file" accept="application/json,.json" onChange={(e) => void importData(e)} className="hidden" aria-label="Choose a backup JSON file" />
         {pending ? (
           <div role="group" aria-label="Confirm backup restore" className="px-4 py-3.5">
@@ -171,27 +186,27 @@ export default function Settings() {
               {pending.plan.add} new · {pending.plan.replace} replaced · {pending.plan.keep} kept. The version with more watched episodes wins; ties go to the backup. Restored titles will sync to your other devices.
             </p>
             <div className="mt-3 flex gap-2">
-              <button
+              <Button
                 type="button"
                 onClick={() => setPending(null)}
-                className="h-10 flex-1 rounded-full border border-line text-sm text-dim active:bg-raised"
+                className="h-10 flex-1 rounded-full border border-line bg-transparent font-normal text-dim hover:bg-transparent active:bg-raised"
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 onClick={() => void confirmImport()}
-                className="h-10 flex-1 rounded-full bg-fg text-sm font-medium text-black active:opacity-80"
+                className="h-10 flex-1 rounded-full bg-fg text-sm font-medium text-black hover:bg-fg active:opacity-80"
               >
                 Restore
-              </button>
+              </Button>
             </div>
           </div>
         ) : null}
       </Section>
 
       <Section title="Gestures">
-        <ul className="space-y-1.5 px-4 py-3.5 text-[13px] text-dim">
+        <ul className="flex flex-col gap-1.5 px-4 py-3.5 text-[13px] text-dim">
           <li>Swipe a title → mark next episode watched</li>
           <li>Swipe a title ← undo last episode</li>
           <li>Swipe an episode → mark everything up to it</li>
