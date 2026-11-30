@@ -1,9 +1,9 @@
 # 0009 — Deliberate bottom-pull pagination
 
 - Date: 2026-11-26
-- Status: accepted — Browse page scheduling was superseded by [0010](./0010-balanced-browse-pagination.md) and equal-length reveal by [0017](./0017-browse-category-pills.md); the deliberate-pull gesture and the removal of auto-load still stand
+- Status: superseded by [0018](./0018-infinite-scroll-and-active-category-pagination.md) — the pull and the ban on auto-load are historical; the 5-page cap, page slots and per-page dedupe still stand
 
-> Status note (2026-11-30): the pull mechanics below are current. The Browse-specific scheduling, sticky dots and per-column controls are historical — [0017](./0017-browse-category-pills.md) replaced the carousel with pills and one full-width list. Browse's ring now centers in the gap between the list's last row and the fixed bottom nav as the page lifts (fade-only, no scale); Search results keep the default spot above the tab bar. An up pull may start while the list is still scrolling; it arms when the drag reaches the bottom and re-anchors there, so no fling needs to settle first. Timings unchanged.
+> Status note (2026-11-30): this ADR is kept for history only. Pagination is now an `IntersectionObserver` sentinel at the end of the list ([0018](./0018-infinite-scroll-and-active-category-pagination.md)); the gesture described below no longer exists. The down-pull survives solely to open the Detail info sheet and the Search filter drawer.
 
 ## Context
 

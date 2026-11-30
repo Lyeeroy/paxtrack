@@ -1,9 +1,9 @@
 # 0010 — Balanced Browse pagination
 
 - Date: 2026-11-26
-- Status: accepted — lockstep fetch retained; equal-length reveal and `sharedDepth()` superseded by [0017](./0017-browse-category-pills.md)
+- Status: superseded by [0017](./0017-browse-category-pills.md) and [0018](./0018-infinite-scroll-and-active-category-pagination.md) — lockstep fetch and equal-length reveal are both historical; per-page dedupe, cross-page repeats and the 5-page cap still stand
 
-> Status note (2026-11-30): the lockstep **fetch** rule and the 5-page cap still stand, as do per-page dedupe and keeping cross-page TMDB repeats. The equal-length **reveal** rule and the "ragged column ends" motivation below are superseded by [0017](./0017-browse-category-pills.md): Browse now shows one full-width list at a time, so a slow category cannot hold back the visible one. `sharedDepth()` remains in `src/lib/paged.ts` but is no longer called by Browse.
+> Status note (2026-11-30): only the page-slot mechanics below are current. Equal-length reveal was superseded by [0017](./0017-browse-category-pills.md); lockstep fetch was superseded by [0018](./0018-infinite-scroll-and-active-category-pagination.md), which loads pages for the category on screen only. `sharedDepth()` remains in `src/lib/paged.ts` but is no longer called by Browse.
 
 ## Context
 

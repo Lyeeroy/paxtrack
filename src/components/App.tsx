@@ -51,6 +51,7 @@ export default function App() {
   const jumping = useRef(false);
   const jumpCleanup = useRef<(() => void) | null>(null);
   const lastScroll = useRef(0);
+  const pendingSearchTop = useRef(false);
 
   useEffect(() => {
     tabRef.current = tab;
@@ -188,17 +189,30 @@ export default function App() {
     if (!settled) jumpCleanup.current = cleanup;
   }, []);
 
-  const selectTab = (id: Tab) => {
-    if (id === tab) {
-      // Re-tapping the active Search tab jumps to the input and opens the
-      // keyboard. Focus must happen inside the click handler so mobile treats
-      // it as a user gesture.
-      if (id === "search") {
-        searchScroll.current?.scrollTo({ top: 0 });
-        searchInput.current?.focus();
-      }
-      return;
+  const setSearchScroll = useCallback((el: HTMLDivElement | null) => {
+    searchScroll.current = el;
+    if (el && pendingSearchTop.current) {
+      el.scrollTo({ top: 0 });
+      pendingSearchTop.current = false;
     }
+  }, []);
+
+  // The Search nav button is the "menu" shortcut: every tap returns to the
+  // top, regardless of what the pager's scroll handlers currently report as
+  // the active tab. Focus stays on re-tap only, and must be in the click
+  // handler so mobile treats it as a user gesture.
+  const scrollSearchTop = useCallback(() => {
+    const el = searchScroll.current;
+    if (el) el.scrollTo({ top: 0 });
+    else pendingSearchTop.current = true;
+  }, []);
+
+  const selectTab = (id: Tab) => {
+    if (id === "search") {
+      scrollSearchTop();
+      if (id === tab) searchInput.current?.focus();
+    }
+    if (id === tab) return;
     const current = Math.max(0, TABS.findIndex((t) => t.id === tab));
     const index = TABS.findIndex((t) => t.id === id);
     // Mount every page the smooth scroll passes so a long jump never flies
@@ -296,7 +310,7 @@ export default function App() {
                 inert={settledTab !== id}
               >
                 <div
-                  ref={scrollRefs[id]}
+                  ref={id === "search" ? setSearchScroll : scrollRefs[id]}
                   className="no-scrollbar h-full overflow-y-auto overscroll-y-contain pb-[calc(env(safe-area-inset-bottom)+96px)]"
                   style={{ touchAction: "pan-x pan-y" }}
                 >

@@ -121,7 +121,7 @@ export function ScreenHeader({ title, right, sub }: { title: string; right?: Rea
   );
 }
 
-/** The desktop-only "Load more" fallback; on phones the pull gesture owns pagination. */
+/** The desktop-only "Load more" fallback; on phones the list loads as it nears the end. */
 export function LoadMoreControl({
   loading,
   onClick,

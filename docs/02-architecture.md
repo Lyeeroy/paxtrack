@@ -17,7 +17,7 @@
   Server (src/app/... routes, src/proxy.ts, supabase/schema.sql)
 ```
 
-Rule of thumb: **components never touch IndexedDB, Supabase or `fetch` directly.** They call functions from `src/lib/` and subscribe with a `useX()` hook. `Search.tsx` is a small exception — it owns its own transient query cache and fetches `/api/tmdb/search`; `Browse.tsx` likewise caches its five paginated category feeds from `/api/tmdb/browse` as page slots (5-page cap for the defaults, fetched in lockstep with shared in-flight requests, but only the active category's own committed pages are revealed in its single full-width list; filtered Discover has a separate, uncapped slot per filter set). Both still write through `addItem()` / `createPreview()` (via `onOpen` for Browse).
+Rule of thumb: **components never touch IndexedDB, Supabase or `fetch` directly.** They call functions from `src/lib/` and subscribe with a `useX()` hook. `Search.tsx` is a small exception — it owns its own transient query cache and fetches `/api/tmdb/search`; `Browse.tsx` likewise caches its five paginated category feeds from `/api/tmdb/browse` as page slots (5-page cap for the defaults, one in-flight request per category:page; only the active category's committed pages are revealed and further pages are fetched for that category alone; filtered Discover has a separate, uncapped slot per filter set). Both still write through `addItem()` / `createPreview()` (via `onOpen` for Browse).
 
 ## The in-memory store (`src/lib/store.ts`)
 

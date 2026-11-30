@@ -21,8 +21,8 @@ import {
 } from "@/lib/paged";
 import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
+import InfiniteScroll from "./InfiniteScroll";
 import MediaRow from "./MediaRow";
-import PullUpToLoad from "./PullUpToLoad";
 import { Empty, LoadMoreControl, SectionHeading } from "./ui";
 
 const SHELVES: { key: Category; label: string }[] = [
@@ -37,7 +37,7 @@ type Column = { category: Category; key: string; query: string };
 
 /** Page slots per column, kept across search-query changes and tab switches. */
 const cache = new Map<string, PagedResults>();
-/** One request per column:page, shared by the pull and the button. */
+/** One request per column:page, shared by the sentinel and the button. */
 const inflight = new Map<string, Promise<void>>();
 
 function keyOf(key: string, page: number) {
@@ -181,43 +181,23 @@ export default function Browse({
     pillRefs.current[next]?.focus();
   };
 
-  /** One pull/button press loads the same next page for every column that has one. */
-  const loadShared = useCallback(async () => {
-    const page = nextSharedPage(columns.map((c) => cache.get(c.key)));
-    if (page === null) return;
-    await Promise.all(
-      columns
-        .filter((c) => {
-          const shelf = cache.get(c.key);
-          return !shelf?.pages[page] && (!shelf?.totalPages || shelf.totalPages >= page);
-        })
-        .map((c) => loadPage(c, page)),
-    );
-  }, [columns, loadPage]);
-
   const filterOn = filtersActive(discoverFilters);
   const shownIndex = filterOn ? 0 : active;
   const shown = filterOn
     ? columns.find((c) => c.category === "discover") ?? columns[shownIndex]
     : columns[shownIndex];
-  // Unfiltered shelves share the five-page fetch lane; filtered Discover has
-  // its own unlimited lane. Both reveal only the pages they actually have.
-  const laneColumns = filterOn ? [shown] : columns;
   const shelf = cache.get(shown.key);
   const list = flattenPages(shelf, filterOn ? UNLIMITED_PAGES : undefined);
   const initial = !shelf?.pages[1];
-  const next = nextSharedPage(
-    laneColumns.map((c) => cache.get(c.key)),
-    filterOn ? UNLIMITED_PAGES : undefined,
-  );
-  const loading = next !== null && laneColumns.some((c) => inflight.has(keyOf(c.key, next)));
-  const loadDiscover = useCallback(async () => {
-    const column = columns.find((c) => c.category === "discover")!;
-    const page = nextSharedPage([cache.get(column.key)], UNLIMITED_PAGES);
-    if (page === null) return;
-    await loadPage(column, page);
-  }, [columns, loadPage]);
-  const loadLane = filterOn ? loadDiscover : loadShared;
+  // The visible category owns its pagination. Switching pills never fetches
+  // the other four, and a late page can only append to the list that asked.
+  const cap = filterOn ? UNLIMITED_PAGES : undefined;
+  const next = nextSharedPage([shelf], cap);
+  const loading = next !== null && inflight.has(keyOf(shown.key, next));
+  const loadActive = async () => {
+    if (next === null) return;
+    await loadPage(shown, next);
+  };
   const heading = filterOn ? "Discover · filtered" : SHELVES[shownIndex].label;
   const empty = filterOn ? (
     <Empty title="No matches" hint="Try changing your filters." />
@@ -226,14 +206,7 @@ export default function Browse({
   );
 
   return (
-    <PullUpToLoad
-      className="flex flex-1 flex-col"
-      canLoad={next !== null && !loading}
-      onLoad={loadLane}
-      resetKey={shown.key}
-      scrollRef={scrollRef}
-      placement="gap"
-    >
+    <div className="flex flex-1 flex-col">
       {filterOn ? null : (
         <div role="tablist" aria-label="Browse categories" className="no-scrollbar flex gap-1.5 overflow-x-auto overscroll-x-contain px-4 pb-2 pt-1">
           {SHELVES.map((s, index) => {
@@ -298,8 +271,9 @@ export default function Browse({
             <SkeletonRows count={6} />
           </div>
         ) : null}
-        {next !== null ? <LoadMoreControl loading={loading} onClick={() => void loadLane()} /> : null}
+        {next !== null ? <LoadMoreControl loading={loading} onClick={() => void loadActive()} /> : null}
+        <InfiniteScroll canLoad={next !== null} loading={loading} onLoadMore={loadActive} />
       </div>
-    </PullUpToLoad>
+    </div>
   );
 }

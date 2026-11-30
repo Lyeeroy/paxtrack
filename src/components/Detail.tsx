@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import InfoDrawer from "./InfoDrawer";
-import PullUpToLoad from "./PullUpToLoad";
+import PullDownToOpen from "./PullDownToOpen";
 import { useTapAgain } from "./useTapAgain";
 import { IconBack, IconCheck, Poster, Progress, SectionHeading, SwipeRow, TypeTag } from "./ui";
 
@@ -169,15 +169,13 @@ export default function Detail({
         }
       }}
     >
-      <PullUpToLoad
+      <PullDownToOpen
         canLoad={!infoOpen}
         onLoad={openInfoFromPull}
         resetKey={infoOpen ? "open" : "closed"}
-        direction="down"
         scrollRef={scrollRef}
         actionLabel="open details"
         busyLabel="Opening details"
-        indicator="chevron"
       >
         <div className="mx-auto max-w-xl pb-[calc(env(safe-area-inset-bottom)+32px)]">
           <div className="sticky top-0 z-10 flex items-center bg-black/90 px-2 pt-[env(safe-area-inset-top)]">
@@ -390,7 +388,7 @@ export default function Detail({
             </Button>
           </div>
         </div>
-      </PullUpToLoad>
+      </PullDownToOpen>
 
       <InfoDrawer
         item={item}

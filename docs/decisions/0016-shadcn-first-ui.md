@@ -9,7 +9,7 @@
 
 shadcn/ui was initialized late in the project. The app grew up with an in-house primitive library (`src/components/ui.tsx`), hand-written controls in almost every screen, and only three files using shadcn parts (the two filter drawers and `InfoDrawer`). That split produced inconsistent markup, duplicated button/input/badge styling, and hover-first defaults that do not match the phone-first spec.
 
-Replacing *everything* is not safe. ADR 0005/0015 give the browser ownership of tab paging (Browse is now pills and a full-width list, [0017](./0017-browse-category-pills.md)), `SwipeRow` uses direct DOM transforms with a 72 px threshold and `touch-action: pan-y`, `PullUpToLoad` owns non-passive touch listeners and a portalled indicator, and `Detail` is a `history.pushState` slide-over rather than a modal. None of that has a shadcn equivalent; wrapping it would add foreign pointer handlers, focus traps or scroll containers and break the core interaction.
+Replacing *everything* is not safe. ADR 0005/0015 give the browser ownership of tab paging (Browse is now pills and a full-width list, [0017](./0017-browse-category-pills.md)), `SwipeRow` uses direct DOM transforms with a 72 px threshold and `touch-action: pan-y`, `PullDownToOpen` owns non-passive touch listeners and a portalled chevron, and `Detail` is a `history.pushState` slide-over rather than a modal. None of that has a shadcn equivalent; wrapping it would add foreign pointer handlers, focus traps or scroll containers and break the core interaction.
 
 ## Decision
 
@@ -21,7 +21,7 @@ shadcn is now the default for structural and control UI. Generated sources live 
 - The generated `progress.tsx` renders its default track only when no children are supplied, so the app's 3 px token-styled track is the one that paints. The generated `switch.tsx` and `skeleton.tsx` defaults were restyled to the AMOLED palette.
 - shadcn semantic tokens were already mapped to the palette in `globals.css`; no theme work was needed.
 
-A short, explicit list stays bespoke, and future work must not "shadcn-ify" it without re-plumbing the gesture contract: `SwipeRow`, `Poster`, `ScreenHeader`, `NavCapsule`, `PullUpToLoad`, the native scroll-snap tab/drawer pagers and their touch listeners, and the `history`-driven `Detail` slide-over. The nested checkbox in an episode row also stays a plain `<span>` — an interactive Checkbox inside the row button would steal pointer events from `SwipeRow`.
+A short, explicit list stays bespoke, and future work must not "shadcn-ify" it without re-plumbing the gesture contract: `SwipeRow`, `Poster`, `ScreenHeader`, `NavCapsule`, `PullDownToOpen`, `InfiniteScroll`, the native scroll-snap tab/drawer pagers and their touch listeners, and the `history`-driven `Detail` slide-over. The nested checkbox in an episode row also stays a plain `<span>` — an interactive Checkbox inside the row button would steal pointer events from `SwipeRow`.
 
 The two remaining gaps were later closed. Toasts now use shadcn's Base UI `Toast` manager: `src/lib/toast.ts` is a thin facade over `toast.add`/`toast.close` that preserves `showToast(msg, undo)` for every call site, and `Toaster` is mounted once in `App.tsx`. The generated toast sources are restyled to the app's pill and 160 ms motion. The 20 `Icon*` exports are now thin lucide wrappers with the same names, `{ className }` API, 1.8 stroke (2.4 for `IconCheck`) and `aria-hidden`, so all 28 call sites and `NavCapsule`'s `NavIcon` type are unchanged. `card` and `separator` now cover the settings sections and form card.
 

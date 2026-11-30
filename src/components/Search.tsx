@@ -14,8 +14,9 @@ import { byId, itemId, type Item, type SearchResult } from "@/lib/types";
 import { uniqueResults } from "@/lib/paged";
 import Browse from "./Browse";
 import { DiscoverFilterSheet } from "./DiscoverFilters";
+import InfiniteScroll from "./InfiniteScroll";
 import MediaRow from "./MediaRow";
-import PullUpToLoad from "./PullUpToLoad";
+import PullDownToOpen from "./PullDownToOpen";
 import { DEFAULT_FILTERS, filtersActive, matchesFilters, SearchFilterSheet, type SearchFilterState } from "./SearchFilters";
 import { Empty, IconClose, IconFilterList, IconSearch, LoadMoreControl, ScreenHeader } from "./ui";
 
@@ -149,10 +150,10 @@ export default function Search({
   }, [browsing]);
 
   const tracked = byId(items);
-  // Pulling loads raw pages; if filters hide everything the user can still pull
-  // for more, so canPull deliberately uses the unfiltered count.
+  // Loading works on raw pages; if filters hide everything the list can still
+  // request more, so this deliberately uses the unfiltered count.
   const visibleResults = results.filter((r) => matchesFilters(r, tracked.get(itemId(r.type, r.tmdbId)), filters));
-  const canPull = results.length > 0 && page < totalPages && state === "idle" && !loadingMore;
+  const canLoadMore = results.length > 0 && page < totalPages && state === "idle" && !loadingMore;
 
   // Mutually exclusive placeholder states, collapsed to one keyed node so the
   // entrance animation swaps them without touching the results list.
@@ -178,16 +179,14 @@ export default function Search({
   return (
     <div className="flex min-h-full flex-col">
       {/* Pull down from the top: the whole Search screen lifts, chevron opens filters. */}
-      <PullUpToLoad
+      <PullDownToOpen
         className="flex flex-1 flex-col"
         canLoad={!filterOpen && !discoverFilterOpen}
         onLoad={openFiltersFromPull}
         resetKey={`${browsing ? "browse" : "results"}:${filterOpen || discoverFilterOpen ? "open" : "closed"}`}
-        direction="down"
         scrollRef={scrollRef}
         actionLabel="open filters"
         busyLabel="Opening filters"
-        indicator="chevron"
         allowTyping
       >
       <ScreenHeader
@@ -255,7 +254,7 @@ export default function Search({
           scrollRef={scrollRef}
         />
       ) : (
-        <PullUpToLoad canLoad={canPull} onLoad={loadMore} scrollRef={scrollRef}>
+        <div className="flex flex-1 flex-col">
           {/* Entrance only: an exiting placeholder would sit over live rows and
               delay the instant feedback this app is built around. */}
           {emptyKey ? (
@@ -281,9 +280,10 @@ export default function Search({
           </ul>
 
           {results.length > 0 && page < totalPages ? <LoadMoreControl loading={loadingMore} onClick={() => void loadMore()} /> : null}
-        </PullUpToLoad>
+          <InfiniteScroll canLoad={canLoadMore} loading={loadingMore} onLoadMore={loadMore} />
+        </div>
       )}
-      </PullUpToLoad>
+      </PullDownToOpen>
 
       <SearchFilterSheet
         open={filterOpen && !browsing}
