@@ -7,7 +7,6 @@ import { LoadMoreControl, SkeletonRows } from "./ui";
 export type LoadMoreOutcome = { ok: boolean; retryAfterMs?: number } | void;
 
 const ROW_HEIGHT_PX = 85;
-const NAV_CLEARANCE_PX = 96;
 
 function computeSkeletonCount(scroller: HTMLElement | null): number {
   const viewportHeight = scroller?.clientHeight || (typeof window !== "undefined" ? window.innerHeight : 800);
@@ -22,10 +21,10 @@ function isHorizontallyInViewport(el: HTMLElement): boolean {
 }
 
 /**
- * Loads the next page when the user reaches the bottom of the list:
+ * Loads the next page when the user approaches the bottom of the list:
  * - Shows viewport-bounded skeleton placeholders instead of a spinner
- * - Prevents scrolling past the placeholders while the page is loading
  * - Waits a brief delay before fetching and throttles / backs off requests
+ * - Never calls scrollTo or cancels user wheel/touch scrolling
  */
 export default function InfiniteScroll({
   canLoad,
@@ -41,7 +40,6 @@ export default function InfiniteScroll({
   onLoadMore: () => Promise<LoadMoreOutcome> | LoadMoreOutcome;
 }) {
   const sentinel = useRef<HTMLDivElement | null>(null);
-  const skeletonBox = useRef<HTMLDivElement | null>(null);
   const guardRef = useRef(createPaginationGuard());
   const timerRef = useRef<number | null>(null);
   const inFlightRef = useRef(false);
@@ -124,80 +122,13 @@ export default function InfiniteScroll({
         }
         scheduleFetch(plan.waitMs);
       },
-      { rootMargin: "0px 0px 40px 0px" },
+      { rootMargin: "0px 0px 240px 0px" },
     );
     io.observe(el);
     return () => io.disconnect();
   }, [canLoad, loading, phase, scheduleFetch]);
 
   const active = phase === "waiting" || loading;
-
-  // Keep skeleton placeholders within the viewport and prevent scrolling past them while loading.
-  useEffect(() => {
-    if (!active) return;
-    const scroller = scrollRef?.current;
-    const box = skeletonBox.current;
-    if (!scroller || !box) return;
-
-    scroller.classList.add("overscroll-y-none");
-
-    const maxAllowedScroll = () => {
-      const sRect = scroller.getBoundingClientRect();
-      const bRect = box.getBoundingClientRect();
-      const boxBottomInContent = scroller.scrollTop + (bRect.bottom - sRect.top) + NAV_CLEARANCE_PX;
-      const limit = boxBottomInContent - scroller.clientHeight;
-      return Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, limit));
-    };
-
-    // If the user hit the very bottom before skeletons mounted, nudge slightly
-    // so the top skeleton rows are immediately visible inside the viewport.
-    const sRect = scroller.getBoundingClientRect();
-    const bRect = box.getBoundingClientRect();
-    if (bRect.top >= sRect.bottom - NAV_CLEARANCE_PX - 24) {
-      const nudge = Math.min(maxAllowedScroll(), scroller.scrollTop + ROW_HEIGHT_PX * 2);
-      if (nudge > scroller.scrollTop) {
-        scroller.scrollTo({ top: nudge, behavior: "smooth" });
-      }
-    }
-
-    const clampScroll = () => {
-      const max = maxAllowedScroll();
-      if (scroller.scrollTop > max) scroller.scrollTo({ top: max });
-    };
-
-    const onWheel = (e: WheelEvent) => {
-      if (e.deltaY > 0 && scroller.scrollTop >= maxAllowedScroll() - 1) {
-        e.preventDefault();
-      }
-    };
-
-    let lastTouchY = 0;
-    const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length) lastTouchY = e.touches[0].clientY;
-    };
-    const onTouchMove = (e: TouchEvent) => {
-      if (!e.touches.length) return;
-      const y = e.touches[0].clientY;
-      const pullingDownList = y < lastTouchY;
-      lastTouchY = y;
-      if (pullingDownList && scroller.scrollTop >= maxAllowedScroll() - 1) {
-        e.preventDefault();
-      }
-    };
-
-    scroller.addEventListener("scroll", clampScroll, { passive: true });
-    scroller.addEventListener("wheel", onWheel, { passive: false });
-    scroller.addEventListener("touchstart", onTouchStart, { passive: true });
-    scroller.addEventListener("touchmove", onTouchMove, { passive: false });
-
-    return () => {
-      scroller.classList.remove("overscroll-y-none");
-      scroller.removeEventListener("scroll", clampScroll);
-      scroller.removeEventListener("wheel", onWheel);
-      scroller.removeEventListener("touchstart", onTouchStart);
-      scroller.removeEventListener("touchmove", onTouchMove);
-    };
-  }, [active, scrollRef, skeletonCount]);
 
   const handleManualLoad = () => {
     if (!canLoad || active) return;
@@ -211,19 +142,22 @@ export default function InfiniteScroll({
 
   return (
     <>
-      {canLoad ? <div ref={sentinel} className="h-px" /> : null}
+      {canLoad ? <div ref={sentinel} className="h-px [overflow-anchor:none]" /> : null}
       {active ? (
         <div
-          ref={skeletonBox}
           role="status"
           aria-live="polite"
           aria-label="Loading next page"
-          className="px-4"
+          className="px-4 [overflow-anchor:none]"
         >
           <SkeletonRows count={skeletonCount} />
         </div>
       ) : canLoad ? (
-        <LoadMoreControl paused={phase === "paused"} onClick={handleManualLoad} />
+        <LoadMoreControl
+          paused={phase === "paused"}
+          onClick={handleManualLoad}
+          className="[overflow-anchor:none]"
+        />
       ) : null}
     </>
   );

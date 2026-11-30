@@ -70,8 +70,14 @@ button {
   contain-intrinsic-size: auto 72px;
 }
 
-.swipe-y {
+.swipe-y,
+.swipe-y button,
+.swipe-y img {
   touch-action: pan-y;
+}
+
+.swipe-y img {
+  -webkit-user-drag: none;
 }
 
 .no-scrollbar {

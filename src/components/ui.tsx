@@ -1,6 +1,16 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import {
+  SWIPE_SUPPRESS_CLICK,
+  SWIPE_THRESHOLD,
+  clampSwipeOffset,
+  nextSwipeLock,
+  swipeHintOpacity,
+  swipeOutcome,
+  swipeVisualTransform,
+  type SwipeLock,
+} from "@/lib/swipe";
 import { haptic } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -76,7 +86,16 @@ export function Poster({ path, title, w = 44, h = 64 }: { path: string | null; t
     <div className="shrink-0 overflow-hidden rounded-md bg-raised" style={{ width: w, height: h }}>
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" width={w} height={h} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+        <img
+          src={src}
+          alt=""
+          width={w}
+          height={h}
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          className="h-full w-full select-none object-cover [-webkit-user-drag:none]"
+        />
       ) : (
         <div className="flex h-full w-full items-center justify-center text-xs text-faint" aria-hidden>
           {title.slice(0, 1)}
@@ -231,8 +250,37 @@ export function SwipeRow({
   const content = useRef<HTMLDivElement>(null);
   const bgR = useRef<HTMLDivElement>(null);
   const bgL = useRef<HTMLDivElement>(null);
-  const st = useRef({ x: 0, y: 0, id: -1, lock: 0, dx: 0, dragged: false });
-  const THRESH = 72;
+  const callbacks = useRef({ onSwipeRight, onSwipeLeft });
+  const dragTimer = useRef(0);
+  const cleanupWindow = useRef<(() => void) | null>(null);
+  const st = useRef<{
+    x: number;
+    y: number;
+    id: number;
+    lock: SwipeLock;
+    dx: number;
+    dragged: boolean;
+  }>({ x: 0, y: 0, id: -1, lock: 0, dx: 0, dragged: false });
+
+  useEffect(() => {
+    callbacks.current = { onSwipeRight, onSwipeLeft };
+  }, [onSwipeRight, onSwipeLeft]);
+
+  useEffect(() => {
+    const el = content.current;
+    if (!el) return;
+    // Once a row commits to a horizontal swipe, block late vertical scroll
+    // takeover so the browser cannot fire pointercancel mid-swipe.
+    const onTouchMove = (e: TouchEvent) => {
+      if (st.current.lock === 1 && e.cancelable) e.preventDefault();
+    };
+    el.addEventListener("touchmove", onTouchMove, { passive: false });
+    return () => {
+      el.removeEventListener("touchmove", onTouchMove);
+      cleanupWindow.current?.();
+      window.clearTimeout(dragTimer.current);
+    };
+  }, []);
 
   const reset = () => {
     const c = content.current;
@@ -247,18 +295,23 @@ export function SwipeRow({
   const finish = (pointerId: number) => {
     const s = st.current;
     if (s.id !== pointerId) return;
+    cleanupWindow.current?.();
+    const outcome = swipeOutcome(s.dx, s.lock);
     if (s.lock === 1) {
-      if (s.dx >= THRESH) {
+      if (outcome === "right") {
         haptic();
-        onSwipeRight?.();
-      } else if (s.dx <= -THRESH) {
+        callbacks.current.onSwipeRight?.();
+      } else if (outcome === "left") {
         haptic();
-        onSwipeLeft?.();
+        callbacks.current.onSwipeLeft?.();
       }
       reset();
-      setTimeout(() => (st.current.dragged = false), 60);
+      dragTimer.current = window.setTimeout(() => {
+        st.current.dragged = false;
+      }, 150);
     }
     st.current.id = -1;
+    st.current.lock = 0;
   };
 
   return (
@@ -275,57 +328,74 @@ export function SwipeRow({
       ) : null}
       <div
         ref={content}
-        className="swipe-y relative bg-black"
+        className="swipe-y relative select-none bg-black"
+        onDragStart={(e) => e.preventDefault()}
         onClickCapture={(e) => {
           if (st.current.dragged) {
+            st.current.dragged = false;
             e.preventDefault();
             e.stopPropagation();
           }
         }}
         onPointerDown={(e) => {
           if (e.pointerType === "mouse" && e.button !== 0) return;
+          cleanupWindow.current?.();
+          window.clearTimeout(dragTimer.current);
           st.current = { x: e.clientX, y: e.clientY, id: e.pointerId, lock: 0, dx: 0, dragged: false };
-        }}
-        onPointerMove={(e) => {
-          const s = st.current;
-          if (s.id !== e.pointerId || s.lock === 2) return;
-          const dx = e.clientX - s.x;
-          const dy = e.clientY - s.y;
-          if (!s.lock) {
-            if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
-              s.lock = 1;
-              content.current?.setPointerCapture(e.pointerId);
-              if (content.current) content.current.style.transition = "none";
-            } else {
-              if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) s.lock = 2;
-              return;
+
+          const onMove = (ev: PointerEvent) => {
+            const s = st.current;
+            if (s.id !== ev.pointerId || s.lock === 2) return;
+            const dx = ev.clientX - s.x;
+            const dy = ev.clientY - s.y;
+            const prevLock = s.lock;
+            s.lock = nextSwipeLock(dx, dy, s.lock);
+            if (s.lock !== 1) return;
+            if (prevLock === 0 && content.current) content.current.style.transition = "none";
+            const { onSwipeRight: canR, onSwipeLeft: canL } = callbacks.current;
+            const d = clampSwipeOffset(dx, !!canR, !!canL);
+            s.dx = d;
+            if (Math.abs(d) > 0) s.dragged = true;
+            const shown = swipeVisualTransform(d);
+            if (content.current) content.current.style.transform = `translate3d(${shown}px,0,0)`;
+            const o = String(swipeHintOpacity(d));
+            if (bgR.current) bgR.current.style.opacity = d > 0 ? o : "0";
+            if (bgL.current) bgL.current.style.opacity = d < 0 ? o : "0";
+          };
+
+          const onUp = (ev: PointerEvent) => {
+            const s = st.current;
+            if (s.id !== ev.pointerId) return;
+            if (s.lock === 0) {
+              const dx = ev.clientX - s.x;
+              const dy = ev.clientY - s.y;
+              if (Math.abs(dx) >= SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy)) {
+                const { onSwipeRight: canR, onSwipeLeft: canL } = callbacks.current;
+                s.lock = 1;
+                s.dx = clampSwipeOffset(dx, !!canR, !!canL);
+                s.dragged = Math.abs(s.dx) > 0;
+              } else if (Math.abs(dx) > SWIPE_SUPPRESS_CLICK) {
+                s.dragged = true;
+                dragTimer.current = window.setTimeout(() => {
+                  st.current.dragged = false;
+                }, 150);
+              }
             }
-          }
-          let d = dx;
-          if ((d > 0 && !onSwipeRight) || (d < 0 && !onSwipeLeft)) d = 0;
-          s.dx = d;
-          s.dragged = true;
-          const shown = Math.sign(d) * Math.min(Math.abs(d), 130);
-          if (content.current) content.current.style.transform = `translate3d(${shown}px,0,0)`;
-          const o = String(Math.min(1, Math.abs(d) / THRESH));
-          if (bgR.current) bgR.current.style.opacity = d > 0 ? o : "0";
-          if (bgL.current) bgL.current.style.opacity = d < 0 ? o : "0";
+            finish(ev.pointerId);
+          };
+
+          const onCancel = (ev: PointerEvent) => finish(ev.pointerId);
+
+          window.addEventListener("pointermove", onMove, { passive: true });
+          window.addEventListener("pointerup", onUp);
+          window.addEventListener("pointercancel", onCancel);
+          cleanupWindow.current = () => {
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            window.removeEventListener("pointercancel", onCancel);
+            cleanupWindow.current = null;
+          };
         }}
-        onPointerUp={(e) => {
-          const s = st.current;
-          if (s.id !== e.pointerId) return;
-          if (!s.lock) {
-            const dx = e.clientX - s.x;
-            const dy = e.clientY - s.y;
-            if (Math.abs(dx) > THRESH && Math.abs(dx) > Math.abs(dy)) {
-              s.lock = 1;
-              s.dx = dx;
-              s.dragged = true;
-            }
-          }
-          finish(e.pointerId);
-        }}
-        onPointerCancel={(e) => finish(e.pointerId)}
       >
         {children}
       </div>
