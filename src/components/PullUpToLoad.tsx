@@ -341,6 +341,12 @@ export default function PullUpToLoad({
           const center = (d.gap.rowBottom - lift + d.gap.menuTop) / 2;
           ind.style.bottom = "auto";
           ind.style.top = `${center - INDICATOR_HALF}px`;
+        } else if (down) {
+          // The content and its sticky header slide down by `lift`, opening a
+          // band between the safe-area top and the header. Center the indicator
+          // in that band so it never sits over the header text.
+          ind.style.bottom = "auto";
+          ind.style.top = `calc(env(safe-area-inset-top) + ${lift / 2 - INDICATOR_HALF}px)`;
         }
         const showAt = down ? APPEAR_AT : FILL_START_UP;
         const opacity = Math.min(1, Math.max(0, (raw - showAt) / FADE_PX));
