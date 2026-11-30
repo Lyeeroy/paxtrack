@@ -27,7 +27,7 @@ Requirements: Node 20.9+, a Supabase project (optional — local-only mode works
 ```text
 src/app/                     Route Handlers and route files (server-side)
   api/tmdb/search/route.ts   Search + weekly trending (TMDB proxy, paginated via ?page=)
-  api/tmdb/browse/route.ts   Five browse columns (Discover/Trending/Popular/Top rated/In cinema)
+  api/tmdb/browse/route.ts   Five browse category feeds (Discover/Trending/Popular/Top rated/In cinema); the UI switches them with pills, not columns
   api/tmdb/title/route.ts    Title metadata + full episode lists
   auth/callback/route.ts     PKCE code → session cookie
   auth/confirm/route.ts      Custom email-template token verification

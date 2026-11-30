@@ -34,16 +34,12 @@ export default function Search({
   onOpen,
   inputRef,
   scrollRef,
-  pagerRef,
-  onSettleTab,
 }: {
   items: Item[];
   onOpen: (id: string, preview?: Item) => void;
   inputRef: RefObject<HTMLInputElement | null>;
   /** The page's vertical scroller, so pulls read the right edge. */
   scrollRef: RefObject<HTMLElement | null>;
-  pagerRef?: RefObject<HTMLDivElement | null>;
-  onSettleTab?: (target: number, releaseVx: number) => void;
 }) {
   const cached = cache.get(lastQuery.trim());
   const [q, setQ] = useState(lastQuery);
@@ -53,7 +49,7 @@ export default function Search({
   const [state, setState] = useState<"idle" | "loading" | "error" | "offline">("idle");
   const [loadingMore, setLoadingMore] = useState(false);
   // Search filters apply to loaded rows only; Discover filters change the feed
-  // and turn the Browse carousel into a single full-width result list.
+  // and turn Browse categories into a single full-width result list.
   const [filters, setFilters] = useState<SearchFilterState>(DEFAULT_FILTERS);
   const [filterOpen, setFilterOpen] = useState(false);
   const [discoverFilters, setDiscoverFilters] = useState<DiscoverFilters>(DEFAULT_DISCOVER_FILTERS);
@@ -83,7 +79,7 @@ export default function Search({
     // "Searching…" inside 200 ms is unreadable and delays nothing.
     setState(key && !hit ? "loading" : "idle");
     /* eslint-enable react-hooks/set-state-in-effect */
-    // An empty query shows the Browse columns, not a vertical trending list.
+    // An empty query shows the Browse categories, not a vertical trending list.
     if (!key || hit) return;
     const t = setTimeout(
       async () => {
@@ -257,8 +253,6 @@ export default function Search({
           onOpen={onOpen}
           discoverFilters={discoverFilters}
           scrollRef={scrollRef}
-          pagerRef={pagerRef}
-          onSettleTab={onSettleTab}
         />
       ) : (
         <PullUpToLoad canLoad={canPull} onLoad={loadMore} scrollRef={scrollRef}>

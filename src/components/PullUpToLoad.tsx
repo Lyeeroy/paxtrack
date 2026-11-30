@@ -12,15 +12,15 @@ import { createPortal } from "react-dom";
 import { haptic } from "@/lib/toast";
 
 /** Finger travel before the gesture is claimed. */
-const SLOP = 8;
-/** Pagination: circle fades in at SLOP, ring fills from 48 to 160 px. */
-const FILL_START_UP = 48;
-const TRIGGER_UP = 160;
-/** Detail: the circle fades in here, is opaque 24 px later, then the ring fills. */
-const APPEAR_AT = 140;
-const FADE_PX = 24;
+const SLOP = 6;
+/** Pagination: the circle fades in here and the ring fills from 32 to 100 px. */
+const FILL_START_UP = 32;
+const TRIGGER_UP = 100;
+/** Detail: the circle fades in here, is opaque 16 px later, then the ring fills to 170 px. */
+const APPEAR_AT = 84;
+const FADE_PX = 16;
 const FILL_START_DOWN = APPEAR_AT + FADE_PX;
-const TRIGGER_DOWN = FILL_START_DOWN + 120;
+const TRIGGER_DOWN = FILL_START_DOWN + 70;
 /** Content follows the finger at a damped rate, capped so the page never runs away. */
 const LIFT_RATIO = 0.55;
 const MAX_LIFT = 120;
@@ -28,6 +28,23 @@ const SPRING_MS = 180;
 const RING_RADIUS = 19;
 const RING = 2 * Math.PI * RING_RADIUS;
 const HIDDEN_TRANSFORM = "translate(-50%, 0) scale(0.8)";
+const HIDDEN_GAP_TRANSFORM = "translate(-50%, 0)";
+const INDICATOR_HALF = 22;
+
+function hiddenTransform(placement: "fixed" | "gap") {
+  return placement === "gap" ? HIDDEN_GAP_TRANSFORM : HIDDEN_TRANSFORM;
+}
+
+/** Viewport positions of the list's last row and the fixed main nav. */
+function bottomGap(el: HTMLElement) {
+  const menu = document.querySelector<HTMLElement>("[data-main-nav]");
+  const list = el.querySelector("ul");
+  if (!menu || !list) return null;
+  return {
+    rowBottom: list.getBoundingClientRect().bottom,
+    menuTop: menu.getBoundingClientRect().top,
+  };
+}
 
 function fillProgress(raw: number, down: boolean) {
   const start = down ? FILL_START_DOWN : FILL_START_UP;
@@ -63,6 +80,8 @@ type Drag = {
   raw: number;
   progress: number;
   aria: number;
+  /** Measured once when the pull is claimed; the gap grows as the page lifts. */
+  gap: { rowBottom: number; menuTop: number } | null;
 };
 
 /**
@@ -83,6 +102,7 @@ export default function PullUpToLoad({
   actionLabel = "load more",
   busyLabel = "Loading more",
   indicator = "ring",
+  placement = "fixed",
   allowTyping = false,
   children,
 }: {
@@ -102,6 +122,12 @@ export default function PullUpToLoad({
   busyLabel?: string;
   /** `ring` fills as you pull; `chevron` lifts as the sheet rises from the bottom. */
   indicator?: "ring" | "chevron";
+  /**
+   * `fixed` parks the ring above the bottom nav (Search, Detail). `gap`
+   * centers it between the list's last row and the main nav as the page
+   * lifts, so it always sits under the final row (Browse).
+   */
+  placement?: "fixed" | "gap";
   children: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -119,6 +145,7 @@ export default function PullUpToLoad({
   const directionRef = useRef(direction);
   const scrollRefRef = useRef(scrollRef);
   const allowTypingRef = useRef(allowTyping);
+  const placementRef = useRef(placement);
   const labelsRef = useRef({ actionLabel, busyLabel });
   const [mounted, setMounted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -139,6 +166,7 @@ export default function PullUpToLoad({
     directionRef.current = direction;
     scrollRefRef.current = scrollRef;
     allowTypingRef.current = allowTyping;
+    placementRef.current = placement;
     labelsRef.current = { actionLabel, busyLabel };
   });
 
@@ -155,7 +183,9 @@ export default function PullUpToLoad({
       ind.style.transition = "";
       ind.style.visibility = "hidden";
       ind.style.opacity = "0";
-      ind.style.transform = HIDDEN_TRANSFORM;
+      ind.style.transform = hiddenTransform(placementRef.current);
+      ind.style.top = "";
+      ind.style.bottom = "";
     }
     const ring = ringRef.current;
     if (ring) ring.style.strokeDashoffset = String(RING);
@@ -199,7 +229,7 @@ export default function PullUpToLoad({
       if (ind) {
         ind.style.transition = `opacity 140ms ease-out, transform ${SPRING_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
         ind.style.opacity = "0";
-        ind.style.transform = HIDDEN_TRANSFORM;
+        ind.style.transform = hiddenTransform(placementRef.current);
       }
       springTimer.current = window.setTimeout(() => {
         springTimer.current = undefined;
@@ -232,6 +262,7 @@ export default function PullUpToLoad({
         raw: 0,
         progress: 0,
         aria: -1,
+        gap: null,
       };
     };
 
@@ -265,6 +296,8 @@ export default function PullUpToLoad({
         el.style.willChange = "transform";
         el.style.transition = "none";
         el.dataset.pulling = "true";
+        // The transform now rests at 0, so these rects are the true gap.
+        d.gap = placementRef.current === "gap" && !down ? bottomGap(el) : null;
         const ind = indicatorRef.current;
         if (ind) {
           ind.style.transition = "none";
@@ -273,7 +306,7 @@ export default function PullUpToLoad({
       }
 
       if (e.cancelable) e.preventDefault();
-      // Turning the gesture horizontal hands it back to the carousel/tab swipe.
+      // Turning the gesture horizontal hands it back to the tab swipe.
       if (Math.abs(dx) > Math.abs(dy) * 1.5) {
         springBack(true);
         return;
@@ -302,9 +335,17 @@ export default function PullUpToLoad({
 
       const ind = indicatorRef.current;
       if (ind) {
-        const showAt = down ? APPEAR_AT : SLOP;
+        if (d.gap) {
+          // The last row rises with the page while the nav stays put, so the
+          // middle of their gap rises at half the lift speed.
+          const center = (d.gap.rowBottom - lift + d.gap.menuTop) / 2;
+          ind.style.bottom = "auto";
+          ind.style.top = `${center - INDICATOR_HALF}px`;
+        }
+        const showAt = down ? APPEAR_AT : FILL_START_UP;
         const opacity = Math.min(1, Math.max(0, (raw - showAt) / FADE_PX));
-        const scale = 0.8 + 0.2 * opacity;
+        // Gap mode is a pure fade: the ring never scales in under the last row.
+        const scale = d.gap ? 1 : 0.8 + 0.2 * opacity;
         ind.style.opacity = String(opacity);
         ind.style.transform = `translate(-50%, 0) scale(${scale})`;
         const aria = Math.round(progress * 4) * 25;

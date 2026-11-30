@@ -1,7 +1,9 @@
 # 0010 — Balanced Browse pagination
 
 - Date: 2026-11-26
-- Status: accepted
+- Status: accepted — lockstep fetch retained; equal-length reveal and `sharedDepth()` superseded by [0017](./0017-browse-category-pills.md)
+
+> Status note (2026-11-30): the lockstep **fetch** rule and the 5-page cap still stand, as do per-page dedupe and keeping cross-page TMDB repeats. The equal-length **reveal** rule and the "ragged column ends" motivation below are superseded by [0017](./0017-browse-category-pills.md): Browse now shows one full-width list at a time, so a slow category cannot hold back the visible one. `sharedDepth()` remains in `src/lib/paged.ts` but is no longer called by Browse.
 
 ## Context
 
@@ -11,14 +13,14 @@ TMDB also repeats a small number of titles between pages (about 10 of 100 in Tre
 
 ## Decision
 
-- Every pull (and the single “Load more” pill shown from `sm` up) fetches the **same next page for all five columns** in parallel. No column can be advanced on its own.
-- Columns render only the depth **all five have committed** (`sharedDepth()` in `src/lib/paged.ts`), and show equal skeletons while the shared page is in flight. A slow or failed response therefore holds every column at the previous page instead of creating a gap.
+- Every pull (and the single "Load more" pill shown from `sm` up) fetches the **same next page for all five categories** in parallel. No category can be advanced on its own.
+- **Superseded by [0017](./0017-browse-category-pills.md):** columns used to render only the depth all five had committed (`sharedDepth()` in `src/lib/paged.ts`), with equal skeletons while the shared page was in flight, so a slow response held every column back. Browse now renders just the active category's committed pages via `flattenPages()`; there are no columns to keep equal.
 - Deduplication is **per page**, not across pages. A repeated title from TMDB stays visible; matching row counts matter more than hiding an upstream data quirk.
-- The cap remains 5 pages / 100 titles per column. At the cap the pull is disabled and the global button is removed. There are no per-column buttons or “No more in {label}” lines.
+- The cap remains 5 pages / 100 titles per category. At the cap the pull is disabled and the global button is removed. There are no per-category buttons or "No more in {label}" lines.
 
 ## Consequences
 
-- All columns now end at exactly the same row count (100 at the cap). A repeated title can appear twice in a column; that is TMDB data, not a client bug. Rows are keyed by page position because `type-tmdbId` is no longer unique across the flattened list.
+- **Superseded by [0017](./0017-browse-category-pills.md):** equal-length columns are gone, so there is no invariant to preserve. The rest still stands — a repeated title can appear twice in a list (TMDB data, not a client bug), and rows are keyed by page position (`${index}-${type}-${tmdbId}`) because cross-page repeats make `type-tmdbId` non-unique in the flattened list.
 - Each pull issues up to five requests at once instead of one. They are deduped per `category:page`, so repeated pulls or rapid tab switches never double-fetch a page.
-- A column with a lower TMDB `totalPages` simply stops; `nextSharedPage()` skips it and the other columns cap at the same depth.
-- Reintroducing per-column loads or a global cross-page dedupe would recreate the ragged columns this ADR fixes.
+- A category with a lower TMDB `totalPages` simply stops fetching; `nextSharedPage()` skips it and the others cap at the same fetched depth.
+- Lockstep fetch stays: it warms all five categories so a pill tap shows cached rows immediately. Do not reintroduce per-category loads, and do not globally dedupe across pages — that would drop TMDB repeats and shorten the list. The ragged-columns concern that motivated this ADR is obsolete under [0017](./0017-browse-category-pills.md).

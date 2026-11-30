@@ -50,7 +50,6 @@ export default function App() {
   const searchInput = useRef<HTMLInputElement | null>(null);
   const jumping = useRef(false);
   const jumpCleanup = useRef<(() => void) | null>(null);
-  const snapRaf = useRef(0);
   const lastScroll = useRef(0);
 
   useEffect(() => {
@@ -177,10 +176,6 @@ export default function App() {
     // A second nav tap during a smooth jump must not leave the first jump's
     // scrollend listener behind to restore snap-stop mid-animation.
     jumpCleanup.current?.();
-    if (snapRaf.current) {
-      cancelAnimationFrame(snapRaf.current);
-      snapRaf.current = 0;
-    }
     jumping.current = true;
     let settled = false;
     const cleanup = snapJump(vp, "[data-snap-page]", index * vp.clientWidth, () => {
@@ -228,61 +223,6 @@ export default function App() {
     if (id !== tab) setTab(id);
   };
 
-  const settlePage = useCallback(
-    (target: number, releaseVx: number) => {
-      const vp = pager.current;
-      if (!vp || vp.clientWidth <= 0) return;
-      jumpCleanup.current?.();
-      if (snapRaf.current) {
-        cancelAnimationFrame(snapRaf.current);
-        snapRaf.current = 0;
-      }
-      const from = snapIndex(vp, TABS.length);
-      mountPages(TABS.slice(Math.min(from, target), Math.max(from, target) + 1).map((t) => t.id));
-      setTab(TABS[target].id);
-
-      const targetLeft = target * vp.clientWidth;
-      const startLeft = vp.scrollLeft;
-      const dist = targetLeft - startLeft;
-      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const done = () => {
-        snapRaf.current = 0;
-        jumping.current = false;
-        vp.style.scrollSnapType = "";
-        setSettledTab(TABS[target].id);
-      };
-      if (reduced || Math.abs(dist) < 1) {
-        vp.scrollLeft = targetLeft;
-        done();
-        return;
-      }
-      const rawV = -releaseVx;
-      const sameDir = rawV * dist > 0;
-      const duration = Math.max(160, Math.min(250, Math.abs(dist) / Math.max(0.7, sameDir ? Math.abs(rawV) : 0.9)));
-      const maxV = (2 * Math.abs(dist)) / duration;
-      const v0 = sameDir ? Math.sign(dist) * Math.min(Math.abs(rawV), maxV) : 0;
-      const m0 = v0 * duration;
-      const t0 = performance.now();
-      jumping.current = true;
-      const tick = (now: number) => {
-        const p = Math.min(1, (now - t0) / duration);
-        const p2 = p * p;
-        const p3 = p2 * p;
-        const h01 = 3 * p2 - 2 * p3;
-        const h10 = p3 - 2 * p2 + p;
-        vp.scrollLeft = startLeft + dist * h01 + m0 * h10;
-        if (p < 1) {
-          snapRaf.current = requestAnimationFrame(tick);
-        } else {
-          vp.scrollLeft = targetLeft;
-          done();
-        }
-      };
-      snapRaf.current = requestAnimationFrame(tick);
-    },
-    [mountPages],
-  );
-
   // Keep the pager purely native on the compositor (no non-passive touchmove on
   // the pager itself). Only cancel in-flight animations on touchstart, sync
   // settled state on scrollend, and keep scrollLeft aligned on resize.
@@ -291,23 +231,17 @@ export default function App() {
     if (!ready || !vp) return;
 
     const onStart = () => {
-      if (snapRaf.current) {
-        cancelAnimationFrame(snapRaf.current);
-        snapRaf.current = 0;
-        jumping.current = false;
-        vp.style.scrollSnapType = "";
-      }
       if (jumping.current) jumpCleanup.current?.();
     };
     const onScrollEnd = () => {
-      if (jumping.current || snapRaf.current || vp.clientWidth <= 0) return;
+      if (jumping.current || vp.clientWidth <= 0) return;
       const index = Math.max(0, Math.min(TABS.length - 1, Math.round(vp.scrollLeft / vp.clientWidth)));
       const id = TABS[index].id;
       setTab(id);
       setSettledTab(id);
     };
     const ro = new ResizeObserver(() => {
-      if (jumping.current || snapRaf.current || vp.clientWidth <= 0) return;
+      if (jumping.current || vp.clientWidth <= 0) return;
       const index = Math.max(0, TABS.findIndex((t) => t.id === tabRef.current));
       const targetLeft = index * vp.clientWidth;
       if (Math.abs(vp.scrollLeft - targetLeft) > 1) {
@@ -320,10 +254,6 @@ export default function App() {
     vp.addEventListener("scrollend", onScrollEnd);
     return () => {
       ro.disconnect();
-      if (snapRaf.current) {
-        cancelAnimationFrame(snapRaf.current);
-        snapRaf.current = 0;
-      }
       vp.removeEventListener("touchstart", onStart);
       vp.removeEventListener("scrollend", onScrollEnd);
       vp.style.scrollSnapType = "";
@@ -367,13 +297,7 @@ export default function App() {
               >
                 <div
                   ref={scrollRefs[id]}
-                  className={`no-scrollbar h-full overflow-y-auto overscroll-y-contain ${
-                    // Search ends with the sticky Browse dots, so it needs less
-                    // clearance below the last row than the other tabs.
-                    id === "search"
-                      ? "pb-[calc(env(safe-area-inset-bottom)+68px)]"
-                      : "pb-[calc(env(safe-area-inset-bottom)+96px)]"
-                  }`}
+                  className="no-scrollbar h-full overflow-y-auto overscroll-y-contain pb-[calc(env(safe-area-inset-bottom)+96px)]"
                   style={{ touchAction: "pan-x pan-y" }}
                 >
                   {mounted.includes(id) ? (
@@ -387,8 +311,6 @@ export default function App() {
                         onOpen={open}
                         inputRef={searchInput}
                         scrollRef={searchScroll}
-                        pagerRef={pager}
-                        onSettleTab={settlePage}
                       />
                     ) : id === "history" ? (
                       <History items={items} eps={eps} onOpen={open} />
@@ -404,6 +326,7 @@ export default function App() {
       </main>
 
       <NavCapsule
+        data-main-nav=""
         items={TABS}
         value={tab}
         onNavigate={selectTab}

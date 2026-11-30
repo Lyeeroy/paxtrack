@@ -390,7 +390,8 @@ export default function InfoDrawer({
 
   // Native scroll-snap owns the pager: one full-width column per page. onScroll
   // only reports which page the browser snapped to, so the tab pill follows a
-  // horizontal swipe with no JS fling or velocity estimation (see Browse.tsx).
+  // horizontal swipe with no JS fling or velocity estimation (see ADR 0015 and
+  // the native tab pager).
   const onScroll = () => {
     const vp = pager.current;
     if (!vp || jumping.current || vp.clientWidth <= 0) return;

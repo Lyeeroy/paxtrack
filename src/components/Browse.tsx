@@ -7,31 +7,30 @@ import {
   useReducer,
   useRef,
   useState,
+  type KeyboardEvent,
   type RefObject,
 } from "react";
 import { discoverCacheKey, discoverQuery, filtersActive, type DiscoverFilters } from "@/lib/discover";
-import { snapIndex, snapJump } from "@/lib/snap";
 import { byId, itemId, type Category, type Item, type SearchResult } from "@/lib/types";
 import {
   flattenPages,
   nextSharedPage,
-  pageLimit,
-  sharedDepth,
   uniqueResults,
   UNLIMITED_PAGES,
   type PagedResults,
 } from "@/lib/paged";
+import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import MediaRow from "./MediaRow";
 import PullUpToLoad from "./PullUpToLoad";
 import { Empty, LoadMoreControl, SectionHeading } from "./ui";
 
-const SHELVES: { key: Category; label: string; hint: string }[] = [
-  { key: "discover", label: "Discover", hint: "Fresh finds" },
-  { key: "trending", label: "Trending", hint: "This week" },
-  { key: "popular", label: "Popular", hint: "Most watched" },
-  { key: "top-rated", label: "Top rated", hint: "Best rated" },
-  { key: "in-cinema", label: "In cinema", hint: "Now playing" },
+const SHELVES: { key: Category; label: string }[] = [
+  { key: "discover", label: "Discover" },
+  { key: "trending", label: "Trending" },
+  { key: "popular", label: "Popular" },
+  { key: "top-rated", label: "Top rated" },
+  { key: "in-cinema", label: "In cinema" },
 ];
 
 type Column = { category: Category; key: string; query: string };
@@ -40,9 +39,6 @@ type Column = { category: Category; key: string; query: string };
 const cache = new Map<string, PagedResults>();
 /** One request per column:page, shared by the pull and the button. */
 const inflight = new Map<string, Promise<void>>();
-
-/** Column margin; must match `mr-2.5` in the markup. */
-const GAP = 10;
 
 function keyOf(key: string, page: number) {
   return `${key}:${page}`;
@@ -83,22 +79,17 @@ export default function Browse({
   onOpen,
   discoverFilters,
   scrollRef,
-  pagerRef,
-  onSettleTab,
 }: {
   items: Item[];
   onOpen: (id: string, preview?: Item) => void;
-  /** Active Discover filters: a non-default set turns the carousel into one full-width list. */
+  /** Active Discover filters: a non-default set shows the filtered full-width list. */
   discoverFilters: DiscoverFilters;
   /** The page's vertical scroller, so the pull reads the right edge. */
   scrollRef: RefObject<HTMLElement | null>;
-  pagerRef?: RefObject<HTMLDivElement | null>;
-  onSettleTab?: (target: number, releaseVx: number) => void;
 }) {
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const [active, setActive] = useState(0);
-  const viewportRef = useRef<HTMLDivElement | null>(null);
-  const colRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const pillRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const tracked = byId(items);
   const columns = useMemo(() => columnsFor(discoverFilters), [discoverFilters]);
   const firstLoad = useRef(true);
@@ -151,29 +142,6 @@ export default function Browse({
     return () => clearTimeout(t);
   }, [columns, loadPage]);
 
-  const step = () => (colRefs.current[0]?.offsetWidth ?? 0) + GAP;
-
-  // The browser owns the fling and the snap, so all this needs is the current
-  // page for the dots. No pointer handlers, no rAF, no velocity estimation.
-  const onScroll = () => {
-    const vp = viewportRef.current;
-    const s = step();
-    if (!vp || s <= 0) return;
-    const index = snapIndex(vp, SHELVES.length, s);
-    setActive((prev) => (prev === index ? prev : index));
-  };
-
-  const jumpTo = (index: number) => {
-    const vp = viewportRef.current;
-    if (!vp) return;
-    snapJump(vp, "[data-snap-col]", index * step());
-    setActive(index);
-  };
-
-  // The track and the tab pager are both horizontal scrollers, so a drag that
-  // reaches the first/last column chains into the pager natively. No touch
-  // handlers here: a JS side-flick used to fight the chained native scroll.
-
   const openFromRow = useCallback(
     (id: string, preview?: Item) => {
       onOpen(id, preview);
@@ -181,164 +149,37 @@ export default function Browse({
     [onOpen],
   );
 
-  // All columns request the same next page, but a filtered Discover can have
-  // fewer total pages: it simply stops there instead of freezing the others.
-  // Each column reveals the pages it actually has, never a gap.
-  const shelves = columns.map((c) => cache.get(c.key));
-  // The four unfiltered columns stay in lockstep; filtered Discover reveals its
-  // own committed pages because its total page count can be shorter.
-  const staticDepth = sharedDepth(shelves.slice(1));
-  const next = nextSharedPage(shelves);
-  const loading = next !== null && columns.some((c) => inflight.has(keyOf(c.key, next)));
-  const canPull = next !== null && !loading;
-  const filterOn = filtersActive(discoverFilters);
-  const onSettleRef = useRef(onSettleTab);
-  useEffect(() => {
-    onSettleRef.current = onSettleTab;
-  }, [onSettleTab]);
+  /** Selecting a category opens its list from the top, never mid-way down. */
+  const selectCategory = useCallback(
+    (index: number) => {
+      setActive(index);
+      scrollRef.current?.scrollTo({ top: 0 });
+    },
+    [scrollRef],
+  );
 
-  // Nested snap-mandatory tracks don't reliably chain overscroll out to the
-  // outer tab pager on mobile. Only attach this edge-escape listener on the
-  // first/last column so middle columns stay 100% pure compositor scroll-snap.
-  useEffect(() => {
-    const el = viewportRef.current;
-    const pager = pagerRef?.current;
-    const settle = onSettleRef.current;
-    if (filterOn || !el || !pager || !settle) return;
-    if (active !== 0 && active !== SHELVES.length - 1) return;
-
-    let suppressClick = 0;
-    let drag: {
-      id: number;
-      x: number;
-      y: number;
-      left: number;
-      claimLeft: number;
-      claimX: number;
-      lastX: number;
-      lastT: number;
-      vx: number;
-      active: boolean;
-      eligible: boolean;
-      edge: "left" | "right" | "both";
-    } | null = null;
-
-    const onStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1) {
-        drag = null;
+  const onPillKeyDown = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let next: number;
+    switch (e.key) {
+      case "ArrowLeft":
+        next = (index - 1 + SHELVES.length) % SHELVES.length;
+        break;
+      case "ArrowRight":
+        next = (index + 1) % SHELVES.length;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = SHELVES.length - 1;
+        break;
+      default:
         return;
-      }
-      const atLeft = el.scrollLeft <= 2;
-      const atRight = el.scrollLeft >= el.scrollWidth - el.clientWidth - 2;
-      if (!atLeft && !atRight) {
-        drag = null;
-        return;
-      }
-      const t = e.touches[0];
-      drag = {
-        id: t.identifier,
-        x: t.clientX,
-        y: t.clientY,
-        left: pager.scrollLeft,
-        claimLeft: pager.scrollLeft,
-        claimX: t.clientX,
-        lastX: t.clientX,
-        lastT: e.timeStamp,
-        vx: 0,
-        active: false,
-        eligible: true,
-        edge: atLeft && atRight ? "both" : atLeft ? "left" : "right",
-      };
-    };
-
-    const onMove = (e: TouchEvent) => {
-      const d = drag;
-      if (!d || e.touches.length !== 1) return;
-      const t = e.touches[0];
-      if (t.identifier !== d.id) return;
-      const dx = t.clientX - d.x;
-      const dy = t.clientY - d.y;
-
-      if (!d.active) {
-        if (!d.eligible) return;
-        const absX = Math.abs(dx);
-        const absY = Math.abs(dy);
-        if (absX < 8 && absY < 8) return;
-        if (absX <= absY * 1.15) {
-          d.eligible = false;
-          return;
-        }
-        if (d.edge === "left" && dx < 0) {
-          d.eligible = false;
-          return;
-        }
-        if (d.edge === "right" && dx > 0) {
-          d.eligible = false;
-          return;
-        }
-        if (!e.cancelable) {
-          d.eligible = false;
-          return;
-        }
-        d.active = true;
-        pager.style.scrollSnapType = "none";
-        d.claimLeft = pager.scrollLeft;
-        d.claimX = d.x;
-        d.lastX = t.clientX;
-        d.lastT = e.timeStamp;
-      }
-
-      if (e.cancelable) e.preventDefault();
-      const dt = Math.max(1, e.timeStamp - d.lastT);
-      d.vx = (t.clientX - d.lastX) / dt;
-      d.lastX = t.clientX;
-      d.lastT = e.timeStamp;
-      const max = pager.scrollWidth - pager.clientWidth;
-      pager.scrollLeft = Math.max(0, Math.min(max, d.claimLeft - (t.clientX - d.claimX)));
-    };
-
-    const finish = (cancelled: boolean) => {
-      const d = drag;
-      drag = null;
-      if (!d?.active) return;
-      suppressClick = Date.now() + 350;
-      const width = pager.clientWidth;
-      if (width <= 0) {
-        pager.style.scrollSnapType = "";
-        return;
-      }
-      const pages = Math.max(1, Math.round(pager.scrollWidth / width));
-      const from = Math.max(0, Math.min(pages - 1, Math.round(d.left / width)));
-      let target = from;
-      const travel = d.lastX - d.x;
-      if (Math.abs(travel) > width / 2) target = from + (travel < 0 ? 1 : -1);
-      else if (Math.abs(d.vx) > 0.35 && Math.abs(travel) > 12) target = from + (d.vx < 0 ? 1 : -1);
-      target = Math.max(0, Math.min(pages - 1, cancelled ? from : target));
-      onSettleRef.current?.(target, cancelled ? 0 : d.vx);
-    };
-
-    const onEnd = () => finish(false);
-    const onCancel = () => finish(true);
-    const onClick = (e: MouseEvent) => {
-      if (Date.now() < suppressClick) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-
-    el.addEventListener("touchstart", onStart, { passive: true });
-    el.addEventListener("touchmove", onMove, { passive: false });
-    el.addEventListener("touchend", onEnd, { passive: true });
-    el.addEventListener("touchcancel", onCancel, { passive: true });
-    el.addEventListener("click", onClick, true);
-    return () => {
-      el.removeEventListener("touchstart", onStart);
-      el.removeEventListener("touchmove", onMove);
-      el.removeEventListener("touchend", onEnd);
-      el.removeEventListener("touchcancel", onCancel);
-      el.removeEventListener("click", onClick, true);
-    };
-  }, [active, filterOn, pagerRef]);
+    }
+    e.preventDefault();
+    selectCategory(next);
+    pillRefs.current[next]?.focus();
+  };
 
   /** One pull/button press loads the same next page for every column that has one. */
   const loadShared = useCallback(async () => {
@@ -354,127 +195,110 @@ export default function Browse({
     );
   }, [columns, loadPage]);
 
-  // With filters on, Discover is the only thing on screen: one plain result
-  // list instead of the five-column carousel.
-  const discoverColumn = columns.find((c) => c.category === "discover")!;
-  const discoverShelf = cache.get(discoverColumn.key);
-  // No app-side page cap: pull keeps going until TMDB says the feed is done.
-  const discoverList = flattenPages(discoverShelf, UNLIMITED_PAGES);
-  const discoverNext = nextSharedPage([discoverShelf], UNLIMITED_PAGES);
-  const discoverLoading = discoverNext !== null && inflight.has(keyOf(discoverColumn.key, discoverNext));
+  const filterOn = filtersActive(discoverFilters);
+  const shownIndex = filterOn ? 0 : active;
+  const shown = filterOn
+    ? columns.find((c) => c.category === "discover") ?? columns[shownIndex]
+    : columns[shownIndex];
+  // Unfiltered shelves share the five-page fetch lane; filtered Discover has
+  // its own unlimited lane. Both reveal only the pages they actually have.
+  const laneColumns = filterOn ? [shown] : columns;
+  const shelf = cache.get(shown.key);
+  const list = flattenPages(shelf, filterOn ? UNLIMITED_PAGES : undefined);
+  const initial = !shelf?.pages[1];
+  const next = nextSharedPage(
+    laneColumns.map((c) => cache.get(c.key)),
+    filterOn ? UNLIMITED_PAGES : undefined,
+  );
+  const loading = next !== null && laneColumns.some((c) => inflight.has(keyOf(c.key, next)));
   const loadDiscover = useCallback(async () => {
     const column = columns.find((c) => c.category === "discover")!;
     const page = nextSharedPage([cache.get(column.key)], UNLIMITED_PAGES);
     if (page === null) return;
     await loadPage(column, page);
   }, [columns, loadPage]);
-
-  if (filterOn) {
-    return (
-      <PullUpToLoad
-        className="flex flex-1 flex-col"
-        canLoad={discoverNext !== null && !discoverLoading}
-        onLoad={loadDiscover}
-        resetKey={discoverColumn.key}
-        scrollRef={scrollRef}
-      >
-        <div className="pt-1">
-          <SectionHeading className="px-4 pb-2">Discover · filtered</SectionHeading>
-          {!discoverShelf?.pages[1] ? (
-            <div className="px-4">
-              <SkeletonRows count={6} />
-            </div>
-          ) : discoverList.length ? (
-            <ul>
-              {discoverList.map((r, i) => {
-                const id = itemId(r.type, r.tmdbId);
-                return (
-                  <li key={`${i}-${id}`} className="cv px-4">
-                    <MediaRow result={r} have={tracked.get(id)} onOpen={openFromRow} />
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <Empty title="No matches" hint="Try changing your filters." />
-          )}
-          {discoverNext !== null && discoverShelf?.pages[1] ? (
-            <LoadMoreControl loading={discoverLoading} onClick={() => void loadDiscover()} />
-          ) : null}
-        </div>
-      </PullUpToLoad>
-    );
-  }
+  const loadLane = filterOn ? loadDiscover : loadShared;
+  const heading = filterOn ? "Discover · filtered" : SHELVES[shownIndex].label;
+  const empty = filterOn ? (
+    <Empty title="No matches" hint="Try changing your filters." />
+  ) : (
+    <p className="py-8 text-xs text-faint">Nothing to show right now</p>
+  );
 
   return (
-    <PullUpToLoad className="flex flex-1 flex-col" canLoad={canPull} onLoad={loadShared} resetKey={active} scrollRef={scrollRef}>
-      <div className="flex flex-1 flex-col pt-3">
-        <div
-          ref={viewportRef}
-          data-swipe
-          className="browse-viewport no-scrollbar flex snap-x snap-mandatory scroll-pl-4 select-none overflow-x-auto overscroll-x-auto"
-          style={{ touchAction: "pan-x pan-y" }}
-          onScroll={onScroll}
-          role="group"
-          aria-label="Browse categories"
-        >
-          <div className="w-4 shrink-0" aria-hidden />
+    <PullUpToLoad
+      className="flex flex-1 flex-col"
+      canLoad={next !== null && !loading}
+      onLoad={loadLane}
+      resetKey={shown.key}
+      scrollRef={scrollRef}
+      placement="gap"
+    >
+      {filterOn ? null : (
+        <div role="tablist" aria-label="Browse categories" className="no-scrollbar flex gap-1.5 overflow-x-auto overscroll-x-contain px-4 pb-2 pt-1">
           {SHELVES.map((s, index) => {
-            const shelf = cache.get(columns[index].key);
-            const list = flattenPages(shelf, s.key === "discover" ? pageLimit(shelf) : staticDepth);
-            const initial = !shelf?.pages[1];
+            const selected = index === active;
             return (
-              <div
-                key={s.key}
-                data-snap-col
-                ref={(el) => {
-                  colRefs.current[index] = el;
-                }}
-                className="mr-2.5 w-[82%] shrink-0 snap-start snap-always"
-              >
-                <div className="flex items-baseline justify-between pb-2 pr-3">
-                  <SectionHeading as="h2">{s.label}</SectionHeading>
-                  <span className="text-[10px] text-faint">{s.hint}</span>
-                </div>
-                {initial ? (
-                  <SkeletonRows count={6} />
-                ) : list.length ? (
-                  list.map((r, index) => {
-                    const id = itemId(r.type, r.tmdbId);
-                    // TMDB repeats titles across pages, so the id alone is not
-                    // unique here. Pages only append, making the position stable.
-                    return <MediaRow key={`${index}-${id}`} result={r} have={tracked.get(id)} onOpen={openFromRow} />;
-                  })
-                ) : (
-                  <p className="py-8 text-xs text-faint">Nothing to show right now</p>
-                )}
-                {/* Equal skeletons in every column while the shared page arrives. */}
-                {loading && !initial ? <SkeletonRows count={6} /> : null}
-              </div>
-            );
-          })}
-          {/* No trailing spacer: the track ends at the last column, so a swipe
-              there hits the edge and delegates to the next tab immediately. */}
-        </div>
-
-        {/* One control for all columns, outside the carousel — no per-column buttons. */}
-        {next !== null ? (
-          <LoadMoreControl loading={loading} onClick={() => void loadShared()} className="py-3" />
-        ) : null}
-
-        <div className="pointer-events-none sticky bottom-[calc(env(safe-area-inset-bottom)+4px)] z-20 mt-auto flex justify-center">
-          <div className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 backdrop-blur-sm">
-            {SHELVES.map((s, i) => (
               <button
                 key={s.key}
-                onClick={() => jumpTo(i)}
-                aria-label={`Show ${s.label}`}
-                aria-current={i === active ? "true" : undefined}
-                className={`h-1.5 rounded-full transition-all duration-150 ${i === active ? "w-4 bg-accent" : "w-1.5 bg-faint"}`}
-              />
-            ))}
-          </div>
+                ref={(el) => {
+                  pillRefs.current[index] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`browse-tab-${s.key}`}
+                aria-controls="browse-panel"
+                aria-selected={selected}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => selectCategory(index)}
+                onKeyDown={(e) => onPillKeyDown(e, index)}
+                className={cn(
+                  "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] active:scale-95",
+                  selected ? "bg-fg font-medium text-black" : "bg-surface text-dim active:bg-raised",
+                )}
+              >
+                {s.label}
+              </button>
+            );
+          })}
         </div>
+      )}
+      <div
+        role={filterOn ? "region" : "tabpanel"}
+        id={filterOn ? undefined : "browse-panel"}
+        aria-label={filterOn ? "Filtered Discover" : undefined}
+        aria-labelledby={filterOn ? undefined : `browse-tab-${SHELVES[shownIndex].key}`}
+        className="flex flex-1 flex-col pt-1"
+      >
+        <SectionHeading as="h2" className="px-4 pb-2">
+          {heading}
+        </SectionHeading>
+        {initial ? (
+          <div className="px-4">
+            <SkeletonRows count={6} />
+          </div>
+        ) : list.length ? (
+          <ul>
+            {list.map((r, i) => {
+              const id = itemId(r.type, r.tmdbId);
+              // TMDB repeats titles across pages, so the id alone is not
+              // unique here. Pages only append, making the position stable.
+              return (
+                <li key={`${i}-${id}`} className="cv px-4">
+                  <MediaRow result={r} have={tracked.get(id)} onOpen={openFromRow} />
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          empty
+        )}
+        {loading && !initial ? (
+          <div className="px-4">
+            <SkeletonRows count={6} />
+          </div>
+        ) : null}
+        {next !== null ? <LoadMoreControl loading={loading} onClick={() => void loadLane()} /> : null}
       </div>
     </PullUpToLoad>
   );

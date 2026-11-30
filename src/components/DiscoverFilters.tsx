@@ -59,7 +59,7 @@ const LANGUAGE_OPTIONS: FilterOption<string>[] = [
 /**
  * Discover filter sheet. A medium must be picked first because the genre ids
  * differ for TV and Movies: tapping the selected medium clears every filter
- * and returns to the five Browse columns. Every other control applies on the
+ * and returns to the Browse categories. Every other control applies on the
  * spot; there is no Apply button. The footer's History button switches to a
  * localStorage-backed list of past filter sets; starring pins an entry. The
  * controls stay in the layout while the list overlays them so Base UI's
