@@ -3,7 +3,7 @@
 - Date: 2026-11-26
 - Status: accepted — Browse page scheduling was superseded by [0010](./0010-balanced-browse-pagination.md) and equal-length reveal by [0017](./0017-browse-category-pills.md); the deliberate-pull gesture and the removal of auto-load still stand
 
-> Status note (2026-11-30): the pull mechanics below are current. The Browse-specific scheduling, sticky dots and per-column controls are historical — [0017](./0017-browse-category-pills.md) replaced the carousel with pills and one full-width list. Browse's ring now centers in the gap between the list's last row and the fixed bottom nav as the page lifts (fade-only, no scale); Search results keep the default spot above the tab bar. Timings unchanged.
+> Status note (2026-11-30): the pull mechanics below are current. The Browse-specific scheduling, sticky dots and per-column controls are historical — [0017](./0017-browse-category-pills.md) replaced the carousel with pills and one full-width list. Browse's ring now centers in the gap between the list's last row and the fixed bottom nav as the page lifts (fade-only, no scale); Search results keep the default spot above the tab bar. An up pull may start while the list is still scrolling; it arms when the drag reaches the bottom and re-anchors there, so no fling needs to settle first. Timings unchanged.
 
 ## Context
 
@@ -13,7 +13,7 @@ The product is phone-first. Pagination should feel like a physical continuation 
 
 ## Decision
 
-- A shared `PullUpToLoad` component owns a **deliberate upward pull at the document bottom**. The page must already be at the bottom; continuing the drag lifts the content at 0.55× finger travel (max 120 px) and fills a 44 px accent ring from 32 px to 100 px. Release past the threshold loads the next page; below it, the page springs back over 180 ms. Haptics fire when the ring is full.
+- A shared `PullUpToLoad` component owns a **deliberate upward pull at the document bottom**. The drag arms when it reaches the bottom — it may have started earlier, so a settling fling never has to come to a stop first — then continuing the drag lifts the content at 0.55× finger travel (max 120 px) and fills a 44 px accent ring from 32 px to 100 px. Release past the threshold loads the next page; below it, the page springs back over 180 ms. Haptics fire when the ring is full.
 - The gesture uses a **native `touchmove` listener with `passive: false`** because React touch handlers are passive and cannot prevent scrolling. It claims only for a mostly vertical, single-finger drag, after 6 px of slop, and rechecks the bottom on every move. It aborts on horizontal drift, `touchcancel`, tab hide or page hide.
 - The indicator is **portaled to `document.body`**; a transformed ancestor would otherwise become its containing block. Do not portal the page content with `position: fixed` — pins over the loading spinner were the reason the old sticky Browse dots stayed in the transformed wrapper. Browse has no sticky chrome now ([0017](./0017-browse-category-pills.md)): the lifted content is just the pill row and one full-width list.
 - **Search results** replace the automatic sentinel with the pull. The "Load more" button remains the tap/keyboard fallback.

@@ -252,7 +252,12 @@ export default function PullUpToLoad({
     const onStart = (e: TouchEvent) => {
       if (e.touches.length !== 1 || busyRef.current || !canLoadRef.current)
         return;
-      if ((!allowTypingRef.current && isTyping()) || !atEdge()) return;
+      if (!allowTypingRef.current && isTyping()) return;
+      // A down pull must start at the top so a scroll-to-top drag can't turn
+      // into a sheet pull. An up pull may start anywhere: it arms when the
+      // native scroll reaches the bottom, so the user never has to wait for
+      // a fling to come to a complete stop first.
+      if (isDown() && !atEdge()) return;
       const t = e.touches[0];
       drag.current = {
         x: t.clientX,
@@ -274,23 +279,39 @@ export default function PullUpToLoad({
         return;
       }
       const t = e.touches[0];
-      const dx = t.clientX - d.x;
-      const dy = t.clientY - d.y;
+      let dx = t.clientX - d.x;
+      let dy = t.clientY - d.y;
 
       const down = isDown();
       if (!d.claimed) {
-        // A fling still settling into the edge, or a drag away from it, is not ours.
-        if (Math.abs(scrollPos() - d.scroll) > 1 || (down ? dy <= 0 : dy >= 0))
-          return;
+        if (down ? dy <= 0 : dy >= 0) return;
         if (Math.abs(dy) < SLOP || Math.abs(dx) > Math.abs(dy)) return;
-        if (!atEdge()) {
-          drag.current = null;
-          return;
+        if (down) {
+          // A fling still settling into the top, or a drag away from it, is not ours.
+          if (Math.abs(scrollPos() - d.scroll) > 1) return;
+          if (!atEdge()) {
+            drag.current = null;
+            return;
+          }
+        } else {
+          // Keep the native scroll going until the bottom, then take over the
+          // same drag. Re-anchor below so the already-travelled scrolling
+          // distance doesn't count as pull progress.
+          if (!atEdge()) return;
+          // A short page still shows the header above this wrapper; sliding it up
+          // would put content under the search field. Use the button there instead.
+          if (el.getBoundingClientRect().top > 0) return;
         }
-        // A short page still shows the header above this wrapper; sliding it up
-        // would put content under the search field. Use the button there instead.
-        if (!down && el.getBoundingClientRect().top > 0) return;
         d.claimed = true;
+        // If the drag scrolled to the bottom, start the pull here; otherwise the
+        // finger travel from touchstart already counts as pull progress.
+        if (Math.abs(scrollPos() - d.scroll) > 1) {
+          d.x = t.clientX;
+          d.y = t.clientY;
+          d.scroll = scrollPos();
+          dx = 0;
+          dy = 0;
+        }
         // The user caught the content mid-spring: cancel its cleanup timer.
         clearSpring();
         el.style.willChange = "transform";
@@ -311,7 +332,9 @@ export default function PullUpToLoad({
         springBack(true);
         return;
       }
-      if (Math.abs(scrollPos() - d.scroll) > 1) {
+      // A down pull must stay pinned to the top; an up pull only needs to stay
+      // at the bottom, so a settling bounce there doesn't cancel it.
+      if (down ? Math.abs(scrollPos() - d.scroll) > 1 : !atEdge()) {
         springBack(true);
         return;
       }
