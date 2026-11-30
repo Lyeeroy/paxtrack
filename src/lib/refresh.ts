@@ -1,5 +1,5 @@
 import { getSnapshot, getStoreEpoch, saveTitle } from "./store";
-import type { CastMember, Item, TitlePayload, WatchInfo } from "./types";
+import type { CastMember, GalleryImage, Item, TitlePayload, WatchInfo } from "./types";
 
 const inflight = new Map<string, Promise<void>>();
 
@@ -12,6 +12,7 @@ export interface TitleInfo {
   imdbId: string | null;
   cast: CastMember[];
   watch: WatchInfo | null;
+  gallery: GalleryImage[];
 }
 
 const infoCache = new Map<string, { info: TitleInfo; at: number }>();
@@ -28,6 +29,7 @@ function cacheInfo(id: string, p: TitlePayload) {
       imdbId: p.imdbId ?? null,
       cast: p.cast ?? [],
       watch: p.watch ?? null,
+      gallery: p.gallery ?? [],
     },
     at: Date.now(),
   });

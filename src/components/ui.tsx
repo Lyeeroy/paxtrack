@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty as EmptyRoot, EmptyDescription, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Progress as ProgressRoot, ProgressIndicator, ProgressTrack } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { LucideIcon } from "lucide-react";
 import {
   LayoutGrid,
@@ -28,7 +29,9 @@ import {
   Link2,
   ChevronUp,
   ChevronDown,
+  ChevronRight,
   ExternalLink,
+  Images,
 } from "lucide-react";
 
 type IconProps = { className?: string };
@@ -47,12 +50,14 @@ export const IconFilterList = appIcon(ListFilter);
 export const IconPlus = appIcon(Plus);
 export const IconCheck = appIcon(Check, 2.4);
 export const IconBack = appIcon(ChevronLeft);
+export const IconNext = appIcon(ChevronRight);
 export const IconClose = appIcon(X);
 export const IconDownload = appIcon(Download);
 export const IconCopy = appIcon(Copy);
 export const IconUpload = appIcon(Upload);
 export const IconInfo = appIcon(Info);
 export const IconCast = appIcon(Cast);
+export const IconGallery = appIcon(Images);
 export const IconWatch = appIcon(MonitorPlay);
 export const IconLink = appIcon(Link2);
 export const IconExpandUp = appIcon(ChevronUp);
@@ -121,32 +126,46 @@ export function ScreenHeader({ title, right, sub }: { title: string; right?: Rea
   );
 }
 
-/** The desktop-only "Load more" fallback; on phones the list loads as it nears the end. */
+/** Placeholder rows matching MediaRow geometry, shared across Browse and InfiniteScroll. */
+export function SkeletonRows({ count }: { count: number }) {
+  return (
+    <div aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="flex items-center gap-3 border-b border-line/60 py-2.5">
+          <Skeleton className="h-16 w-11 shrink-0 rounded-md bg-surface" />
+          <div className="flex flex-1 flex-col gap-2">
+            <Skeleton className="h-3 w-3/4 rounded bg-surface" />
+            <Skeleton className="h-2.5 w-1/2 rounded bg-surface" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Tap/keyboard fallback when idle (sm+) or paused after repeated errors (all screens). */
 export function LoadMoreControl({
-  loading,
+  paused = false,
   onClick,
   className,
 }: {
-  loading: boolean;
+  paused?: boolean;
   onClick: () => void;
   className?: string;
 }) {
   return (
-    <div className={cn("hidden px-4 py-6 text-center sm:block", className)}>
-      {loading ? (
-        <p role="status" className="text-xs text-faint">
-          Loading more…
-        </p>
-      ) : (
-        <Button
-          variant="ghost"
-          data-pull-allow-click
-          onClick={onClick}
-          className="h-10 rounded-full border-0 bg-surface px-4 font-normal text-[13px] text-dim hover:bg-surface hover:text-dim active:bg-raised dark:hover:bg-surface"
-        >
-          Load more
-        </Button>
-      )}
+    <div className={cn(paused ? "block px-4 py-6 text-center" : "hidden px-4 py-6 text-center sm:block", className)}>
+      {paused ? (
+        <p className="mb-3 text-xs text-dim">Couldn&apos;t load the next page.</p>
+      ) : null}
+      <Button
+        variant="ghost"
+        data-pull-allow-click
+        onClick={onClick}
+        className="h-10 rounded-full border-0 bg-surface px-4 font-normal text-[13px] text-dim hover:bg-surface hover:text-dim active:bg-raised dark:hover:bg-surface"
+      >
+        {paused ? "Try again" : "Load more"}
+      </Button>
     </div>
   );
 }

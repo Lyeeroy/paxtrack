@@ -21,17 +21,57 @@ export async function idbFlush(): Promise<void> {
 }
 
 function open(): Promise<IDBDatabase> {
+  if (typeof indexedDB === "undefined") {
+    return Promise.reject(new Error("IndexedDB unavailable"));
+  }
   if (!dbp) {
     dbp = new Promise((resolve, reject) => {
-      const req = indexedDB.open("tracker", 1);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        db.createObjectStore("items", { keyPath: "id" });
-        db.createObjectStore("eps", { keyPath: "id" });
-        db.createObjectStore("kv", { keyPath: "id" });
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        dbp = null;
+        reject(new Error("IndexedDB open timed out"));
+      }, 2500);
+      try {
+        const req = indexedDB.open("tracker", 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains("items")) db.createObjectStore("items", { keyPath: "id" });
+          if (!db.objectStoreNames.contains("eps")) db.createObjectStore("eps", { keyPath: "id" });
+          if (!db.objectStoreNames.contains("kv")) db.createObjectStore("kv", { keyPath: "id" });
+        };
+        req.onsuccess = () => {
+          if (settled) {
+            req.result.close();
+            return;
+          }
+          settled = true;
+          clearTimeout(timer);
+          resolve(req.result);
+        };
+        req.onerror = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          dbp = null;
+          reject(req.error ?? new Error("IndexedDB open failed"));
+        };
+        req.onblocked = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          dbp = null;
+          reject(new Error("IndexedDB open blocked"));
+        };
+      } catch (err) {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          dbp = null;
+          reject(err);
+        }
+      }
     });
   }
   return dbp;

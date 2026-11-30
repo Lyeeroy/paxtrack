@@ -1,9 +1,6 @@
 import { itemId, type SearchResult } from "@/lib/types";
 
-/** Default Browse columns stop after this many pages (100 titles at 20/page). */
-const BROWSE_PAGE_CAP = 5;
-
-/** Filtered Discover follows TMDB's own page count instead of an app-side cap. */
+/** Infinite scrolling follows TMDB's own page count without an app-side item cap. */
 export const UNLIMITED_PAGES = Infinity;
 
 /** Pages stored by number so late responses never append out of order. */
@@ -23,10 +20,10 @@ export function uniqueResults(list: SearchResult[]): SearchResult[] {
   });
 }
 
-/** Last page this app will show for a column, bounded by TMDB and the cap. */
+/** Last page this app will show for a column, bounded by TMDB and an optional cap. */
 export function pageLimit(
   paged: PagedResults | undefined,
-  cap = BROWSE_PAGE_CAP,
+  cap = UNLIMITED_PAGES,
 ): number {
   if (!paged) return 0;
   const loaded = Object.keys(paged.pages).reduce(
@@ -44,7 +41,7 @@ export function pageLimit(
  */
 export function flattenPages(
   paged: PagedResults | undefined,
-  cap = BROWSE_PAGE_CAP,
+  cap = UNLIMITED_PAGES,
 ): SearchResult[] {
   if (!paged) return [];
   const limit = pageLimit(paged, cap);
@@ -60,7 +57,7 @@ export function flattenPages(
 /** Highest page committed in every column; the only depth safe to render. */
 export function sharedDepth(
   paged: (PagedResults | undefined)[],
-  cap = BROWSE_PAGE_CAP,
+  cap = UNLIMITED_PAGES,
 ): number {
   let depth = 0;
   while (depth < cap && paged.every((p) => !!p?.pages[depth + 1])) depth += 1;
@@ -70,7 +67,7 @@ export function sharedDepth(
 /** First page any column still needs, or null when none is fetchable. */
 export function nextSharedPage(
   paged: (PagedResults | undefined)[],
-  cap = BROWSE_PAGE_CAP,
+  cap = UNLIMITED_PAGES,
 ): number | null {
   // Bound the scan even with an unlimited cap: TMDB's reported total, or one
   // page past what is already loaded when it has not reported a total yet.

@@ -14,11 +14,11 @@ import { byId, itemId, type Item, type SearchResult } from "@/lib/types";
 import { uniqueResults } from "@/lib/paged";
 import Browse from "./Browse";
 import { DiscoverFilterSheet } from "./DiscoverFilters";
-import InfiniteScroll from "./InfiniteScroll";
+import InfiniteScroll, { type LoadMoreOutcome } from "./InfiniteScroll";
 import MediaRow from "./MediaRow";
 import PullDownToOpen from "./PullDownToOpen";
 import { DEFAULT_FILTERS, filtersActive, matchesFilters, SearchFilterSheet, type SearchFilterState } from "./SearchFilters";
-import { Empty, IconClose, IconFilterList, IconSearch, LoadMoreControl, ScreenHeader } from "./ui";
+import { Empty, IconClose, IconFilterList, IconSearch, ScreenHeader } from "./ui";
 
 interface SearchPage {
   results: SearchResult[];
@@ -111,20 +111,26 @@ export default function Search({
     return () => clearTimeout(t);
   }, [q]);
 
-  const loadMore = useCallback(async () => {
-    if (loadingMoreRef.current) return;
+  const loadMore = useCallback(async (): Promise<LoadMoreOutcome> => {
+    if (loadingMoreRef.current) return { ok: true };
     const key = q.trim();
     const current = cache.get(key);
-    if (!current || !current.totalPages || current.page >= current.totalPages) return;
+    if (!current || !current.totalPages || current.page >= current.totalPages) return { ok: true };
     const nextPage = current.page + 1;
     const id = seq.current;
     loadingMoreRef.current = true;
     setLoadingMore(true);
     try {
       const res = await fetch(`/api/tmdb/search?q=${encodeURIComponent(key)}&page=${nextPage}`);
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        const retryAfterSec = Number(res.headers.get("Retry-After") ?? 0);
+        return {
+          ok: false,
+          retryAfterMs: Number.isFinite(retryAfterSec) && retryAfterSec > 0 ? retryAfterSec * 1000 : undefined,
+        };
+      }
       const data = (await res.json()) as SearchPage;
-      if (id !== seq.current) return;
+      if (id !== seq.current) return { ok: true };
       const next = {
         results: uniqueResults([...current.results, ...data.results]),
         page: data.page,
@@ -134,8 +140,9 @@ export default function Search({
       setResults(next.results);
       setPage(next.page);
       setTotalPages(next.totalPages);
+      return { ok: true };
     } catch {
-      /* Keep the Load more control so the user can retry. */
+      return { ok: false };
     } finally {
       if (id === seq.current) {
         loadingMoreRef.current = false;
@@ -153,7 +160,7 @@ export default function Search({
   // Loading works on raw pages; if filters hide everything the list can still
   // request more, so this deliberately uses the unfiltered count.
   const visibleResults = results.filter((r) => matchesFilters(r, tracked.get(itemId(r.type, r.tmdbId)), filters));
-  const canLoadMore = results.length > 0 && page < totalPages && state === "idle" && !loadingMore;
+  const canLoadMore = results.length > 0 && page < totalPages && state === "idle";
 
   // Mutually exclusive placeholder states, collapsed to one keyed node so the
   // entrance animation swaps them without touching the results list.
@@ -279,8 +286,13 @@ export default function Search({
             })}
           </ul>
 
-          {results.length > 0 && page < totalPages ? <LoadMoreControl loading={loadingMore} onClick={() => void loadMore()} /> : null}
-          <InfiniteScroll canLoad={canLoadMore} loading={loadingMore} onLoadMore={loadMore} />
+          <InfiniteScroll
+            canLoad={canLoadMore}
+            loading={loadingMore}
+            scrollRef={scrollRef}
+            resetKey={q.trim()}
+            onLoadMore={loadMore}
+          />
         </div>
       )}
       </PullDownToOpen>

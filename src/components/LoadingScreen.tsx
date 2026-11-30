@@ -24,6 +24,12 @@ export default function LoadingScreen({ ready }: { ready: boolean }) {
     return () => window.clearTimeout(id);
   }, [ready, gone]);
 
+  useEffect(() => {
+    if (!leaving || gone) return;
+    const id = window.setTimeout(() => setGone(true), 300);
+    return () => window.clearTimeout(id);
+  }, [leaving, gone]);
+
   if (gone) return null;
 
   return (

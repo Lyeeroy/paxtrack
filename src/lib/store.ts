@@ -51,7 +51,13 @@ export function initStore(): Promise<void> {
   if (!initP) {
     initP = (async () => {
       try {
-        const [its, eps] = await Promise.all([idbGetAll<Item>("items"), idbGetAll<EpData>("eps")]);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const [its, eps] = await Promise.race([
+          Promise.all([idbGetAll<Item>("items"), idbGetAll<EpData>("eps")]).finally(() => clearTimeout(timer)),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("idb init timed out")), 3000);
+          }),
+        ]);
         its.forEach((i) => items.set(i.id, i));
         epsObj = Object.fromEntries(eps.map((e) => [e.id, e]));
         navigator.storage?.persist?.().catch(() => {});

@@ -22,6 +22,7 @@ import { snapIndex, snapJump } from "@/lib/snap";
 import { haptic, showToast } from "@/lib/toast";
 import type { Item } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import GalleryPage from "./Gallery";
 import NavCapsule, { type NavEntry } from "./NavCapsule";
 import {
   IconCast,
@@ -30,6 +31,7 @@ import {
   IconExpandDown,
   IconExpandUp,
   IconExternal,
+  IconGallery,
   IconInfo,
   IconLink,
   IconWatch,
@@ -37,11 +39,12 @@ import {
 } from "./ui";
 import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "./ui/drawer";
 
-type Page = "info" | "cast" | "watch" | "links";
+type Page = "info" | "cast" | "gallery" | "watch" | "links";
 
 const PAGES: readonly NavEntry<Page>[] = [
   { id: "info", label: "Info", Icon: IconInfo },
   { id: "cast", label: "Cast", Icon: IconCast },
+  { id: "gallery", label: "Gallery", Icon: IconGallery },
   { id: "watch", label: "Where to watch", Icon: IconWatch },
   { id: "links", label: "Links", Icon: IconLink },
 ];
@@ -49,6 +52,7 @@ const PAGES: readonly NavEntry<Page>[] = [
 const PAGE_LABEL: Record<Page, string> = {
   info: "Description & genres",
   cast: "Cast",
+  gallery: "Gallery",
   watch: "Where to watch",
   links: "Links",
 };
@@ -539,6 +543,7 @@ export default function InfoDrawer({
               >
                 {id === "info" ? <InfoPage item={item} info={info} infoResolved={infoResolved} /> : null}
                 {id === "cast" ? <CastPage info={info} infoResolved={infoResolved} /> : null}
+                {id === "gallery" ? <GalleryPage item={item} info={info} infoResolved={infoResolved} /> : null}
                 {id === "watch" ? <WatchPage info={info} infoResolved={infoResolved} /> : null}
                 {id === "links" ? (
                   <LinksPage
@@ -565,7 +570,7 @@ export default function InfoDrawer({
             value={page}
             onNavigate={(id) => { haptic(8); goToPage(id); }}
             label="Details sections"
-            className="shrink-0 px-3 pt-2"
+            className="flex shrink-0 justify-center px-3 pt-2"
           />
         ) : null}
       </DrawerContent>

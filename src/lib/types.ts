@@ -62,6 +62,14 @@ export interface WatchInfo {
   buy: string[];
 }
 
+export interface GalleryImage {
+  path: string;
+  kind: "backdrop" | "poster";
+  aspectRatio: number;
+  width: number;
+  height: number;
+}
+
 export interface TitlePayload {
   type: MediaType;
   tmdbId: number;
@@ -78,6 +86,7 @@ export interface TitlePayload {
   imdbId?: string | null;
   cast?: CastMember[];
   watch?: WatchInfo | null;
+  gallery?: GalleryImage[];
   seasons: EpData["seasons"];
 }
 

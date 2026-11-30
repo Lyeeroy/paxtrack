@@ -10,6 +10,14 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import {
+  DEFAULT_TIMEFRAMES,
+  timeFramesFor,
+  type BrowseNonDiscoverCategory,
+  type DefaultTimeFrames,
+  type TimeFrame,
+} from "@/lib/browse-timeframes";
 import { discoverCacheKey, discoverQuery, filtersActive, type DiscoverFilters } from "@/lib/discover";
 import { byId, itemId, type Category, type Item, type SearchResult } from "@/lib/types";
 import {
@@ -20,10 +28,9 @@ import {
   type PagedResults,
 } from "@/lib/paged";
 import { cn } from "@/lib/utils";
-import { Skeleton } from "@/components/ui/skeleton";
-import InfiniteScroll from "./InfiniteScroll";
+import InfiniteScroll, { type LoadMoreOutcome } from "./InfiniteScroll";
 import MediaRow from "./MediaRow";
-import { Empty, LoadMoreControl, SectionHeading } from "./ui";
+import { Empty, SectionHeading, SkeletonRows } from "./ui";
 
 const SHELVES: { key: Category; label: string }[] = [
   { key: "discover", label: "Discover" },
@@ -38,7 +45,7 @@ type Column = { category: Category; key: string; query: string };
 /** Page slots per column, kept across search-query changes and tab switches. */
 const cache = new Map<string, PagedResults>();
 /** One request per column:page, shared by the sentinel and the button. */
-const inflight = new Map<string, Promise<void>>();
+const inflight = new Map<string, Promise<LoadMoreOutcome>>();
 
 function keyOf(key: string, page: number) {
   return `${key}:${page}`;
@@ -48,30 +55,20 @@ function keyOf(key: string, page: number) {
  * Discover gets its own cache key per filter set so changing a filter never
  * refetches (or lengthens) the four untouched columns.
  */
-function columnsFor(filters: DiscoverFilters): Column[] {
+function columnsFor(filters: DiscoverFilters, timeFrames: DefaultTimeFrames): Column[] {
   const discoverKey = discoverCacheKey(filters);
   const discoverQueryString = new URLSearchParams(discoverQuery(filters)).toString();
-  return SHELVES.map((s) =>
-    s.key === "discover"
-      ? { category: s.key, key: discoverKey, query: discoverQueryString }
-      : { category: s.key, key: s.key, query: `category=${s.key}` },
-  );
-}
-
-function SkeletonRows({ count }: { count: number }) {
-  return (
-    <>
-      {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="flex items-center gap-3 border-b border-line/60 py-2.5">
-          <Skeleton className="h-16 w-11 shrink-0 rounded-md bg-surface" />
-          <div className="flex flex-1 flex-col gap-2">
-            <Skeleton className="h-3 w-3/4 rounded bg-surface" />
-            <Skeleton className="h-2.5 w-1/2 rounded bg-surface" />
-          </div>
-        </div>
-      ))}
-    </>
-  );
+  return SHELVES.map((s) => {
+    if (s.key === "discover") {
+      return { category: s.key, key: discoverKey, query: discoverQueryString };
+    }
+    const tf = timeFrames[s.key];
+    return {
+      category: s.key,
+      key: `${s.key}:${tf}`,
+      query: `category=${s.key}&timeFrame=${tf}`,
+    };
+  });
 }
 
 export default function Browse({
@@ -89,22 +86,27 @@ export default function Browse({
 }) {
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const [active, setActive] = useState(0);
+  const [timeFrames, setTimeFrames] = useState<DefaultTimeFrames>(DEFAULT_TIMEFRAMES);
   const pillRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const tracked = byId(items);
-  const columns = useMemo(() => columnsFor(discoverFilters), [discoverFilters]);
-  const firstLoad = useRef(true);
+  const columns = useMemo(() => columnsFor(discoverFilters, timeFrames), [discoverFilters, timeFrames]);
+  const prevDiscoverKey = useRef(discoverCacheKey(discoverFilters));
+  const reduce = useReducedMotion() ?? false;
 
   /** Fetch one page, deduping every caller through the same promise. */
   const loadPage = useCallback(
-    async (column: Column, page: number) => {
-      if (cache.get(column.key)?.pages[page]) return;
+    async (column: Column, page: number): Promise<LoadMoreOutcome> => {
+      if (cache.get(column.key)?.pages[page]) return { ok: true };
       const id = keyOf(column.key, page);
       const running = inflight.get(id);
       if (running) return running;
-      const task = (async () => {
+      const task = (async (): Promise<LoadMoreOutcome> => {
         try {
           const res = await fetch(`/api/tmdb/browse?${column.query}&page=${page}`);
-          if (!res.ok) throw new Error();
+          if (!res.ok) {
+            const retryAfterSec = Number(res.headers.get("Retry-After") ?? 0);
+            return { ok: false, retryAfterMs: Number.isFinite(retryAfterSec) && retryAfterSec > 0 ? retryAfterSec * 1000 : undefined };
+          }
           const json = (await res.json()) as {
             results: SearchResult[];
             page: number;
@@ -115,8 +117,9 @@ export default function Browse({
             pages: { ...current.pages, [json.page]: uniqueResults(json.results) },
             totalPages: json.totalPages,
           });
+          return { ok: true };
         } catch {
-          /* Leave the slot empty so the next pull/button retries this page. */
+          return { ok: false };
         } finally {
           inflight.delete(id);
           bump();
@@ -129,11 +132,13 @@ export default function Browse({
     [bump],
   );
 
-  // First page for every column. Cached columns skip the request entirely;
-  // a filter change debounces briefly so typing a year is one request.
+  // First page for every active column. Cached columns skip the request entirely;
+  // a Discover filter change debounces briefly so typing a year is one request.
   useEffect(() => {
-    const delay = firstLoad.current ? 0 : 200;
-    firstLoad.current = false;
+    const nextDiscoverKey = columns[0]?.key ?? "";
+    const filterChanged = prevDiscoverKey.current !== nextDiscoverKey;
+    prevDiscoverKey.current = nextDiscoverKey;
+    const delay = filterChanged ? 200 : 0;
     const t = setTimeout(() => {
       for (const column of columns) {
         if (!cache.get(column.key)?.pages[1]) void loadPage(column, 1);
@@ -153,6 +158,14 @@ export default function Browse({
   const selectCategory = useCallback(
     (index: number) => {
       setActive(index);
+      scrollRef.current?.scrollTo({ top: 0 });
+    },
+    [scrollRef],
+  );
+
+  const selectTimeFrame = useCallback(
+    (category: BrowseNonDiscoverCategory, tf: TimeFrame) => {
+      setTimeFrames((prev) => (prev[category] === tf ? prev : { ...prev, [category]: tf }));
       scrollRef.current?.scrollTo({ top: 0 });
     },
     [scrollRef],
@@ -187,16 +200,15 @@ export default function Browse({
     ? columns.find((c) => c.category === "discover") ?? columns[shownIndex]
     : columns[shownIndex];
   const shelf = cache.get(shown.key);
-  const list = flattenPages(shelf, filterOn ? UNLIMITED_PAGES : undefined);
+  const list = flattenPages(shelf, UNLIMITED_PAGES);
   const initial = !shelf?.pages[1];
   // The visible category owns its pagination. Switching pills never fetches
   // the other four, and a late page can only append to the list that asked.
-  const cap = filterOn ? UNLIMITED_PAGES : undefined;
-  const next = nextSharedPage([shelf], cap);
-  const loading = next !== null && inflight.has(keyOf(shown.key, next));
-  const loadActive = async () => {
-    if (next === null) return;
-    await loadPage(shown, next);
+  const next = nextSharedPage([shelf], UNLIMITED_PAGES);
+  const loading = !initial && next !== null && inflight.has(keyOf(shown.key, next));
+  const loadActive = async (): Promise<LoadMoreOutcome> => {
+    if (next === null) return { ok: true };
+    return loadPage(shown, next);
   };
   const heading = filterOn ? "Discover · filtered" : SHELVES[shownIndex].label;
   const empty = filterOn ? (
@@ -205,36 +217,81 @@ export default function Browse({
     <p className="py-8 text-xs text-faint">Nothing to show right now</p>
   );
 
+  const timeFrameOptions = filterOn ? [] : timeFramesFor(shown.category);
+  const activeTimeFrame =
+    shown.category === "discover" ? undefined : timeFrames[shown.category];
+
   return (
     <div className="flex flex-1 flex-col">
       {filterOn ? null : (
-        <div role="tablist" aria-label="Browse categories" className="no-scrollbar flex gap-1.5 overflow-x-auto overscroll-x-contain px-4 pb-2 pt-1">
-          {SHELVES.map((s, index) => {
-            const selected = index === active;
-            return (
-              <button
-                key={s.key}
-                ref={(el) => {
-                  pillRefs.current[index] = el;
-                }}
-                type="button"
-                role="tab"
-                id={`browse-tab-${s.key}`}
-                aria-controls="browse-panel"
-                aria-selected={selected}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => selectCategory(index)}
-                onKeyDown={(e) => onPillKeyDown(e, index)}
-                className={cn(
-                  "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] active:scale-95",
-                  selected ? "bg-fg font-medium text-black" : "bg-surface text-dim active:bg-raised",
-                )}
+        <>
+          <div role="tablist" aria-label="Browse categories" className="no-scrollbar flex gap-1.5 overflow-x-auto overscroll-x-contain px-4 pb-2 pt-1">
+            {SHELVES.map((s, index) => {
+              const selected = index === active;
+              return (
+                <button
+                  key={s.key}
+                  ref={(el) => {
+                    pillRefs.current[index] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  id={`browse-tab-${s.key}`}
+                  aria-controls="browse-panel"
+                  aria-selected={selected}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => selectCategory(index)}
+                  onKeyDown={(e) => onPillKeyDown(e, index)}
+                  className={cn(
+                    "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] active:scale-95",
+                    selected ? "bg-fg font-medium text-black" : "bg-surface text-dim active:bg-raised",
+                  )}
+                >
+                  {s.label}
+                </button>
+              );
+            })}
+          </div>
+          <AnimatePresence mode="wait" initial={false}>
+            {timeFrameOptions.length > 0 ? (
+              <motion.div
+                key="timeframe-bar"
+                initial={{ opacity: 0, height: 0, y: reduce ? 0 : -6 }}
+                animate={{ opacity: 1, height: "auto", y: 0 }}
+                exit={{ opacity: 0, height: 0, y: reduce ? 0 : -6 }}
+                transition={{ duration: reduce ? 0 : 0.16, ease: "easeOut" }}
+                className="overflow-hidden"
               >
-                {s.label}
-              </button>
-            );
-          })}
-        </div>
+                <div
+                  role="radiogroup"
+                  aria-label={`${SHELVES[shownIndex].label} time frame`}
+                  className="no-scrollbar flex gap-1.5 overflow-x-auto overscroll-x-contain px-4 pb-2 pt-0.5"
+                >
+                  {timeFrameOptions.map((opt) => {
+                    const selected = activeTimeFrame === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => selectTimeFrame(shown.category as BrowseNonDiscoverCategory, opt.key)}
+                        className={cn(
+                          "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] transition-colors active:scale-95",
+                          selected
+                            ? "bg-accent font-medium text-black"
+                            : "bg-surface text-dim active:bg-raised",
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+        </>
       )}
       <div
         role={filterOn ? "region" : "tabpanel"}
@@ -266,13 +323,13 @@ export default function Browse({
         ) : (
           empty
         )}
-        {loading && !initial ? (
-          <div className="px-4">
-            <SkeletonRows count={6} />
-          </div>
-        ) : null}
-        {next !== null ? <LoadMoreControl loading={loading} onClick={() => void loadActive()} /> : null}
-        <InfiniteScroll canLoad={next !== null} loading={loading} onLoadMore={loadActive} />
+        <InfiniteScroll
+          canLoad={!initial && next !== null}
+          loading={loading}
+          scrollRef={scrollRef}
+          resetKey={shown.key}
+          onLoadMore={loadActive}
+        />
       </div>
     </div>
   );

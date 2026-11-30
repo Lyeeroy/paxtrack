@@ -1,3 +1,4 @@
+import { galleryFrom } from "@/lib/gallery";
 import { isAnime, tmdb } from "@/lib/tmdb-server";
 import type { CastMember, WatchInfo } from "@/lib/types";
 
@@ -64,7 +65,11 @@ export async function GET(req: Request) {
     return Response.json({ error: "bad params" }, { status: 400 });
   }
   const region = regionFrom(req);
-  const extra = { append_to_response: "external_ids,credits", region };
+  const extra = {
+    append_to_response: "external_ids,credits,images",
+    include_image_language: "en,null",
+    region,
+  };
   try {
     if (type === "movie") {
       const m = await tmdb(`/movie/${id}`, extra);
@@ -82,6 +87,7 @@ export async function GET(req: Request) {
         imdbId: (m.external_ids as any)?.imdb_id ?? null,
         cast: castFrom(m.credits),
         watch: await loadWatch("movie", id, region),
+        gallery: galleryFrom(m.images, m.backdrop_path, m.poster_path),
         seasons: [],
         status: m.status,
       });
@@ -127,6 +133,7 @@ export async function GET(req: Request) {
       imdbId: (d.external_ids as any)?.imdb_id ?? null,
       cast: castFrom(d.credits),
       watch: await loadWatch("tv", id, region),
+      gallery: galleryFrom(d.images, d.backdrop_path, d.poster_path),
       seasons,
     });
   } catch (e) {
