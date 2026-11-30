@@ -225,6 +225,23 @@ export function SwipeRow({
     if (bgL.current) bgL.current.style.opacity = "0";
   };
 
+  const finish = (pointerId: number) => {
+    const s = st.current;
+    if (s.id !== pointerId) return;
+    if (s.lock === 1) {
+      if (s.dx >= THRESH) {
+        haptic();
+        onSwipeRight?.();
+      } else if (s.dx <= -THRESH) {
+        haptic();
+        onSwipeLeft?.();
+      }
+      reset();
+      setTimeout(() => (st.current.dragged = false), 60);
+    }
+    st.current.id = -1;
+  };
+
   return (
     <div data-swipe className="relative overflow-hidden">
       {onSwipeRight ? (
@@ -256,12 +273,14 @@ export function SwipeRow({
           const dx = e.clientX - s.x;
           const dy = e.clientY - s.y;
           if (!s.lock) {
-            if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+            if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
               s.lock = 1;
               content.current?.setPointerCapture(e.pointerId);
               if (content.current) content.current.style.transition = "none";
-            } else if (Math.abs(dy) > 10) s.lock = 2;
-            return;
+            } else {
+              if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) s.lock = 2;
+              return;
+            }
           }
           let d = dx;
           if ((d > 0 && !onSwipeRight) || (d < 0 && !onSwipeLeft)) d = 0;
@@ -276,24 +295,18 @@ export function SwipeRow({
         onPointerUp={(e) => {
           const s = st.current;
           if (s.id !== e.pointerId) return;
-          if (s.lock === 1) {
-            if (s.dx > THRESH) {
-              haptic();
-              onSwipeRight?.();
-            } else if (s.dx < -THRESH) {
-              haptic();
-              onSwipeLeft?.();
+          if (!s.lock) {
+            const dx = e.clientX - s.x;
+            const dy = e.clientY - s.y;
+            if (Math.abs(dx) > THRESH && Math.abs(dx) > Math.abs(dy)) {
+              s.lock = 1;
+              s.dx = dx;
+              s.dragged = true;
             }
-            reset();
-            setTimeout(() => (st.current.dragged = false), 60);
           }
-          st.current.id = -1;
+          finish(e.pointerId);
         }}
-        onPointerCancel={() => {
-          st.current.id = -1;
-          st.current.dragged = false;
-          reset();
-        }}
+        onPointerCancel={(e) => finish(e.pointerId)}
       >
         {children}
       </div>

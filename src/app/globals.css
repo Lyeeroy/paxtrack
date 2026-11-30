@@ -158,6 +158,12 @@ button {
   .splash-edge {
     animation: none !important;
   }
+  /* Infinite loops collapsed to 1 ms above read as a flicker, not reduced
+     motion. Hold these indicators still instead of strobing them. */
+  [data-slot="skeleton"],
+  .animate-spin {
+    animation: none !important;
+  }
   /* The Drawer's enter/exit is coordinated by Base UI via data-starting-style
      and data-ending-style. Collapsing every transition to 1ms above makes it
      disappear with no motion, so keep Base UI's timing for the drawer parts. */
