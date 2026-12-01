@@ -489,7 +489,7 @@ export default function InfoDrawer({
       onSnapPointChange={(snap) => setExpanded(snap === 1)}
       showSwipeHandle
     >
-      <DrawerContent className="mx-auto max-w-xl rounded-t-2xl border-line bg-surface pb-[calc(env(safe-area-inset-bottom)+12px)]">
+      <DrawerContent className="mx-auto max-w-xl rounded-t-2xl border-line bg-surface">
         <DrawerHeader className="relative pb-0 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
           <div className="min-w-0 flex-1 pr-24">
             <DrawerTitle className="text-[16px] font-semibold leading-tight text-fg">
@@ -535,7 +535,12 @@ export default function InfoDrawer({
           {PAGES.map(({ id }) => (
             <section key={id} data-snap-page className="h-full w-full shrink-0 snap-start snap-always" aria-hidden={page !== id}>
               <div
-                className="h-full overflow-y-auto overscroll-contain px-4 pb-4 pt-1"
+                className={cn(
+                  "h-full overflow-y-auto overscroll-contain px-4 pt-1",
+                  expanded
+                    ? "pb-[calc(env(safe-area-inset-bottom)+96px)]"
+                    : "pb-[calc(env(safe-area-inset-bottom)+16px)]",
+                )}
                 style={{ touchAction: "pan-x pan-y" }}
                 role="tabpanel"
                 aria-label={PAGE_LABEL[id]}
@@ -570,7 +575,7 @@ export default function InfoDrawer({
             value={page}
             onNavigate={(id) => { haptic(8); goToPage(id); }}
             label="Details sections"
-            className="flex shrink-0 justify-center px-3 pt-2"
+            className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center px-3 pb-[calc(env(safe-area-inset-bottom)+10px)]"
           />
         ) : null}
       </DrawerContent>
