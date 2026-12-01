@@ -128,13 +128,13 @@ export function DiscoverFilterSheet({
       footerAction={historyView ? null : undefined}
       footerBottom={
         historyView ? (
-          <div className="h-10 w-full" aria-hidden="true" />
+          <div className="h-9 w-full" aria-hidden="true" />
         ) : (
           <Button
             variant="ghost"
             onClick={() => onChange(DEFAULT_DISCOVER_FILTERS)}
             disabled={activeFilterCount(filters) === 0}
-            className="h-10 w-full rounded-xl bg-transparent px-0 text-[13px] font-normal text-dim hover:bg-transparent hover:text-fg active:bg-transparent active:opacity-70 disabled:text-faint/50 dark:hover:bg-transparent"
+            className="h-9 w-full rounded-xl bg-transparent px-0 text-[13px] font-normal text-dim hover:bg-transparent hover:text-fg active:bg-transparent active:opacity-70 disabled:text-faint/50 dark:hover:bg-transparent"
           >
             Reset filters
           </Button>
@@ -142,7 +142,7 @@ export function DiscoverFilterSheet({
       }
     >
       <div className="relative">
-        <div className={`flex flex-col gap-5 ${historyView ? "invisible" : ""}`} aria-hidden={historyView} inert={historyView}>
+        <div className={`flex flex-col gap-3 ${historyView ? "invisible" : ""}`} aria-hidden={historyView} inert={historyView}>
         <FilterSection title="Type">
           <FilterToggle
             label="Type"
@@ -154,7 +154,7 @@ export function DiscoverFilterSheet({
         </FilterSection>
   
         {/* Native fieldset disabled is enough for Base UI inputs and buttons. */}
-        <fieldset disabled={!filters.type} className="flex flex-col gap-5">
+        <fieldset disabled={!filters.type} className="flex flex-col gap-3">
           <FilterSection title="Genre">
             {/* shadcn's documented multiple pattern: chips + anchored popup. */}
             <Combobox
@@ -285,7 +285,7 @@ export function DiscoverFilterSheet({
               </ul>
             </>
           ) : (
-            <Empty icon={<History className="size-5 text-faint" />} title="No filter history yet" hint="Filters you use are saved here. Star one to keep it." />
+            <Empty className="my-auto px-0 py-6" icon={<History className="size-5 text-faint" />} title="No filter history yet" hint="Filters you use are saved here. Star one to keep it." />
           )}
         </div>
       ) : null}

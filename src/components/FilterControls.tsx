@@ -76,8 +76,8 @@ export function FilterDrawer({
       }}
       showSwipeHandle
     >
-      <DrawerContent className="mx-auto max-w-xl rounded-t-2xl border-line bg-surface pb-[calc(env(safe-area-inset-bottom)+12px)]">
-        <DrawerHeader className="relative flex-row items-start gap-3 pb-0 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
+      <DrawerContent className="mx-auto max-w-xl rounded-t-2xl border-line bg-surface pb-[calc(env(safe-area-inset-bottom)+12px)] data-[swipe-axis=y]:[--drawer-content-max-height:calc(100dvh-1.5rem)]">
+        <DrawerHeader className="relative flex-row items-start gap-3 px-4 pt-2 pb-0 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <DrawerTitle className="truncate text-[16px] font-semibold leading-tight text-fg">{title}</DrawerTitle>
@@ -99,11 +99,9 @@ export function FilterDrawer({
             <IconClose className="size-5" />
           </DrawerClose>
         </DrawerHeader>
-        <div className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain">
-          <div className="flex flex-col gap-5 px-4 pb-5 pt-3">{children}</div>
-        </div>
+        <div className="flex flex-col gap-3 px-4 pt-2 pb-3">{children}</div>
         <Separator className="shrink-0 bg-line/70" />
-        <DrawerFooter className="p-4">
+        <DrawerFooter className={cn("gap-1.5 px-4 pt-2.5", footerBottom ? "pb-0" : "pb-1")}>
           <div className="flex gap-2">
             {footerLeft !== undefined ? (
               footerLeft
@@ -140,7 +138,7 @@ export function FilterDrawer({
 /** A fieldset + legend keeps each filter group named for screen readers. */
 export function FilterSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <FieldSet className="gap-2">
+    <FieldSet className="gap-1.5">
       <FieldLegend variant="label" className="mb-0 text-[11px] font-medium uppercase tracking-wider text-faint">
         {title}
       </FieldLegend>
@@ -292,7 +290,7 @@ export function FilterYearRange({
   const label = !from && !to ? "Any year" : `${from || MIN_YEAR} – ${to || MAX_YEAR}`;
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5">
       <p className="text-[13px] tabular-nums text-dim">{label}</p>
       <Slider
         aria-label="Release years"
