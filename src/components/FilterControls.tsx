@@ -46,7 +46,9 @@ export function FilterDrawer({
   resetLabel,
   onReset,
   resetDisabled,
+  footerLeft,
   footerAction,
+  footerBottom,
   children,
 }: {
   open: boolean;
@@ -58,8 +60,12 @@ export function FilterDrawer({
   onReset: () => void;
   /** Overrides the default "disabled when no filters" rule (e.g. a Back button). */
   resetDisabled?: boolean;
+  /** Replaces the left reset button slot when provided. */
+  footerLeft?: ReactNode;
   /** Pass null to hide the second slot entirely; undefined keeps the Done button. */
   footerAction?: ReactNode | null;
+  /** Optional full-width control rendered below the main footer row. */
+  footerBottom?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -99,14 +105,18 @@ export function FilterDrawer({
         <Separator className="shrink-0 bg-line/70" />
         <DrawerFooter className="p-4">
           <div className="flex gap-2">
-            <Button
-              variant="ghost"
-              onClick={onReset}
-              disabled={resetDisabled ?? activeCount === 0}
-              className="h-11 flex-1 rounded-xl text-dim"
-            >
-              {resetLabel}
-            </Button>
+            {footerLeft !== undefined ? (
+              footerLeft
+            ) : (
+              <Button
+                variant="ghost"
+                onClick={onReset}
+                disabled={resetDisabled ?? activeCount === 0}
+                className="h-11 flex-1 rounded-xl text-dim"
+              >
+                {resetLabel}
+              </Button>
+            )}
             {footerAction !== undefined ? (
               footerAction
             ) : (
@@ -120,6 +130,7 @@ export function FilterDrawer({
               </DrawerClose>
             )}
           </div>
+          {footerBottom}
         </DrawerFooter>
       </DrawerContent>
     </Drawer>

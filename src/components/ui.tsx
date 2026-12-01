@@ -42,6 +42,7 @@ import {
   ChevronRight,
   ExternalLink,
   Images,
+  ArrowLeftRight,
 } from "lucide-react";
 
 type IconProps = { className?: string };
@@ -73,6 +74,7 @@ export const IconLink = appIcon(Link2);
 export const IconExpandUp = appIcon(ChevronUp);
 export const IconExpandDown = appIcon(ChevronDown);
 export const IconExternal = appIcon(ExternalLink);
+export const IconSwap = appIcon(ArrowLeftRight);
 
 export function posterUrl(path: string | null, w: 92 | 154 | 185 = 154) {
   return path ? `https://image.tmdb.org/t/p/w${w}${path}` : null;

@@ -1,24 +1,48 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeTimeFrame, resolveBrowseEndpoint, timeFramesFor } from "./browse-timeframes";
+import {
+  normalizeBrowseMediaType,
+  normalizeTimeFrame,
+  resolveBrowseEndpoint,
+  timeFramesFor,
+} from "./browse-timeframes";
+
+test("normalizeBrowseMediaType defaults to tv and accepts movie", () => {
+  assert.equal(normalizeBrowseMediaType(undefined), "tv");
+  assert.equal(normalizeBrowseMediaType(null), "tv");
+  assert.equal(normalizeBrowseMediaType("bogus"), "tv");
+  assert.equal(normalizeBrowseMediaType("tv"), "tv");
+  assert.equal(normalizeBrowseMediaType("movie"), "movie");
+});
 
 test("timeFramesFor returns real TMDB options for non-discover categories only", () => {
-  assert.deepEqual(timeFramesFor("discover"), []);
+  assert.deepEqual(timeFramesFor("discover", "movie"), []);
+  assert.deepEqual(timeFramesFor("discover", "tv"), []);
   assert.deepEqual(
-    timeFramesFor("trending").map((t) => t.key),
+    timeFramesFor("trending", "tv").map((t) => t.key),
     ["week", "day"],
   );
   assert.deepEqual(
-    timeFramesFor("popular").map((t) => t.key),
+    timeFramesFor("popular", "movie").map((t) => t.key),
     ["now", "week", "month", "year", "all"],
   );
   assert.deepEqual(
-    timeFramesFor("top-rated").map((t) => t.key),
+    timeFramesFor("top-rated", "tv").map((t) => t.key),
     ["all", "year", "month"],
   );
   assert.deepEqual(
-    timeFramesFor("in-cinema").map((t) => t.key),
-    ["now", "upcoming"],
+    timeFramesFor("in-cinema", "movie"),
+    [
+      { key: "now", label: "Now playing" },
+      { key: "upcoming", label: "Coming soon" },
+    ],
+  );
+  assert.deepEqual(
+    timeFramesFor("in-cinema", "tv"),
+    [
+      { key: "now", label: "Airing today" },
+      { key: "upcoming", label: "On the air" },
+    ],
   );
 });
 
@@ -30,25 +54,41 @@ test("normalizeTimeFrame falls back safely on invalid values", () => {
   assert.equal(normalizeTimeFrame("in-cinema", "upcoming"), "upcoming");
 });
 
-test("resolveBrowseEndpoint maps categories and time frames to TMDB endpoints", () => {
-  assert.equal(resolveBrowseEndpoint("trending", "day", "2026-11-30").path, "/trending/all/day");
-  assert.equal(resolveBrowseEndpoint("trending", "week", "2026-11-30").path, "/trending/all/week");
+test("resolveBrowseEndpoint maps categories, time frames, and media types to TMDB endpoints", () => {
+  assert.equal(resolveBrowseEndpoint("trending", "day", "tv", "2026-11-30").path, "/trending/tv/day");
+  assert.equal(resolveBrowseEndpoint("trending", "week", "tv", "2026-11-30").path, "/trending/tv/week");
+  assert.equal(resolveBrowseEndpoint("trending", "day", "movie", "2026-11-30").path, "/trending/movie/day");
+  assert.equal(resolveBrowseEndpoint("trending", "week", "movie", "2026-11-30").path, "/trending/movie/week");
 
-  assert.equal(resolveBrowseEndpoint("popular", "now", "2026-11-30").path, "/movie/popular");
-  const popAll = resolveBrowseEndpoint("popular", "all", "2026-11-30");
-  assert.equal(popAll.path, "/discover/movie");
-  assert.equal(popAll.params.sort_by, "popularity.desc");
-  assert.equal(popAll.params["vote_count.gte"], "500");
-  const popMonth = resolveBrowseEndpoint("popular", "month", "2026-11-30");
-  assert.equal(popMonth.path, "/discover/movie");
-  assert.equal(popMonth.params["primary_release_date.gte"], "2026-10-31");
-  assert.equal(popMonth.params["primary_release_date.lte"], "2026-11-30");
+  assert.equal(resolveBrowseEndpoint("popular", "now", "movie", "2026-11-30").path, "/movie/popular");
+  assert.equal(resolveBrowseEndpoint("popular", "now", "tv", "2026-11-30").path, "/tv/popular");
 
-  const topYear = resolveBrowseEndpoint("top-rated", "year", "2026-11-30");
-  assert.equal(topYear.path, "/discover/movie");
-  assert.equal(topYear.params.sort_by, "vote_average.desc");
-  assert.equal(topYear.params["vote_count.gte"], "150");
+  const popAllTv = resolveBrowseEndpoint("popular", "all", "tv", "2026-11-30");
+  assert.equal(popAllTv.path, "/discover/tv");
+  assert.equal(popAllTv.params.sort_by, "popularity.desc");
+  assert.equal(popAllTv.params["vote_count.gte"], "500");
 
-  assert.equal(resolveBrowseEndpoint("in-cinema", "upcoming", "2026-11-30").path, "/movie/upcoming");
-  assert.equal(resolveBrowseEndpoint("in-cinema", "now", "2026-11-30").path, "/movie/now_playing");
+  const popMonthMovie = resolveBrowseEndpoint("popular", "month", "movie", "2026-11-30");
+  assert.equal(popMonthMovie.path, "/discover/movie");
+  assert.equal(popMonthMovie.params["primary_release_date.gte"], "2026-10-31");
+  assert.equal(popMonthMovie.params["primary_release_date.lte"], "2026-11-30");
+
+  const popWeekTv = resolveBrowseEndpoint("popular", "week", "tv", "2026-11-30");
+  assert.equal(popWeekTv.path, "/discover/tv");
+  assert.equal(popWeekTv.params["first_air_date.gte"], "2026-11-23");
+  assert.equal(popWeekTv.params["first_air_date.lte"], "2026-11-30");
+
+  assert.equal(resolveBrowseEndpoint("top-rated", "all", "tv", "2026-11-30").path, "/tv/top_rated");
+  assert.equal(resolveBrowseEndpoint("top-rated", "all", "movie", "2026-11-30").path, "/movie/top_rated");
+
+  const topYearTv = resolveBrowseEndpoint("top-rated", "year", "tv", "2026-11-30");
+  assert.equal(topYearTv.path, "/discover/tv");
+  assert.equal(topYearTv.params.sort_by, "vote_average.desc");
+  assert.equal(topYearTv.params["vote_count.gte"], "150");
+  assert.equal(topYearTv.params["first_air_date.gte"], "2025-11-30");
+
+  assert.equal(resolveBrowseEndpoint("in-cinema", "upcoming", "movie", "2026-11-30").path, "/movie/upcoming");
+  assert.equal(resolveBrowseEndpoint("in-cinema", "now", "movie", "2026-11-30").path, "/movie/now_playing");
+  assert.equal(resolveBrowseEndpoint("in-cinema", "upcoming", "tv", "2026-11-30").path, "/tv/on_the_air");
+  assert.equal(resolveBrowseEndpoint("in-cinema", "now", "tv", "2026-11-30").path, "/tv/airing_today");
 });

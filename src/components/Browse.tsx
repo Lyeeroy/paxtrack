@@ -19,7 +19,7 @@ import {
   type TimeFrame,
 } from "@/lib/browse-timeframes";
 import { discoverCacheKey, discoverQuery, filtersActive, type DiscoverFilters } from "@/lib/discover";
-import { byId, itemId, type Category, type Item, type SearchResult } from "@/lib/types";
+import { byId, itemId, type Category, type Item, type MediaType, type SearchResult } from "@/lib/types";
 import {
   flattenPages,
   nextSharedPage,
@@ -30,7 +30,7 @@ import {
 import { cn } from "@/lib/utils";
 import InfiniteScroll, { type LoadMoreOutcome } from "./InfiniteScroll";
 import MediaRow from "./MediaRow";
-import { Empty, SectionHeading, SkeletonRows } from "./ui";
+import { Empty, IconSwap, SectionHeading, SkeletonRows } from "./ui";
 
 const SHELVES: { key: Category; label: string }[] = [
   { key: "discover", label: "Discover" },
@@ -39,6 +39,11 @@ const SHELVES: { key: Category; label: string }[] = [
   { key: "top-rated", label: "Top rated" },
   { key: "in-cinema", label: "In cinema" },
 ];
+
+function shelfLabel(category: Category, mediaType: MediaType): string {
+  if (category === "in-cinema") return mediaType === "tv" ? "On TV" : "In cinema";
+  return SHELVES.find((s) => s.key === category)?.label ?? "";
+}
 
 type Column = { category: Category; key: string; query: string };
 
@@ -52,12 +57,15 @@ function keyOf(key: string, page: number) {
 }
 
 /**
- * Discover gets its own cache key per filter set so changing a filter never
- * refetches (or lengthens) the four untouched columns.
+ * Discover gets its own cache key per filter set when filtered, or per Browse
+ * medium when unfiltered, so changing a filter or medium never collides in cache.
  */
-function columnsFor(filters: DiscoverFilters, timeFrames: DefaultTimeFrames): Column[] {
-  const discoverKey = discoverCacheKey(filters);
-  const discoverQueryString = new URLSearchParams(discoverQuery(filters)).toString();
+function columnsFor(filters: DiscoverFilters, timeFrames: DefaultTimeFrames, mediaType: MediaType): Column[] {
+  const filterOn = filtersActive(filters);
+  const discoverKey = filterOn ? discoverCacheKey(filters) : `discover:${mediaType}`;
+  const discoverQueryString = filterOn
+    ? new URLSearchParams(discoverQuery(filters)).toString()
+    : `category=discover&type=${mediaType}`;
   return SHELVES.map((s) => {
     if (s.key === "discover") {
       return { category: s.key, key: discoverKey, query: discoverQueryString };
@@ -65,8 +73,8 @@ function columnsFor(filters: DiscoverFilters, timeFrames: DefaultTimeFrames): Co
     const tf = timeFrames[s.key];
     return {
       category: s.key,
-      key: `${s.key}:${tf}`,
-      query: `category=${s.key}&timeFrame=${tf}`,
+      key: `${s.key}:${mediaType}:${tf}`,
+      query: `category=${s.key}&type=${mediaType}&timeFrame=${tf}`,
     };
   });
 }
@@ -86,11 +94,15 @@ export default function Browse({
 }) {
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const [active, setActive] = useState(0);
+  const [mediaType, setMediaType] = useState<MediaType>("tv");
   const [timeFrames, setTimeFrames] = useState<DefaultTimeFrames>(DEFAULT_TIMEFRAMES);
   const pillRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const tracked = byId(items);
-  const columns = useMemo(() => columnsFor(discoverFilters, timeFrames), [discoverFilters, timeFrames]);
-  const prevDiscoverKey = useRef(discoverCacheKey(discoverFilters));
+  const columns = useMemo(
+    () => columnsFor(discoverFilters, timeFrames, mediaType),
+    [discoverFilters, timeFrames, mediaType],
+  );
+  const prevFilterKey = useRef(discoverCacheKey(discoverFilters));
   const reduce = useReducedMotion() ?? false;
 
   /** Fetch one page, deduping every caller through the same promise. */
@@ -133,19 +145,19 @@ export default function Browse({
   );
 
   // First page for every active column. Cached columns skip the request entirely;
-  // a Discover filter change debounces briefly so typing a year is one request.
+  // a Discover filter change debounces briefly so dragging the year slider is one request.
   useEffect(() => {
-    const nextDiscoverKey = columns[0]?.key ?? "";
-    const filterChanged = prevDiscoverKey.current !== nextDiscoverKey;
-    prevDiscoverKey.current = nextDiscoverKey;
-    const delay = filterChanged ? 200 : 0;
+    const nextFilterKey = discoverCacheKey(discoverFilters);
+    const filterChanged = prevFilterKey.current !== nextFilterKey;
+    prevFilterKey.current = nextFilterKey;
+    const delay = filterChanged && filtersActive(discoverFilters) ? 200 : 0;
     const t = setTimeout(() => {
       for (const column of columns) {
         if (!cache.get(column.key)?.pages[1]) void loadPage(column, 1);
       }
     }, delay);
     return () => clearTimeout(t);
-  }, [columns, loadPage]);
+  }, [columns, discoverFilters, loadPage]);
 
   const openFromRow = useCallback(
     (id: string, preview?: Item) => {
@@ -162,6 +174,10 @@ export default function Browse({
     },
     [scrollRef],
   );
+
+  const selectMediaType = useCallback((nextType: MediaType) => {
+    setMediaType((prev) => (prev === nextType ? prev : nextType));
+  }, []);
 
   const selectTimeFrame = useCallback(
     (category: BrowseNonDiscoverCategory, tf: TimeFrame) => {
@@ -210,14 +226,14 @@ export default function Browse({
     if (next === null) return { ok: true };
     return loadPage(shown, next);
   };
-  const heading = filterOn ? "Discover · filtered" : SHELVES[shownIndex].label;
+  const heading = filterOn ? "Discover · filtered" : shelfLabel(SHELVES[shownIndex].key, mediaType);
   const empty = filterOn ? (
     <Empty title="No matches" hint="Try changing your filters." />
   ) : (
     <p className="py-8 text-xs text-faint">Nothing to show right now</p>
   );
 
-  const timeFrameOptions = filterOn ? [] : timeFramesFor(shown.category);
+  const timeFrameOptions = filterOn ? [] : timeFramesFor(shown.category, mediaType);
   const activeTimeFrame =
     shown.category === "discover" ? undefined : timeFrames[shown.category];
 
@@ -225,32 +241,47 @@ export default function Browse({
     <div className="flex flex-1 flex-col">
       {filterOn ? null : (
         <>
-          <div role="tablist" aria-label="Browse categories" className="no-scrollbar flex gap-1.5 overflow-x-auto overscroll-x-contain px-4 pb-2 pt-1">
-            {SHELVES.map((s, index) => {
-              const selected = index === active;
-              return (
-                <button
-                  key={s.key}
-                  ref={(el) => {
-                    pillRefs.current[index] = el;
-                  }}
-                  type="button"
-                  role="tab"
-                  id={`browse-tab-${s.key}`}
-                  aria-controls="browse-panel"
-                  aria-selected={selected}
-                  tabIndex={selected ? 0 : -1}
-                  onClick={() => selectCategory(index)}
-                  onKeyDown={(e) => onPillKeyDown(e, index)}
-                  className={cn(
-                    "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] active:scale-95",
-                    selected ? "bg-fg font-medium text-black" : "bg-surface text-dim active:bg-raised",
-                  )}
-                >
-                  {s.label}
-                </button>
-              );
-            })}
+          <div className="flex items-center gap-2 pb-2 pl-4 pt-1">
+            <button
+              type="button"
+              onClick={() => selectMediaType(mediaType === "tv" ? "movie" : "tv")}
+              aria-label={mediaType === "tv" ? "Showing TV. Switch to Movie" : "Showing Movie. Switch to TV"}
+              className="flex h-9 min-w-[74px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-raised px-3 text-[13px] font-medium text-fg transition-colors active:scale-95 active:bg-surface"
+            >
+              <IconSwap className="size-3.5 text-accent" />
+              <span>{mediaType === "tv" ? "Movie" : "TV"}</span>
+            </button>
+            <div
+              role="tablist"
+              aria-label="Browse categories"
+              className="no-scrollbar flex min-w-0 flex-1 gap-1.5 overflow-x-auto overscroll-x-contain pr-4"
+            >
+              {SHELVES.map((s, index) => {
+                const selected = index === active;
+                return (
+                  <button
+                    key={s.key}
+                    ref={(el) => {
+                      pillRefs.current[index] = el;
+                    }}
+                    type="button"
+                    role="tab"
+                    id={`browse-tab-${s.key}`}
+                    aria-controls="browse-panel"
+                    aria-selected={selected}
+                    tabIndex={selected ? 0 : -1}
+                    onClick={() => selectCategory(index)}
+                    onKeyDown={(e) => onPillKeyDown(e, index)}
+                    className={cn(
+                      "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] active:scale-95",
+                      selected ? "bg-fg font-medium text-black" : "bg-surface text-dim active:bg-raised",
+                    )}
+                  >
+                    {shelfLabel(s.key, mediaType)}
+                  </button>
+                );
+              })}
+            </div>
           </div>
           <AnimatePresence mode="wait" initial={false}>
             {timeFrameOptions.length > 0 ? (
@@ -264,7 +295,7 @@ export default function Browse({
               >
                 <div
                   role="radiogroup"
-                  aria-label={`${SHELVES[shownIndex].label} time frame`}
+                  aria-label={`${heading} time frame`}
                   className="no-scrollbar flex gap-1.5 overflow-x-auto overscroll-x-contain px-4 pb-2 pt-0.5"
                 >
                   {timeFrameOptions.map((opt) => {
@@ -305,7 +336,7 @@ export default function Browse({
         </SectionHeading>
         {initial ? (
           <div className="px-4">
-            <SkeletonRows count={6} />
+            <SkeletonRows count={20} />
           </div>
         ) : list.length ? (
           <ul>

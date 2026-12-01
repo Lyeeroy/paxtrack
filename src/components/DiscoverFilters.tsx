@@ -110,11 +110,11 @@ export function DiscoverFilterSheet({
       title={historyView ? "Filter history" : "Discover filters"}
       description={historyView ? "Tap an entry to apply it" : filters.type ? "Results update as you choose" : "Pick TV or Movies to filter"}
       activeCount={activeFilterCount(filters)}
-      resetLabel={historyView ? "Back" : "Reset filters"}
-      onReset={historyView ? () => setView("filters") : () => onChange(DEFAULT_DISCOVER_FILTERS)}
-      resetDisabled={historyView ? false : undefined}
-      footerAction={
-        historyView ? null : (
+      resetLabel="Back"
+      onReset={() => setView("filters")}
+      resetDisabled={false}
+      footerLeft={
+        historyView ? undefined : (
           <Button
             variant="secondary"
             onClick={() => setView("history")}
@@ -122,6 +122,21 @@ export function DiscoverFilterSheet({
           >
             <History className="size-4" />
             History
+          </Button>
+        )
+      }
+      footerAction={historyView ? null : undefined}
+      footerBottom={
+        historyView ? (
+          <div className="h-10 w-full" aria-hidden="true" />
+        ) : (
+          <Button
+            variant="ghost"
+            onClick={() => onChange(DEFAULT_DISCOVER_FILTERS)}
+            disabled={activeFilterCount(filters) === 0}
+            className="h-10 w-full rounded-xl bg-transparent px-0 text-[13px] font-normal text-dim hover:bg-transparent hover:text-fg active:bg-transparent active:opacity-70 disabled:text-faint/50 dark:hover:bg-transparent"
+          >
+            Reset filters
           </Button>
         )
       }

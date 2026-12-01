@@ -36,6 +36,11 @@ export const TIMEFRAMES_BY_CATEGORY: Record<BrowseNonDiscoverCategory, TimeFrame
   ],
 };
 
+const ON_TV_TIMEFRAMES: TimeFrameOption[] = [
+  { key: "now", label: "Airing today" },
+  { key: "upcoming", label: "On the air" },
+];
+
 export type DefaultTimeFrames = Record<BrowseNonDiscoverCategory, TimeFrame>;
 
 export const DEFAULT_TIMEFRAMES: DefaultTimeFrames = {
@@ -45,8 +50,13 @@ export const DEFAULT_TIMEFRAMES: DefaultTimeFrames = {
   "in-cinema": "now",
 };
 
-export function timeFramesFor(category: Category): TimeFrameOption[] {
+export function normalizeBrowseMediaType(raw: string | null | undefined): MediaType {
+  return raw === "movie" ? "movie" : "tv";
+}
+
+export function timeFramesFor(category: Category, mediaType: MediaType = "movie"): TimeFrameOption[] {
   if (category === "discover") return [];
+  if (category === "in-cinema" && mediaType === "tv") return ON_TV_TIMEFRAMES;
   return TIMEFRAMES_BY_CATEGORY[category];
 }
 
@@ -62,65 +72,76 @@ export interface ResolvedBrowseEndpoint {
   type?: MediaType;
 }
 
-/** Map a non-discover category + validated time frame to the corresponding TMDB v3 endpoint. */
+/** Map a non-discover category + validated time frame + medium to the corresponding TMDB v3 endpoint. */
 export function resolveBrowseEndpoint(
   category: BrowseNonDiscoverCategory,
   rawTimeFrame: string | null | undefined,
+  mediaType: MediaType = "tv",
   today = todayStr(),
 ): ResolvedBrowseEndpoint {
   const tf = normalizeTimeFrame(category, rawTimeFrame);
+  const dateField = mediaType === "movie" ? "primary_release_date" : "first_air_date";
 
   if (category === "trending") {
     return {
-      path: tf === "day" ? "/trending/all/day" : "/trending/all/week",
+      path: tf === "day" ? `/trending/${mediaType}/day` : `/trending/${mediaType}/week`,
       params: {},
+      type: mediaType,
     };
   }
 
   if (category === "popular") {
-    if (tf === "now") return { path: "/movie/popular", params: {}, type: "movie" };
+    if (tf === "now") return { path: `/${mediaType}/popular`, params: {}, type: mediaType };
     if (tf === "all") {
       return {
-        path: "/discover/movie",
+        path: `/discover/${mediaType}`,
         params: {
           sort_by: "popularity.desc",
           include_adult: "false",
           "vote_count.gte": "500",
         },
-        type: "movie",
+        type: mediaType,
       };
     }
     const days = tf === "week" ? -7 : tf === "month" ? -30 : -365;
     return {
-      path: "/discover/movie",
+      path: `/discover/${mediaType}`,
       params: {
         sort_by: "popularity.desc",
         include_adult: "false",
-        "primary_release_date.gte": addDays(today, days),
-        "primary_release_date.lte": today,
+        [`${dateField}.gte`]: addDays(today, days),
+        [`${dateField}.lte`]: today,
       },
-      type: "movie",
+      type: mediaType,
     };
   }
 
   if (category === "top-rated") {
-    if (tf === "all") return { path: "/movie/top_rated", params: {}, type: "movie" };
+    if (tf === "all") return { path: `/${mediaType}/top_rated`, params: {}, type: mediaType };
     const days = tf === "month" ? -30 : -365;
     const minVotes = tf === "month" ? "50" : "150";
     return {
-      path: "/discover/movie",
+      path: `/discover/${mediaType}`,
       params: {
         sort_by: "vote_average.desc",
         include_adult: "false",
         "vote_count.gte": minVotes,
-        "primary_release_date.gte": addDays(today, days),
-        "primary_release_date.lte": today,
+        [`${dateField}.gte`]: addDays(today, days),
+        [`${dateField}.lte`]: today,
       },
-      type: "movie",
+      type: mediaType,
     };
   }
 
-  // in-cinema
+  // in-cinema (Movies) / on-tv (TV)
+  if (mediaType === "tv") {
+    return {
+      path: tf === "upcoming" ? "/tv/on_the_air" : "/tv/airing_today",
+      params: {},
+      type: "tv",
+    };
+  }
+
   return {
     path: tf === "upcoming" ? "/movie/upcoming" : "/movie/now_playing",
     params: {},

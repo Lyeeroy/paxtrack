@@ -1,5 +1,6 @@
 import {
   TIMEFRAMES_BY_CATEGORY,
+  normalizeBrowseMediaType,
   resolveBrowseEndpoint,
   type BrowseNonDiscoverCategory,
 } from "@/lib/browse-timeframes";
@@ -38,6 +39,7 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const category = (url.searchParams.get("category") ?? "") as Category;
+  const mediaType = normalizeBrowseMediaType(url.searchParams.get("type"));
   const shelf: Shelf | undefined =
     category === "discover"
       ? discoverShelf(url)
@@ -45,6 +47,7 @@ export async function GET(req: Request) {
         ? resolveBrowseEndpoint(
             category as BrowseNonDiscoverCategory,
             url.searchParams.get("timeFrame"),
+            mediaType,
           )
         : undefined;
   if (!shelf) return jsonError("Unknown category", 400);
