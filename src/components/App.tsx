@@ -89,6 +89,32 @@ export default function App() {
     };
   }, []);
 
+  // The document itself never scrolls (each tab page owns its own scroller).
+  // Mobile browsers (notably iOS Safari) can still pan/scroll window when an
+  // input inside a fixed Drawer or portaled Combobox opens the keyboard and
+  // leave the shell pushed upward after closing; snap window scroll back to 0.
+  useEffect(() => {
+    const resetWindowScroll = () => {
+      if (window.scrollX !== 0 || window.scrollY !== 0) {
+        window.scrollTo({ left: 0, top: 0, behavior: "instant" });
+      }
+    };
+    const onFocusOut = () => {
+      window.requestAnimationFrame(resetWindowScroll);
+    };
+    window.addEventListener("scroll", resetWindowScroll, { passive: true });
+    document.addEventListener("focusout", onFocusOut, true);
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", resetWindowScroll);
+    vv?.addEventListener("scroll", resetWindowScroll);
+    return () => {
+      window.removeEventListener("scroll", resetWindowScroll);
+      document.removeEventListener("focusout", onFocusOut, true);
+      vv?.removeEventListener("resize", resetWindowScroll);
+      vv?.removeEventListener("scroll", resetWindowScroll);
+    };
+  }, []);
+
   // ---- detail view lives on the history stack so system back / edge swipe closes it
   const open = useCallback((id: string, preview?: Item) => {
     window.history.pushState({ detail: id, preview }, "");
@@ -283,10 +309,10 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-dvh bg-black">
+    <div className="fixed inset-0 overflow-hidden bg-black">
       <LoadingScreen ready={ready} />
       <main
-        className="mx-auto h-dvh max-w-xl"
+        className="mx-auto h-full max-w-xl"
         aria-hidden={!!detail}
         inert={!!detail}
         style={{ touchAction: "pan-x pan-y" }}

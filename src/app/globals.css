@@ -37,6 +37,7 @@ body {
   /* Base UI's Drawer overlay is absolute on iOS 26 Safari; a positioned body
      keeps it covering the viewport after the page has scrolled. */
   position: relative;
+  min-height: 100dvh;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;

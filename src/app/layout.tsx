@@ -16,6 +16,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   colorScheme: "dark",
+  interactiveWidget: "resizes-visual",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
