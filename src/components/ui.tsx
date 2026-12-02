@@ -137,7 +137,7 @@ export function TypeTag({ anime, type }: { anime: boolean; type: "tv" | "movie" 
 
 export function ScreenHeader({ title, right, sub }: { title: string; right?: ReactNode; sub?: string }) {
   return (
-    <header className="flex items-end justify-between px-4 pb-2 pt-[calc(env(safe-area-inset-top)+16px)]">
+    <header className="flex items-end justify-between px-4 pb-2 pt-[calc(env(safe-area-inset-top)+30px)]">
       <div>
         <h1 className="text-[26px] font-semibold leading-none tracking-tight">{title}</h1>
         {sub ? <p className="mt-1.5 text-xs text-dim">{sub}</p> : null}
