@@ -1,6 +1,6 @@
 import { useExternalStore } from "./external-store";
 import { idbClear, idbFlush, idbGetAll, idbPut, idbPutIfNewer, idbPutMany } from "./idb";
-import { flatEps, statsFor } from "./episodes";
+import { flatEps, statsFor, todayStr } from "./episodes";
 import { itemId, type Backup, type EpData, type Item, type SearchResult, type Status, type TitlePayload } from "./types";
 
 export interface Snapshot {
@@ -261,9 +261,30 @@ export function discardPreview(id: string) {
   if (item?.preview) items.delete(id);
 }
 
-export function saveTitle(id: string, p: TitlePayload) {
+function hasNewlyAiredEpisode(
+  item: Item,
+  prevEps: EpData | undefined,
+  nextEps: EpData | undefined,
+  today: string,
+): boolean {
+  if (!prevEps || !nextEps) return false;
+  const markedDay = todayStr(new Date(item.updatedAt));
+  const prevAtMark = statsFor(item, prevEps, markedDay);
+  // Only re-open a completed series if the user was tracking episodes and had
+  // already watched everything aired at the time they marked it Done.
+  if (prevAtMark.watched === 0 || prevAtMark.backlog > 0) return false;
+  const prevByKey = new Map(flatEps(prevEps).map((e) => [e.key, e]));
+  return flatEps(nextEps).some((ep) => {
+    if (!ep.air || ep.air > today || item.watched[ep.key]) return false;
+    const prev = prevByKey.get(ep.key);
+    return !prev || !prev.air || prev.air > markedDay;
+  });
+}
+
+export function saveTitle(id: string, p: TitlePayload, today = todayStr()) {
   const item = items.get(id);
   if (!item) return;
+  const prevEps = epsObj[id];
   if (p.type === "tv") {
     const data: EpData = { id, seasons: p.seasons };
     epsObj = { ...epsObj, [id]: data };
@@ -278,10 +299,9 @@ export function saveTitle(id: string, p: TitlePayload) {
     releaseDate: p.releaseDate ?? item.releaseDate,
     refreshedAt: Date.now(),
   };
-  // New episodes appeared for a finished show: pick it back up.
-  const st = statsFor(next, epsObj[id]);
+  // New episodes aired for a finished, fully-watched ongoing show: pick it back up.
   const ongoing = isOngoing(next);
-  if (next.status === "completed" && next.type === "tv" && st.watched < st.total && ongoing) {
+  if (next.status === "completed" && next.type === "tv" && ongoing && hasNewlyAiredEpisode(item, prevEps, epsObj[id], today)) {
     next = { ...next, status: "watching" };
     commit(next);
   } else {
@@ -342,8 +362,9 @@ function withAutoStatus(item: Item): Item {
   const st = statsFor(item, epsObj[item.id]);
   let status = item.status;
   if (st.watched > 0 && status === "planned") status = "watching";
+  const required = item.type === "movie" ? st.total : st.aired || st.total;
   if (st.total > 0 && st.watched >= st.total && (item.type === "movie" || !isOngoing(item))) status = "completed";
-  else if (status === "completed" && st.watched < st.total) status = item.type === "movie" ? "planned" : "watching";
+  else if (status === "completed" && st.watched < required) status = item.type === "movie" ? "planned" : "watching";
   return status === item.status ? item : { ...item, status };
 }
 
