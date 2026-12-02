@@ -1,0 +1,85 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  activeFilterCount,
+  DEFAULT_DISCOVER_FILTERS,
+  discoverCacheKey,
+  discoverQuery,
+  filtersActive,
+  normalizeFilters,
+  regionFromTag,
+  tmdbDiscoverParams,
+} from "./discover";
+import { describeDiscoverFilters } from "./filter-history";
+
+test("regionFromTag resolves explicit and maximized regions with US fallback", () => {
+  assert.equal(regionFromTag("cs-CZ"), "CZ");
+  assert.equal(regionFromTag("cs"), "CZ");
+  assert.equal(regionFromTag("en-GB;q=0.9"), "GB");
+  assert.equal(regionFromTag(""), "US");
+  assert.equal(regionFromTag("not_a_locale!!"), "US");
+});
+
+test("normalizeFilters validates streaming providers and watchRegion safely", () => {
+  const clearedWithoutType = normalizeFilters({
+    ...DEFAULT_DISCOVER_FILTERS,
+    providers: ["8", "337"],
+    watchRegion: "cz",
+  });
+  assert.deepEqual(clearedWithoutType.providers, []);
+  assert.equal(clearedWithoutType.watchRegion, "CZ");
+  // Watch region alone does not activate filtering or hide Browse category pills.
+  assert.equal(activeFilterCount(clearedWithoutType), 0);
+  assert.equal(filtersActive(clearedWithoutType), false);
+
+  const normalized = normalizeFilters({
+    ...DEFAULT_DISCOVER_FILTERS,
+    type: "tv",
+    providers: ["337", "8", "invalid", "../etc", "8"],
+    watchRegion: "cz",
+  });
+  assert.deepEqual(normalized.providers, ["8", "337"]);
+  assert.equal(normalized.watchRegion, "CZ");
+  assert.equal(activeFilterCount(normalized), 2);
+  assert.equal(filtersActive(normalized), true);
+
+  const badRegion = normalizeFilters({
+    ...DEFAULT_DISCOVER_FILTERS,
+    type: "movie",
+    watchRegion: "USA",
+  });
+  assert.equal(badRegion.watchRegion, "");
+});
+
+test("discoverCacheKey, discoverQuery, and tmdbDiscoverParams include watch providers and region", () => {
+  const cz = normalizeFilters({
+    ...DEFAULT_DISCOVER_FILTERS,
+    type: "movie",
+    providers: ["1899", "8"],
+    watchRegion: "CZ",
+  });
+  const us = normalizeFilters({
+    ...cz,
+    watchRegion: "US",
+  });
+  assert.notEqual(discoverCacheKey(cz), discoverCacheKey(us));
+
+  assert.deepEqual(discoverQuery(cz), {
+    category: "discover",
+    type: "movie",
+    providers: "8,1899",
+    region: "CZ",
+  });
+
+  const tmdb = tmdbDiscoverParams(cz, "US");
+  assert.equal(tmdb.with_watch_providers, "8|1899");
+  assert.equal(tmdb.watch_region, "CZ");
+
+  const fallback = tmdbDiscoverParams(normalizeFilters({ ...cz, watchRegion: "" }), "SK");
+  assert.equal(fallback.watch_region, "SK");
+
+  assert.equal(
+    describeDiscoverFilters(cz),
+    "Movies · Netflix / Max (CZ)",
+  );
+});

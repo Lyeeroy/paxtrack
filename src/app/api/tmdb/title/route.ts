@@ -1,20 +1,8 @@
 import { galleryFrom } from "@/lib/gallery";
-import { isAnime, tmdb } from "@/lib/tmdb-server";
+import { isAnime, regionFrom, tmdb } from "@/lib/tmdb-server";
 import type { CastMember, WatchInfo } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
-
-/** Region for watch providers. Accept-Language is the only per-user input; the
- * region is part of the TMDB cache key so one user's locale cannot leak into
- * another's cached response. */
-function regionFrom(req: Request): string {
-  const first = (req.headers.get("accept-language") ?? "").split(",")[0] ?? "";
-  try {
-    return new Intl.Locale(first.split(";")[0].trim()).region || "US";
-  } catch {
-    return "US";
-  }
-}
 
 function castFrom(value: unknown): CastMember[] {
   const list = (value as { cast?: unknown[] } | undefined)?.cast ?? [];

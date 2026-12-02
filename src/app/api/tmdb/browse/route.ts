@@ -7,7 +7,7 @@ import {
 import { DEFAULT_DISCOVER_FILTERS, normalizeFilters, tmdbDiscoverParams } from "@/lib/discover";
 import { getClientKey, rateLimitResponse, tmdbRateLimiter } from "@/lib/rate-limit";
 import type { Category, MediaType, SearchResult } from "@/lib/types";
-import { jsonError, pageResponse, positivePage, tmdb, toSearchResult } from "@/lib/tmdb-server";
+import { jsonError, pageResponse, positivePage, regionFrom, tmdb, toSearchResult } from "@/lib/tmdb-server";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +16,7 @@ const TMDB_MAX_PAGE = 500;
 
 type Shelf = { path: string; params: Record<string, string>; type?: MediaType };
 
-function discoverShelf(url: URL): Shelf {
+function discoverShelf(url: URL, fallbackRegion: string): Shelf {
   const raw = (key: string) => url.searchParams.get(key) ?? "";
   // An unset client type is the default TV feed; only Movie switches endpoint.
   const type: MediaType = raw("type") === "movie" ? "movie" : "tv";
@@ -25,12 +25,14 @@ function discoverShelf(url: URL): Shelf {
     ...DEFAULT_DISCOVER_FILTERS,
     type,
     genre: raw("genre").split(",").filter(Boolean),
+    providers: raw("providers").split(",").filter(Boolean),
+    watchRegion: raw("region"),
     language: raw("language"),
     minRating: Number(raw("minRating") || 0),
     yearFrom: raw("yearFrom"),
     yearTo: raw("yearTo"),
   });
-  return { path: `/discover/${type}`, params: tmdbDiscoverParams(f), type };
+  return { path: `/discover/${type}`, params: tmdbDiscoverParams(f, fallbackRegion), type };
 }
 
 export async function GET(req: Request) {
@@ -42,7 +44,7 @@ export async function GET(req: Request) {
   const mediaType = normalizeBrowseMediaType(url.searchParams.get("type"));
   const shelf: Shelf | undefined =
     category === "discover"
-      ? discoverShelf(url)
+      ? discoverShelf(url, regionFrom(req))
       : Object.hasOwn(TIMEFRAMES_BY_CATEGORY, category)
         ? resolveBrowseEndpoint(
             category as BrowseNonDiscoverCategory,

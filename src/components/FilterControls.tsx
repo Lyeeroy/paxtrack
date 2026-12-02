@@ -5,11 +5,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Combobox,
+  ComboboxChip,
+  ComboboxChips,
+  ComboboxChipsInput,
   ComboboxContent,
   ComboboxEmpty,
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
+  ComboboxValue,
+  useComboboxAnchor,
 } from "@/components/ui/combobox";
 import {
   Drawer,
@@ -226,17 +231,20 @@ export function FilterCombobox({
   label,
   value,
   options,
+  disabled,
   onChange,
 }: {
   label: string;
   value: string;
   options: readonly FilterOption<string>[];
+  disabled?: boolean;
   onChange: (value: string) => void;
 }) {
   const selected = options.find((option) => option.value === value) ?? null;
 
   return (
     <Combobox
+      disabled={disabled}
       items={options}
       value={selected}
       itemToStringValue={(option: FilterOption<string>) => option.label}
@@ -248,12 +256,89 @@ export function FilterCombobox({
     >
       <ComboboxInput
         aria-label={label}
+        disabled={disabled}
         onFocus={clearInputOnFocus}
         onClick={clearInputOnFocus}
         placeholder={options[0]?.label ?? label}
-        className="h-11 w-full rounded-xl border-0 bg-raised px-1 has-[[data-slot=input-group-control]:focus-visible]:ring-1 has-[[data-slot=input-group-control]:focus-visible]:ring-accent/60 [&_[data-slot=input-group-control]]:h-11 [&_[data-slot=input-group-control]]:px-2 [&_[data-slot=input-group-control]]:pr-9 [&_[data-slot=input-group-control]]:text-[16px] [&_[data-slot=input-group-control]]:text-fg [&_[data-slot=input-group-control]]:placeholder:text-dim"
+        className="h-11 w-full rounded-xl border-0 bg-raised px-1 has-[[data-slot=input-group-control]:focus-visible]:ring-1 has-[[data-slot=input-group-control]:focus-visible]:ring-accent/60 has-[:disabled]:opacity-50 [&_[data-slot=input-group-control]]:h-11 [&_[data-slot=input-group-control]]:px-2 [&_[data-slot=input-group-control]]:pr-9 [&_[data-slot=input-group-control]]:text-[16px] [&_[data-slot=input-group-control]]:text-fg [&_[data-slot=input-group-control]]:placeholder:text-dim"
       />
       <ComboboxPopup>
+        {(option: FilterOption<string>) => (
+          <ComboboxItem
+            key={option.value}
+            value={option}
+            className="py-2.5 pr-8 pl-3 text-[15px] data-highlighted:bg-surface data-highlighted:text-fg focus:bg-surface focus:text-fg"
+          >
+            {option.label}
+          </ComboboxItem>
+        )}
+      </ComboboxPopup>
+    </Combobox>
+  );
+}
+
+/**
+ * Multi-select shadcn Combobox with removable chips and anchored popup,
+ * shared across Genre and Streaming platform filters.
+ */
+export function FilterMultiCombobox({
+  label,
+  placeholder,
+  emptyLabel,
+  disabled,
+  options,
+  values,
+  onChange,
+}: {
+  label: string;
+  placeholder: string;
+  emptyLabel: string;
+  disabled?: boolean;
+  options: readonly FilterOption<string>[];
+  values: readonly string[];
+  onChange: (values: string[]) => void;
+}) {
+  const anchor = useComboboxAnchor();
+  const selected = options.filter((option) => values.includes(option.value));
+
+  return (
+    <Combobox
+      multiple
+      autoHighlight
+      disabled={disabled}
+      items={options}
+      value={selected}
+      itemToStringValue={(option: FilterOption<string>) => option.label}
+      onValueChange={(next) =>
+        onChange((next as FilterOption<string>[]).map((option) => option.value))
+      }
+    >
+      <ComboboxChips
+        ref={anchor}
+        className="min-h-11 w-full rounded-xl border-0 bg-raised px-1.5 py-1 focus-within:ring-1 focus-within:ring-accent/60 has-[:disabled]:opacity-50 dark:has-disabled:bg-input/80"
+      >
+        <ComboboxValue>
+          {(picked: FilterOption<string>[]) => (
+            <>
+              {picked.map((value) => (
+                <ComboboxChip
+                  key={value.value}
+                  className="h-7 shrink-0 bg-fg/10 px-2 text-[13px] text-fg"
+                >
+                  {value.label}
+                </ComboboxChip>
+              ))}
+              <ComboboxChipsInput
+                aria-label={label}
+                placeholder={placeholder}
+                disabled={disabled}
+                className="min-w-16 flex-1 bg-transparent text-[16px] text-fg outline-none placeholder:text-dim"
+              />
+            </>
+          )}
+        </ComboboxValue>
+      </ComboboxChips>
+      <ComboboxPopup anchor={anchor} emptyLabel={emptyLabel}>
         {(option: FilterOption<string>) => (
           <ComboboxItem
             key={option.value}

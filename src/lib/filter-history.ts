@@ -5,6 +5,7 @@ import {
   GENRES,
   LANGUAGES,
   normalizeFilters,
+  providerLabel,
   type DiscoverFilters,
 } from "./discover";
 import { useExternalStore } from "./external-store";
@@ -37,6 +38,8 @@ function load(): DiscoverHistoryEntry[] {
         ...DEFAULT_DISCOVER_FILTERS,
         type: saved.filters?.type ?? "",
         genre: Array.isArray(saved.filters?.genre) ? saved.filters.genre : [],
+        providers: Array.isArray(saved.filters?.providers) ? saved.filters.providers : [],
+        watchRegion: typeof saved.filters?.watchRegion === "string" ? saved.filters.watchRegion : "",
         language: typeof saved.filters?.language === "string" ? saved.filters.language : "",
         minRating: Number(saved.filters?.minRating) || 0,
         yearFrom: typeof saved.filters?.yearFrom === "string" ? saved.filters.yearFrom : "",
@@ -113,7 +116,7 @@ export function clearDiscoverHistory() {
   commit([]);
 }
 
-/** One-line summary for a history row, e.g. "Movies · Action · English · 7+ · 2020–2024". */
+/** One-line summary for a history row, e.g. "Movies · Action · Netflix · English · 7+ · 2020–2024". */
 export function describeDiscoverFilters(f: DiscoverFilters) {
   const parts: string[] = [];
   if (f.type) parts.push(f.type === "tv" ? "TV series" : "Movies");
@@ -122,6 +125,11 @@ export function describeDiscoverFilters(f: DiscoverFilters) {
       .map((id) => GENRES[f.type || "tv"].find((g) => g.id === id)?.label)
       .filter((name): name is string => !!name);
     parts.push(names.length ? names.join(" + ") : `${f.genre.length} genres`);
+  }
+  if (f.providers.length) {
+    const names = f.providers.map(providerLabel);
+    const label = names.join(" / ");
+    parts.push(f.watchRegion ? `${label} (${f.watchRegion})` : label);
   }
   if (f.language) parts.push(LANGUAGES.find((l) => l.code === f.language)?.label ?? f.language);
   if (f.minRating) parts.push(`${f.minRating}+`);

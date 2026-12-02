@@ -5,6 +5,10 @@ export interface DiscoverFilters {
   type: MediaType | "";
   /** TMDB genre ids, valid for the selected type. All of them must match (AND). */
   genre: string[];
+  /** TMDB watch provider ids for the selected watchRegion. Any selected platform matches (OR). */
+  providers: string[];
+  /** ISO 3166-1 alpha-2 country code for watch providers (e.g. "CZ", "US"). Empty means auto-detect. */
+  watchRegion: string;
   /** ISO 639-1 original language. */
   language: string;
   /** vote_average.gte, 0–10. */
@@ -17,6 +21,8 @@ export interface DiscoverFilters {
 export const DEFAULT_DISCOVER_FILTERS: DiscoverFilters = {
   type: "",
   genre: [],
+  providers: [],
+  watchRegion: "",
   language: "",
   minRating: 0,
   yearFrom: "",
@@ -93,7 +99,154 @@ export const LANGUAGES: { code: string; label: string }[] = [
   { code: "el", label: "Greek" },
 ];
 
+export interface WatchProvider {
+  id: string;
+  label: string;
+  logo: string | null;
+}
+
+/** Curated streaming providers used as instant fallback before TMDB regional list loads. */
+export const FALLBACK_PROVIDERS: WatchProvider[] = [
+  { id: "8", label: "Netflix", logo: null },
+  { id: "119", label: "Amazon Prime Video", logo: null },
+  { id: "9", label: "Amazon Prime Video (US)", logo: null },
+  { id: "337", label: "Disney Plus", logo: null },
+  { id: "1899", label: "Max", logo: null },
+  { id: "350", label: "Apple TV+", logo: null },
+  { id: "1773", label: "SkyShowtime", logo: null },
+  { id: "283", label: "Crunchyroll", logo: null },
+  { id: "15", label: "Hulu", logo: null },
+  { id: "531", label: "Paramount Plus", logo: null },
+  { id: "386", label: "Peacock Premium", logo: null },
+  { id: "626", label: "Voyo", logo: null },
+  { id: "381", label: "Canal+", logo: null },
+  { id: "11", label: "MUBI", logo: null },
+  { id: "2", label: "Apple TV", logo: null },
+  { id: "3", label: "Google Play Movies", logo: null },
+];
+
+/** Common watch regions used as fallback before TMDB regions list loads. */
+export const FALLBACK_REGIONS: { code: string; label: string }[] = [
+  { code: "AU", label: "Australia" },
+  { code: "AT", label: "Austria" },
+  { code: "BE", label: "Belgium" },
+  { code: "BR", label: "Brazil" },
+  { code: "CA", label: "Canada" },
+  { code: "CZ", label: "Czech Republic" },
+  { code: "DK", label: "Denmark" },
+  { code: "FI", label: "Finland" },
+  { code: "FR", label: "France" },
+  { code: "DE", label: "Germany" },
+  { code: "IN", label: "India" },
+  { code: "IE", label: "Ireland" },
+  { code: "IT", label: "Italy" },
+  { code: "JP", label: "Japan" },
+  { code: "MX", label: "Mexico" },
+  { code: "NL", label: "Netherlands" },
+  { code: "NZ", label: "New Zealand" },
+  { code: "NO", label: "Norway" },
+  { code: "PL", label: "Poland" },
+  { code: "PT", label: "Portugal" },
+  { code: "SK", label: "Slovakia" },
+  { code: "KR", label: "South Korea" },
+  { code: "ES", label: "Spain" },
+  { code: "SE", label: "Sweden" },
+  { code: "CH", label: "Switzerland" },
+  { code: "GB", label: "United Kingdom" },
+  { code: "US", label: "United States" },
+];
+
 export const RATINGS = [0, 6, 7, 8, 9];
+
+const WATCH_REGION_KEY = "tracker:watch-region";
+const PROVIDER_NAMES_KEY = "tracker:provider-names";
+const providerNameMap = new Map<string, string>(FALLBACK_PROVIDERS.map((p) => [p.id, p.label]));
+let providerNamesLoaded = false;
+
+function loadStoredProviderNames() {
+  if (providerNamesLoaded || typeof localStorage === "undefined") return;
+  providerNamesLoaded = true;
+  try {
+    const raw = localStorage.getItem(PROVIDER_NAMES_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object") return;
+    for (const [id, name] of Object.entries(parsed)) {
+      if (/^\d{1,6}$/.test(id) && typeof name === "string" && name) {
+        providerNameMap.set(id, name);
+      }
+    }
+  } catch {
+    // Ignore storage/corrupt JSON issues; fallbacks remain available.
+  }
+}
+
+export function registerProviderNames(list: readonly { id: string; label: string }[]) {
+  loadStoredProviderNames();
+  let changed = false;
+  for (const item of list) {
+    if (/^\d{1,6}$/.test(item.id) && item.label && providerNameMap.get(item.id) !== item.label) {
+      providerNameMap.set(item.id, item.label);
+      changed = true;
+    }
+  }
+  if (changed && typeof localStorage !== "undefined") {
+    try {
+      const entries = Object.fromEntries([...providerNameMap.entries()].slice(-150));
+      localStorage.setItem(PROVIDER_NAMES_KEY, JSON.stringify(entries));
+    } catch {
+      // Private mode / quota exceeded.
+    }
+  }
+}
+
+export function providerLabel(id: string): string {
+  loadStoredProviderNames();
+  return providerNameMap.get(id) ?? `Platform #${id}`;
+}
+
+export function isValidRegionCode(code: string): boolean {
+  return /^[A-Z]{2}$/.test(code);
+}
+
+/** Resolve an ISO 3166-1 alpha-2 region code from a BCP-47 tag (e.g. "cs-CZ" or "cs"). */
+export function regionFromTag(tag: string): string {
+  const clean = tag.split(";")[0].trim();
+  if (!clean) return "US";
+  try {
+    const locale = new Intl.Locale(clean);
+    const region = (locale.region || locale.maximize().region || "US").toUpperCase();
+    return isValidRegionCode(region) ? region : "US";
+  } catch {
+    return "US";
+  }
+}
+
+export function detectWatchRegion(): string {
+  if (typeof localStorage !== "undefined") {
+    try {
+      const saved = (localStorage.getItem(WATCH_REGION_KEY) ?? "").trim().toUpperCase();
+      if (isValidRegionCode(saved)) return saved;
+    } catch {
+      // Storage disabled.
+    }
+  }
+  if (typeof navigator !== "undefined") {
+    const tag = navigator.languages?.[0] || navigator.language || "";
+    if (tag) return regionFromTag(tag);
+  }
+  return "US";
+}
+
+export function savePreferredWatchRegion(region: string) {
+  const clean = region.trim().toUpperCase();
+  if (!isValidRegionCode(clean) || typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(WATCH_REGION_KEY, clean);
+  } catch {
+    // Private mode / quota exceeded.
+  }
+}
 
 /** Only allow values we can validate; the same normalizer runs on client and server. */
 export function normalizeFilters(f: DiscoverFilters): DiscoverFilters {
@@ -102,6 +255,14 @@ export function normalizeFilters(f: DiscoverFilters): DiscoverFilters {
   const genre = type
     ? [...new Set(f.genre)].filter((id) => GENRES[type].some((g) => g.id === id)).sort()
     : [];
+  const providers = type
+    ? [...new Set((f.providers ?? []).map((id) => id.trim()))]
+        .filter((id) => /^\d{1,6}$/.test(id))
+        .slice(0, 12)
+        .sort((a, b) => Number(a) - Number(b))
+    : [];
+  const rawRegion = (f.watchRegion ?? "").trim().toUpperCase();
+  const watchRegion = isValidRegionCode(rawRegion) ? rawRegion : "";
   const language = LANGUAGES.some((l) => l.code === f.language) ? f.language : "";
   const rating = Number(f.minRating);
   const minRating = Number.isFinite(rating) && rating > 0 ? Math.min(10, Math.round(rating * 10) / 10) : 0;
@@ -110,7 +271,16 @@ export function normalizeFilters(f: DiscoverFilters): DiscoverFilters {
   const from = year(f.yearFrom);
   const to = year(f.yearTo);
   // A reversed range is almost always a typo; swap instead of returning nothing.
-  return { type, genre, language, minRating, yearFrom: from && to && from > to ? to : from, yearTo: from && to && from > to ? from : to };
+  return {
+    type,
+    genre,
+    providers,
+    watchRegion,
+    language,
+    minRating,
+    yearFrom: from && to && from > to ? to : from,
+    yearTo: from && to && from > to ? from : to,
+  };
 }
 
 /** One count per independent control, so the filter sheet can badge itself. */
@@ -118,6 +288,7 @@ export function activeFilterCount(f: DiscoverFilters) {
   return (
     (f.type ? 1 : 0) +
     (f.genre.length ? 1 : 0) +
+    (f.providers.length ? 1 : 0) +
     (f.language ? 1 : 0) +
     (f.minRating > 0 ? 1 : 0) +
     (f.yearFrom || f.yearTo ? 1 : 0)
@@ -130,7 +301,8 @@ export function filtersActive(f: DiscoverFilters) {
 
 /** Stable cache-key suffix: changing any filter gives Discover its own page slots. */
 export function discoverCacheKey(f: DiscoverFilters) {
-  return `discover:${f.type}:${f.genre.join(",")}:${f.language}:${f.minRating}:${f.yearFrom}:${f.yearTo}`;
+  const region = f.providers.length ? f.watchRegion : "";
+  return `discover:${f.type}:${f.genre.join(",")}:${f.providers.join(",")}:${region}:${f.language}:${f.minRating}:${f.yearFrom}:${f.yearTo}`;
 }
 
 /** Parameters sent to our own API; the route rebuilds TMDB params from these. */
@@ -139,6 +311,8 @@ export function discoverQuery(f: DiscoverFilters): Record<string, string> {
     category: "discover",
     ...(f.type ? { type: f.type } : {}),
     ...(f.genre.length ? { genre: f.genre.join(",") } : {}),
+    ...(f.providers.length ? { providers: f.providers.join(",") } : {}),
+    ...(f.providers.length && f.watchRegion ? { region: f.watchRegion } : {}),
     ...(f.language ? { language: f.language } : {}),
     ...(f.minRating ? { minRating: String(f.minRating) } : {}),
     ...(f.yearFrom ? { yearFrom: f.yearFrom } : {}),
@@ -147,14 +321,16 @@ export function discoverQuery(f: DiscoverFilters): Record<string, string> {
 }
 
 /** TMDB discover parameters, shared by the client query and the server route. */
-export function tmdbDiscoverParams(f: DiscoverFilters): Record<string, string> {
+export function tmdbDiscoverParams(f: DiscoverFilters, fallbackRegion = "US"): Record<string, string> {
   // An unset type is the default TV feed; only an explicit Movie changes this.
   const date = f.type === "movie" ? "primary_release_date" : "first_air_date";
+  const region = f.watchRegion || (isValidRegionCode(fallbackRegion) ? fallbackRegion : "US");
   return {
     sort_by: "popularity.desc",
     include_adult: "false",
-    // TMDB treats commas as AND and pipes as OR; the UI only produces AND.
+    // TMDB treats commas as AND and pipes as OR; genres use AND, streaming platforms use OR.
     ...(f.genre.length ? { with_genres: f.genre.join(",") } : {}),
+    ...(f.providers.length ? { with_watch_providers: f.providers.join("|"), watch_region: region } : {}),
     ...(f.language ? { with_original_language: f.language } : {}),
     ...(f.minRating ? { "vote_average.gte": String(f.minRating) } : {}),
     ...(f.yearFrom ? { [`${date}.gte`]: `${f.yearFrom}-01-01` } : {}),

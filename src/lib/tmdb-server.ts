@@ -1,6 +1,15 @@
+import { regionFromTag } from "./discover";
 import type { MediaType, SearchResult } from "./types";
 
 const BASE = "https://api.themoviedb.org/3";
+
+/** Region for watch providers. Accept-Language is the only per-user input; the
+ * region is part of the TMDB cache key so one user's locale cannot leak into
+ * another's cached response. */
+export function regionFrom(req: Request): string {
+  const first = (req.headers.get("accept-language") ?? "").split(",")[0] ?? "";
+  return regionFromTag(first);
+}
 
 export async function tmdb<T = any>(path: string, params: Record<string, string> = {}, revalidate = 3600): Promise<T> {
   const key = process.env.TMDB_API_KEY;
