@@ -136,7 +136,7 @@ export default function Detail({
   return (
     <div
       ref={scrollRef}
-      className={`anim-slide fixed inset-0 z-40 bg-black ${infoOpen ? "overflow-hidden" : "overflow-y-auto"}`}
+      className={`anim-slide fixed inset-0 z-40 overflow-x-hidden bg-black ${infoOpen ? "overflow-y-hidden" : "overflow-y-auto"}`}
       role="dialog"
       aria-label={item.title}
       aria-hidden={infoOpen || undefined}
@@ -177,20 +177,20 @@ export default function Detail({
         actionLabel="open details"
         busyLabel="Opening details"
       >
-        <div className="mx-auto max-w-xl pb-[calc(env(safe-area-inset-bottom)+32px)]">
+        <div className="mx-auto w-full min-w-0 max-w-xl pb-[calc(env(safe-area-inset-bottom)+32px)]">
           <div className="sticky top-0 z-10 flex items-center bg-black/90 px-2 pt-[env(safe-area-inset-top)]">
             <Button
               variant="ghost"
               onClick={onClose}
               aria-label="Back"
-              className={cn(flatButton, "flex h-12 w-12 items-center justify-center rounded-full text-fg has-data-[icon=inline-start]:pl-0 hover:text-fg active:bg-surface")}
+              className={cn(flatButton, "flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-fg has-data-[icon=inline-start]:pl-0 hover:text-fg active:bg-surface")}
             >
               <IconBack className="size-6" data-icon="inline-start" />
             </Button>
             <p className="min-w-0 flex-1 truncate pr-4 text-sm text-dim">{item.title}</p>
           </div>
   
-          <div className="flex gap-4 px-4 pt-2">
+          <div className="flex min-w-0 gap-4 px-4 pt-2">
             <Button
               variant="ghost"
               onClick={onOpenInfo}
@@ -202,7 +202,7 @@ export default function Detail({
               <Poster path={item.poster} title={item.title} w={80} h={120} />
             </Button>
             <div className="min-w-0 flex-1 pt-1">
-              <h1 className="text-xl font-semibold leading-tight">
+              <h1 className="min-w-0 text-xl font-semibold leading-tight">
                 <Button
                   variant="ghost"
                   onClick={onOpenInfo}
@@ -210,7 +210,7 @@ export default function Detail({
                   aria-expanded={infoOpen}
                   className={cn(
                     flatButton,
-                    "inline-block h-auto max-w-full rounded-none text-left text-xl font-semibold leading-tight aria-expanded:bg-transparent aria-expanded:text-inherit active:opacity-80",
+                    "inline-block h-auto max-w-full whitespace-normal break-words rounded-none text-left text-xl font-semibold leading-tight aria-expanded:bg-transparent aria-expanded:text-inherit active:opacity-80",
                   )}
                 >
                   {item.title}

@@ -38,7 +38,9 @@ src/app/                     Route Handlers and route files (server-side)
 src/components/              All UI, every file "use client"
   App.tsx                    Shell, tab state, boot sequence, detail navigation
   Library / Detail / Search / Browse / Upcoming / History / Settings / CloudSync
-  InfoDrawer.tsx             Detail's four-page info drawer (Info/Cast/Watch/Links)
+  PagedDrawer.tsx            Shared expandable bottom drawer with scroll-snap pager and floating NavCapsule
+  InfoDrawer.tsx             Detail's five-page info drawer (Info/Cast/Gallery/Watch/Links) via PagedDrawer
+  DiscoverFilters.tsx        Discover filter drawer (Filters/Streaming/History) via PagedDrawer
   NavCapsule.tsx             Shared sliding-pill capsule for app tabs and drawer pages
   ui.tsx                     Icons and shared primitives (Poster, Progress, SwipeRow, …)
 src/lib/                     State and side effects

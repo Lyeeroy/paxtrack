@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Empty } from "@/components/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,18 +18,15 @@ import {
   type LinkContext,
 } from "@/lib/links";
 import type { TitleInfo } from "@/lib/refresh";
-import { snapIndex, snapJump } from "@/lib/snap";
 import { haptic, showToast } from "@/lib/toast";
 import type { Item } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import GalleryPage from "./Gallery";
-import NavCapsule, { type NavEntry } from "./NavCapsule";
+import PagedDrawer, { type PagedDrawerPage } from "./PagedDrawer";
 import {
   IconCast,
   IconClose,
   IconCopy,
-  IconExpandDown,
-  IconExpandUp,
   IconExternal,
   IconGallery,
   IconInfo,
@@ -37,16 +34,15 @@ import {
   IconWatch,
   posterUrl,
 } from "./ui";
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "./ui/drawer";
 
 type Page = "info" | "cast" | "gallery" | "watch" | "links";
 
-const PAGES: readonly NavEntry<Page>[] = [
-  { id: "info", label: "Info", Icon: IconInfo },
-  { id: "cast", label: "Cast", Icon: IconCast },
-  { id: "gallery", label: "Gallery", Icon: IconGallery },
-  { id: "watch", label: "Where to watch", Icon: IconWatch },
-  { id: "links", label: "Links", Icon: IconLink },
+const PAGES: readonly PagedDrawerPage<Page>[] = [
+  { id: "info", label: "Info", panelLabel: "Description & genres", Icon: IconInfo },
+  { id: "cast", label: "Cast", panelLabel: "Cast", Icon: IconCast },
+  { id: "gallery", label: "Gallery", panelLabel: "Gallery", Icon: IconGallery },
+  { id: "watch", label: "Where to watch", panelLabel: "Where to watch", Icon: IconWatch },
+  { id: "links", label: "Links", panelLabel: "Links", Icon: IconLink },
 ];
 
 const PAGE_LABEL: Record<Page, string> = {
@@ -378,43 +374,17 @@ export default function InfoDrawer({
   episode: number;
 }) {
   const [page, setPage] = useState<Page>("info");
-  const pager = useRef<HTMLDivElement | null>(null);
-  const jumping = useRef(false);
-  const [expanded, setExpanded] = useState(false);
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) setPage("info");
+  }
   const [template, setTemplate] = useState(DEFAULT_TEMPLATE);
   const [customLinks, setCustomLinks] = useState<string[]>([]);
 
   // localStorage is client-only; SSR and first paint use the stable default.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setCustomLinks(getCustomLinks()), []);
-  // A fresh open always starts on Info.
-  useEffect(() => {
-    if (open && pager.current) pager.current.scrollLeft = 0;
-  }, [open]);
-
-  // Native scroll-snap owns the pager: one full-width column per page. onScroll
-  // only reports which page the browser snapped to, so the tab pill follows a
-  // horizontal swipe with no JS fling or velocity estimation (see ADR 0015 and
-  // the native tab pager).
-  const onScroll = () => {
-    const vp = pager.current;
-    if (!vp || jumping.current || vp.clientWidth <= 0) return;
-    const index = snapIndex(vp, PAGES.length);
-    const next = PAGES[index].id;
-    setPage((prev) => (prev === next ? prev : next));
-  };
-
-  const goToPage = (id: Page) => {
-    const vp = pager.current;
-    const index = PAGES.findIndex((entry) => entry.id === id);
-    if (vp && index >= 0 && vp.clientWidth > 0) {
-      jumping.current = true;
-      snapJump(vp, "[data-snap-page]", index * vp.clientWidth, () => {
-        jumping.current = false;
-      });
-    }
-    setPage(id);
-  };
 
   const ctx: LinkContext = {
     type: item.type,
@@ -475,110 +445,50 @@ export default function InfoDrawer({
   };
 
   return (
-    <Drawer
+    <PagedDrawer
       open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose();
-        else {
-          setPage("info");
-          setExpanded(false);
-        }
-      }}
-      snapPoints={[0.78, 1]}
-      snapPoint={expanded ? 1 : 0.78}
-      onSnapPointChange={(snap) => setExpanded(snap === 1)}
-      showSwipeHandle
-    >
-      <DrawerContent className="mx-auto max-w-xl rounded-t-2xl border-line bg-surface">
-        <DrawerHeader className="relative pb-0 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
-          <div className="min-w-0 flex-1 pr-24">
-            <DrawerTitle className="text-[16px] font-semibold leading-tight text-fg">
-              <Button
-                variant="ghost"
-                type="button"
-                onClick={copyTitle}
-                aria-label={`Copy title: ${item.title}`}
-                className="block h-auto w-full gap-0 truncate rounded px-0 py-0 text-left text-[16px] font-semibold leading-tight text-fg hover:bg-transparent hover:text-fg active:opacity-80"
-              >
-                {item.title}
-              </Button>
-            </DrawerTitle>
-            <DrawerDescription className="mt-0.5 truncate text-xs text-dim">
-              {PAGE_LABEL[page]}
-            </DrawerDescription>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            type="button"
-            onClick={() => setExpanded(!expanded)}
-            aria-label={expanded ? "Collapse details" : "Expand details"}
-            className="absolute right-14 top-2 size-11 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
-          >
-            {expanded ? <IconExpandDown className="size-5" /> : <IconExpandUp className="size-5" />}
-          </Button>
-          <DrawerClose
-            aria-label="Close"
-            className="absolute right-2 top-2 flex size-11 items-center justify-center rounded-full text-dim active:bg-raised hover:text-fg"
-          >
-            <IconClose className="size-5" />
-          </DrawerClose>
-        </DrawerHeader>
-        <div
-          ref={pager}
-          className="no-scrollbar flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
-          style={{ touchAction: "pan-x pan-y" }}
-          onScroll={onScroll}
-          role="group"
-          aria-label="Details pages"
+      onClose={onClose}
+      title={item.title}
+      titleNode={
+        <Button
+          variant="ghost"
+          type="button"
+          onClick={copyTitle}
+          aria-label={`Copy title: ${item.title}`}
+          className="block h-auto w-full min-w-0 gap-0 truncate rounded px-0 py-0 text-left text-[16px] font-semibold leading-tight text-fg hover:bg-transparent hover:text-fg active:opacity-80"
         >
-          {PAGES.map(({ id }) => (
-            <section key={id} data-snap-page className="h-full w-full shrink-0 snap-start snap-always" aria-hidden={page !== id}>
-              <div
-                className={cn(
-                  "h-full overflow-y-auto overscroll-contain px-4 pt-1",
-                  expanded
-                    ? "pb-[calc(env(safe-area-inset-bottom)+96px)]"
-                    : "pb-[calc(env(safe-area-inset-bottom)+16px)]",
-                )}
-                style={{ touchAction: "pan-x pan-y" }}
-                role="tabpanel"
-                aria-label={PAGE_LABEL[id]}
-                aria-labelledby={`info-drawer-tab-${id}`}
-              >
-                {id === "info" ? <InfoPage item={item} info={info} infoResolved={infoResolved} /> : null}
-                {id === "cast" ? <CastPage info={info} infoResolved={infoResolved} /> : null}
-                {id === "gallery" ? <GalleryPage item={item} info={info} infoResolved={infoResolved} /> : null}
-                {id === "watch" ? <WatchPage info={info} infoResolved={infoResolved} /> : null}
-                {id === "links" ? (
-                  <LinksPage
-                    ctx={ctx}
-                    info={info}
-                    template={template}
-                    onTemplateChange={changeTemplate}
-                    customLinks={savedLinks}
-                    onAdd={addLink}
-                    onRemoveLink={removeLink}
-                    customUrl={customUrl}
-                    onCopy={copyUrl}
-                  />
-                ) : null}
-              </div>
-            </section>
-          ))}
-        </div>
-        {expanded ? (
-          <NavCapsule
-            variant="tab"
-            idPrefix="info-drawer-tab"
-            items={PAGES}
-            value={page}
-            onNavigate={(id) => { haptic(8); goToPage(id); }}
-            label="Details sections"
-            className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center px-3 pb-[calc(env(safe-area-inset-bottom)+10px)]"
-          />
-        ) : null}
-      </DrawerContent>
-    </Drawer>
+          {item.title}
+        </Button>
+      }
+      description={PAGE_LABEL[page]}
+      pages={PAGES}
+      page={page}
+      onPageChange={setPage}
+      navLabel="Details sections"
+      pagerLabel="Details pages"
+      idPrefix="info-drawer-tab"
+      expandSubject="details"
+      renderPage={(id) => (
+        <>
+          {id === "info" ? <InfoPage item={item} info={info} infoResolved={infoResolved} /> : null}
+          {id === "cast" ? <CastPage info={info} infoResolved={infoResolved} /> : null}
+          {id === "gallery" ? <GalleryPage item={item} info={info} infoResolved={infoResolved} /> : null}
+          {id === "watch" ? <WatchPage info={info} infoResolved={infoResolved} /> : null}
+          {id === "links" ? (
+            <LinksPage
+              ctx={ctx}
+              info={info}
+              template={template}
+              onTemplateChange={changeTemplate}
+              customLinks={savedLinks}
+              onAdd={addLink}
+              onRemoveLink={removeLink}
+              customUrl={customUrl}
+              onCopy={copyUrl}
+            />
+          ) : null}
+        </>
+      )}
+    />
   );
 }

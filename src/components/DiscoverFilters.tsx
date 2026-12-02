@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useState } from "react";
 import {
   activeFilterCount,
   DEFAULT_DISCOVER_FILTERS,
@@ -25,16 +25,12 @@ import {
   toggleDiscoverHistoryStar,
   useDiscoverFilterHistory,
 } from "@/lib/filter-history";
-import { snapIndex, snapJump } from "@/lib/snap";
 import { haptic } from "@/lib/toast";
 import type { MediaType } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
   Empty,
   IconCheck,
-  IconClose,
-  IconExpandDown,
-  IconExpandUp,
   IconFilterList,
   IconHistory,
   IconWatch,
@@ -43,16 +39,8 @@ import {
 } from "@/components/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-} from "@/components/ui/drawer";
 import { Star, XIcon } from "lucide-react";
-import NavCapsule, { type NavEntry } from "./NavCapsule";
+import PagedDrawer, { type PagedDrawerPage } from "./PagedDrawer";
 import {
   FilterCombobox,
   FilterMultiCombobox,
@@ -64,10 +52,10 @@ import {
 
 type Page = "filters" | "streaming" | "history";
 
-const PAGES: readonly NavEntry<Page>[] = [
-  { id: "filters", label: "Filters", Icon: IconFilterList },
-  { id: "streaming", label: "Streaming", Icon: IconWatch },
-  { id: "history", label: "History", Icon: IconHistory },
+const PAGES: readonly PagedDrawerPage<Page>[] = [
+  { id: "filters", label: "Filters", panelLabel: "Filters", Icon: IconFilterList },
+  { id: "streaming", label: "Streaming", panelLabel: "Streaming", Icon: IconWatch },
+  { id: "history", label: "History", panelLabel: "History", Icon: IconHistory },
 ];
 
 const TYPES: FilterOption<DiscoverFilters["type"]>[] = [
@@ -205,9 +193,11 @@ export function DiscoverFilterSheet({
   onChange: (f: DiscoverFilters) => void;
 }) {
   const [page, setPage] = useState<Page>("filters");
-  const [expanded, setExpanded] = useState(false);
-  const pager = useRef<HTMLDivElement | null>(null);
-  const jumping = useRef(false);
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) setPage("filters");
+  }
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const history = useDiscoverFilterHistory();
   const preferredRegion = usePreferredRegion();
@@ -215,10 +205,6 @@ export function DiscoverFilterSheet({
   const activeType: MediaType = filters.type || "tv";
   const set = (patch: Partial<DiscoverFilters>) => onChange(normalizeFilters({ ...filters, ...patch }));
   const count = activeFilterCount(filters);
-
-  useEffect(() => {
-    if (open && pager.current) pager.current.scrollLeft = 0;
-  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -234,8 +220,6 @@ export function DiscoverFilterSheet({
   const close = () => {
     // Auto-remember the set the user just used; starring happens in the list.
     recordDiscoverFilters(filters);
-    setPage("filters");
-    setExpanded(false);
     onClose();
   };
 
@@ -243,29 +227,7 @@ export function DiscoverFilterSheet({
     if (f.watchRegion) updatePreferredRegion(f.watchRegion);
     onChange(f);
     recordDiscoverFilters(f);
-    setPage("filters");
-    setExpanded(false);
     onClose();
-  };
-
-  const onScroll = () => {
-    const vp = pager.current;
-    if (!vp || jumping.current || vp.clientWidth <= 0) return;
-    const index = snapIndex(vp, PAGES.length);
-    const next = PAGES[index].id;
-    setPage((prev) => (prev === next ? prev : next));
-  };
-
-  const goToPage = (id: Page) => {
-    const vp = pager.current;
-    const index = PAGES.findIndex((entry) => entry.id === id);
-    if (vp && index >= 0 && vp.clientWidth > 0) {
-      jumping.current = true;
-      snapJump(vp, "[data-snap-page]", index * vp.clientWidth, () => {
-        jumping.current = false;
-      });
-    }
-    setPage(id);
   };
 
   const genreOptions = useMemo<FilterOption<string>[]>(
@@ -316,72 +278,23 @@ export function DiscoverFilterSheet({
           : "Pick TV or Movies to filter";
 
   return (
-    <Drawer
+    <PagedDrawer
       open={open}
-      onOpenChange={(next) => {
-        if (!next) close();
-      }}
-      showSwipeHandle
-    >
-      <DrawerContent
-        className={cn(
-          "mx-auto max-w-xl rounded-t-2xl border-line bg-surface [--drawer-content-max-height:calc(100dvh-1.5rem)]",
-          expanded ? "[--drawer-content-height:calc(100dvh-1.5rem)]" : "[--drawer-content-height:min(78dvh,680px)]",
-        )}
-      >
-        <DrawerHeader className="relative pb-0 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
-          <div className="min-w-0 flex-1 pr-24">
-            <div className="flex items-center gap-2">
-              <DrawerTitle className="truncate text-[16px] font-semibold leading-tight text-fg">
-                Discover filters
-              </DrawerTitle>
-              {count > 0 ? (
-                <Badge
-                  variant="secondary"
-                  className="h-5 shrink-0 rounded-full px-1.5 text-[11px] tabular-nums text-accent"
-                >
-                  {count}
-                </Badge>
-              ) : null}
-            </div>
-            <DrawerDescription className="mt-0.5 truncate text-xs text-dim">
-              {description}
-            </DrawerDescription>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            type="button"
-            onClick={() => setExpanded(!expanded)}
-            aria-label={expanded ? "Collapse filters" : "Expand filters"}
-            className="absolute right-14 top-2 size-11 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
-          >
-            {expanded ? <IconExpandDown className="size-5" /> : <IconExpandUp className="size-5" />}
-          </Button>
-          <DrawerClose
-            aria-label="Close"
-            className="absolute right-2 top-2 flex size-11 items-center justify-center rounded-full text-dim active:bg-raised hover:text-fg"
-          >
-            <IconClose className="size-5" />
-          </DrawerClose>
-        </DrawerHeader>
-
-        <div
-          ref={pager}
-          className="no-scrollbar flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
-          style={{ touchAction: "pan-x pan-y" }}
-          onScroll={onScroll}
-          role="group"
-          aria-label="Discover filter pages"
-        >
-          <section data-snap-page className="h-full w-full shrink-0 snap-start snap-always" aria-hidden={page !== "filters"}>
-            <div
-              className="no-scrollbar flex h-full flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+96px)]"
-              style={{ touchAction: "pan-x pan-y" }}
-              role="tabpanel"
-              aria-label="Filters"
-              aria-labelledby="discover-drawer-tab-filters"
-            >
+      onClose={close}
+      title="Discover filters"
+      badge={count}
+      description={description}
+      pages={PAGES}
+      page={page}
+      onPageChange={setPage}
+      navLabel="Discover filter sections"
+      pagerLabel="Discover filter pages"
+      idPrefix="discover-drawer-tab"
+      expandSubject="filters"
+      renderPage={(id) => {
+        if (id === "filters") {
+          return (
+            <div className="flex flex-col gap-3">
               <FilterSection title="Type">
                 <FilterToggle
                   label="Type"
@@ -446,16 +359,12 @@ export function DiscoverFilterSheet({
                 Reset filters
               </Button>
             </div>
-          </section>
+          );
+        }
 
-          <section data-snap-page className="h-full w-full shrink-0 snap-start snap-always" aria-hidden={page !== "streaming"}>
-            <div
-              className="no-scrollbar flex h-full flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+96px)]"
-              style={{ touchAction: "pan-x pan-y" }}
-              role="tabpanel"
-              aria-label="Streaming"
-              aria-labelledby="discover-drawer-tab-streaming"
-            >
+        if (id === "streaming") {
+          return (
+            <div className="flex flex-col gap-3">
               <FilterSection title="Type">
                 <FilterToggle
                   label="Type"
@@ -531,90 +440,71 @@ export function DiscoverFilterSheet({
                 </div>
               </div>
             </div>
-          </section>
+          );
+        }
 
-          <section data-snap-page className="h-full w-full shrink-0 snap-start snap-always" aria-hidden={page !== "history"}>
-            <div
-              className="no-scrollbar flex h-full flex-col overflow-y-auto overscroll-contain px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+96px)]"
-              style={{ touchAction: "pan-x pan-y" }}
-              role="tabpanel"
-              aria-label="History"
-              aria-labelledby="discover-drawer-tab-history"
-            >
-              {history.length ? (
-                <>
-                  <div className="flex items-center justify-between gap-2 pb-2">
-                    <SectionHeading>Recent filters</SectionHeading>
-                    <Badge
-                      variant="outline"
-                      render={
-                        <button
-                          type="button"
-                          onClick={clearDiscoverHistory}
-                          className="h-7 cursor-pointer gap-1 rounded-full border-line px-2.5 text-[11px] text-dim active:bg-raised hover:text-fg"
-                        />
-                      }
-                    >
-                      <XIcon className="size-3" />
-                      Clear history
-                    </Badge>
-                  </div>
-                  <ul className="divide-y divide-line/70">
-                    {history.map((entry) => (
-                      <li key={entry.id} className="flex items-center gap-1 border-b border-line/60 last:border-0">
-                        <Button
-                          variant="ghost"
-                          type="button"
-                          onClick={() => applyHistory(entry.filters)}
-                          className="flex h-auto min-h-[52px] min-w-0 flex-1 flex-col items-start gap-0 whitespace-normal rounded-none px-0 py-2 text-left font-normal hover:bg-transparent active:opacity-80"
-                        >
-                          <span className="w-full break-words text-[14px] leading-snug text-fg">
-                            {describeDiscoverFilters(entry.filters)}
-                          </span>
-                          <span className="mt-0.5 text-[11px] text-faint">
-                            {entry.starred ? "Starred" : "Recent"}
-                          </span>
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          type="button"
-                          onClick={() => toggleDiscoverHistoryStar(entry.id)}
-                          aria-label={entry.starred ? "Unstar filter" : "Star filter"}
-                          aria-pressed={entry.starred}
-                          className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
-                        >
-                          <Star className={cn("size-5", entry.starred && "fill-accent text-accent")} />
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : (
-                <Empty
-                  className="my-auto px-0 py-6"
-                  icon={<IconHistory className="size-5 text-faint" />}
-                  title="No filter history yet"
-                  hint="Filters you use are saved here. Star one to keep it."
-                />
-              )}
-            </div>
-          </section>
-        </div>
-
-        <NavCapsule
-          variant="tab"
-          idPrefix="discover-drawer-tab"
-          items={PAGES}
-          value={page}
-          onNavigate={(id) => {
-            haptic(8);
-            goToPage(id);
-          }}
-          label="Discover filter sections"
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center px-3 pb-[calc(env(safe-area-inset-bottom)+10px)]"
-        />
-      </DrawerContent>
-    </Drawer>
+        return (
+          <div className="flex min-h-full flex-col">
+            {history.length ? (
+              <>
+                <div className="flex items-center justify-between gap-2 pb-2">
+                  <SectionHeading>Recent filters</SectionHeading>
+                  <Badge
+                    variant="outline"
+                    render={
+                      <button
+                        type="button"
+                        onClick={clearDiscoverHistory}
+                        className="h-7 cursor-pointer gap-1 rounded-full border-line px-2.5 text-[11px] text-dim active:bg-raised hover:text-fg"
+                      />
+                    }
+                  >
+                    <XIcon className="size-3" />
+                    Clear history
+                  </Badge>
+                </div>
+                <ul className="divide-y divide-line/70">
+                  {history.map((entry) => (
+                    <li key={entry.id} className="flex items-center gap-1 border-b border-line/60 last:border-0">
+                      <Button
+                        variant="ghost"
+                        type="button"
+                        onClick={() => applyHistory(entry.filters)}
+                        className="flex h-auto min-h-[52px] min-w-0 flex-1 flex-col items-start gap-0 whitespace-normal rounded-none px-0 py-2 text-left font-normal hover:bg-transparent active:opacity-80"
+                      >
+                        <span className="w-full break-words text-[14px] leading-snug text-fg">
+                          {describeDiscoverFilters(entry.filters)}
+                        </span>
+                        <span className="mt-0.5 text-[11px] text-faint">
+                          {entry.starred ? "Starred" : "Recent"}
+                        </span>
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        type="button"
+                        onClick={() => toggleDiscoverHistoryStar(entry.id)}
+                        aria-label={entry.starred ? "Unstar filter" : "Star filter"}
+                        aria-pressed={entry.starred}
+                        className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
+                      >
+                        <Star className={cn("size-5", entry.starred && "fill-accent text-accent")} />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <Empty
+                className="my-auto px-0 py-6"
+                icon={<IconHistory className="size-5 text-faint" />}
+                title="No filter history yet"
+                hint="Filters you use are saved here. Star one to keep it."
+              />
+            )}
+          </div>
+        );
+      }}
+    />
   );
 }
