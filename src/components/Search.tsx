@@ -207,8 +207,10 @@ export default function Search({
             aria-haspopup="dialog"
             aria-expanded={browsing ? discoverFilterOpen : filterOpen}
             className={cn(
-              "-mb-1 -mt-3.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:bg-raised dark:hover:bg-transparent",
-              headerFilterActive ? "text-accent hover:text-accent" : "text-dim hover:text-fg",
+              "-mb-1 -mt-3.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:scale-95 active:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent",
+              headerFilterActive || (browsing ? discoverFilterOpen : filterOpen)
+                ? "text-accent hover:text-accent aria-expanded:text-accent"
+                : "text-dim hover:text-fg",
             )}
           >
             <IconFilterList className="size-5 translate-y-[5px]" />

@@ -1,12 +1,13 @@
 "use client";
 
+import { matchesTypeFilter, TYPE_FILTER_OPTIONS } from "@/lib/library-filter";
 import { STATUS_OPTIONS } from "@/lib/status";
-import type { Item, SearchResult, Status } from "@/lib/types";
+import type { Item, SearchResult, Status, TypeFilter } from "@/lib/types";
 import { FilterCombobox, FilterDrawer, FilterSection, FilterToggle, type FilterOption } from "./FilterControls";
 
 /** `in`/`out` are library presence; the Status values filter by tracked status. */
 export type LibraryFilter = "all" | "in" | "out" | Status;
-export type TypeFilter = "all" | "anime" | "tv" | "movie";
+export type { TypeFilter };
 export interface SearchFilterState {
   type: TypeFilter;
   library: LibraryFilter;
@@ -24,7 +25,7 @@ export function filtersActive(f: SearchFilterState) {
 
 /** Applied to the already-loaded results, so a chip tap filters with no refetch. */
 export function matchesFilters(result: SearchResult, have: Item | undefined, f: SearchFilterState) {
-  if (f.type !== "all" && (result.anime ? "anime" : result.type) !== f.type) return false;
+  if (!matchesTypeFilter(result, f.type)) return false;
   const tracked = !!have && !have.deleted;
   if (f.library === "in") return tracked;
   if (f.library === "out") return !tracked;
@@ -32,12 +33,7 @@ export function matchesFilters(result: SearchResult, have: Item | undefined, f: 
   return true;
 }
 
-const TYPES: FilterOption<TypeFilter>[] = [
-  { value: "all", label: "All" },
-  { value: "anime", label: "Anime" },
-  { value: "tv", label: "TV" },
-  { value: "movie", label: "Movie" },
-];
+const TYPES: readonly FilterOption<TypeFilter>[] = TYPE_FILTER_OPTIONS;
 
 const LIBRARIES: FilterOption<LibraryFilter>[] = [
   { value: "all", label: "Any" },

@@ -1,5 +1,6 @@
 export type Status = "watching" | "planned" | "completed" | "dropped";
 export type MediaType = "tv" | "movie";
+export type TypeFilter = "all" | "anime" | "tv" | "movie";
 export type Category = "discover" | "trending" | "popular" | "top-rated" | "in-cinema";
 
 /** Stable library id for a TMDB title. */

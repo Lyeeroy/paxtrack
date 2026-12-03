@@ -49,7 +49,7 @@ src/lib/                     State and side effects
   sync.ts                    Supabase push/pull engine and status
   auth.ts / auth-config.ts   Auth state, username↔email mapping, mode switch
   episodes.ts                Episode flattening, stats, date helpers
-  backup.ts / refresh.ts / notify.ts / actions.ts / upcoming.ts / toast.ts / links.ts
+  backup.ts / refresh.ts / notify.ts / actions.ts / upcoming.ts / library-filter.ts / toast.ts / links.ts
   supabase/{client,server,config}.ts
 src/proxy.ts                 Refreshes Supabase auth cookies on navigation (formerly middleware)
 supabase/schema.sql          Table, triggers, indexes and RLS policies

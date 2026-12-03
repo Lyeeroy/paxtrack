@@ -1,12 +1,23 @@
 "use client";
 
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { motion, useReducedMotion } from "motion/react";
 import { formatEp, relDay, statsFor } from "@/lib/episodes";
 import { quickUnwatch, quickWatch } from "@/lib/actions";
+import {
+  countByStatus,
+  filterLibraryItems,
+  sortLibraryItems,
+  TYPE_FILTER_OPTIONS,
+} from "@/lib/library-filter";
 import { STATUS_OPTIONS } from "@/lib/status";
-import type { EpData, Item, Status } from "@/lib/types";
+import { haptic } from "@/lib/toast";
+import type { EpData, Item, Status, TypeFilter } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Empty, IconCheck, IconPlus, Poster, Progress, ScreenHeader, SwipeRow, TypeTag } from "./ui";
+import { Input } from "@/components/ui/input";
+import { Empty, IconCheck, IconClose, IconFilterList, IconPlus, IconSearch, Poster, Progress, ScreenHeader, SwipeRow, TypeTag } from "./ui";
 
 let lastFilter: Status = "watching";
 
@@ -66,12 +77,6 @@ const Card = memo(function Card({ item, data, onOpen }: { item: Item; data: EpDa
   );
 });
 
-function activity(i: Item) {
-  let m = i.addedAt;
-  for (const k in i.watched) if (i.watched[k] > m) m = i.watched[k];
-  return m;
-}
-
 export default function Library({
   items,
   eps,
@@ -84,6 +89,12 @@ export default function Library({
   goSearch: () => void;
 }) {
   const [filter, setFilterState] = useState<Status>(lastFilter);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const reduce = useReducedMotion() ?? false;
+
   const setFilter = (f: Status) => {
     // Remember the last filter across tab switches.
     // eslint-disable-next-line react-hooks/globals
@@ -91,24 +102,161 @@ export default function Library({
     setFilterState(f);
   };
 
-  const counts = useMemo(() => {
-    const c: Record<Status, number> = { watching: 0, planned: 0, completed: 0, dropped: 0 };
-    items.forEach((i) => c[i.status]++);
-    return c;
-  }, [items]);
+  const hasItems = items.length > 0;
+  const barVisible = filterOpen && hasItems;
+  const activeQuery = hasItems ? query : "";
+  const activeType = hasItems ? typeFilter : "all";
+  const filterActive = activeQuery.trim().length > 0 || activeType !== "all";
 
-  // eslint-disable-next-line react-hooks/preserve-manual-memoization
-  const list = useMemo(() => {
-    return items
-      .filter((i) => i.status === filter)
-      .map((i) => ({ i, backlog: statsFor(i, eps[i.id]).backlog > 0 ? 1 : 0, a: activity(i) }))
-      .sort((x, y) => y.backlog - x.backlog || y.a - x.a)
-      .map((x) => x.i);
-  }, [items, eps, filter]);
+  const closeFilterBar = () => {
+    setFilterOpen(false);
+    setQuery("");
+    setTypeFilter("all");
+  };
+
+  const toggleFilterBar = () => {
+    if (barVisible) {
+      closeFilterBar();
+      return;
+    }
+    // Commit synchronously so mobile Safari treats focus() as a user gesture
+    // and opens the keyboard on the first tap.
+    flushSync(() => setFilterOpen(true));
+    inputRef.current?.focus();
+  };
+
+  const resetFilters = () => {
+    setQuery("");
+    setTypeFilter("all");
+    if (barVisible) inputRef.current?.focus();
+  };
+
+  const filteredItems = useMemo(
+    () => filterLibraryItems(items, activeQuery, activeType),
+    [items, activeQuery, activeType],
+  );
+
+  const counts = useMemo(() => countByStatus(filteredItems), [filteredItems]);
+
+  const list = useMemo(
+    () => sortLibraryItems(filteredItems.filter((i) => i.status === filter), eps),
+    [filteredItems, eps, filter],
+  );
+
+  const activeStatusLabel = STATUS_OPTIONS.find((f) => f.id === filter)?.label ?? "";
+  const otherMatches = filterActive
+    ? STATUS_OPTIONS.filter((s) => s.id !== filter && counts[s.id] > 0)
+    : [];
+
+  const headerSub = filterActive
+    ? `${filteredItems.length} of ${items.length} ${items.length === 1 ? "title" : "titles"}`
+    : `${items.length} ${items.length === 1 ? "title" : "titles"}`;
 
   return (
     <div>
-      <ScreenHeader title="Library" sub={`${items.length} ${items.length === 1 ? "title" : "titles"}`} />
+      <ScreenHeader
+        title="Library"
+        sub={headerSub}
+        right={
+          hasItems ? (
+            <Button
+              variant="ghost"
+              type="button"
+              onClick={toggleFilterBar}
+              aria-label={barVisible ? "Close library filter" : "Filter library"}
+              aria-expanded={barVisible}
+              aria-controls="library-filter-bar"
+              className={cn(
+                "-mb-1 -mt-3.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:scale-95 active:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent",
+                barVisible || filterActive
+                  ? "text-accent hover:text-accent aria-expanded:text-accent"
+                  : "text-dim hover:text-fg",
+              )}
+            >
+              <IconFilterList className="size-5 translate-y-[5px]" />
+            </Button>
+          ) : null
+        }
+      />
+
+      {barVisible ? (
+        <motion.div
+          id="library-filter-bar"
+          initial={{ opacity: 0, y: reduce ? 0 : -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: reduce ? 0 : 0.16, ease: "easeOut" }}
+        >
+          <div className="px-4 pb-2.5 pt-1">
+            <label className="flex h-11 items-center gap-2 overflow-hidden rounded-xl bg-surface px-3 text-dim focus-within:ring-1 focus-within:ring-accent/60">
+              <IconSearch className="h-5 w-5 shrink-0" />
+              <Input
+                ref={inputRef}
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    if (query) setQuery("");
+                    else closeFilterBar();
+                  } else if (e.key === "Enter") {
+                    inputRef.current?.blur();
+                  }
+                }}
+                placeholder="Filter your library"
+                aria-label="Filter your library"
+                enterKeyHint="search"
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 py-0 text-[16px] text-fg outline-none placeholder:text-faint focus-visible:border-transparent focus-visible:ring-0 md:text-[16px] dark:bg-transparent"
+              />
+              {query ? (
+                <Button
+                  variant="ghost"
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    inputRef.current?.focus();
+                  }}
+                  aria-label="Clear library filter"
+                  className="-mr-2.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 text-dim hover:bg-transparent hover:text-fg active:bg-raised dark:hover:bg-transparent"
+                >
+                  <IconClose className="size-5" />
+                </Button>
+              ) : null}
+            </label>
+          </div>
+          <div
+            role="radiogroup"
+            aria-label="Filter by type"
+            className="no-scrollbar flex gap-1.5 overflow-x-auto overscroll-x-contain px-4 pb-2"
+          >
+            {TYPE_FILTER_OPTIONS.map((opt) => {
+              const selected = typeFilter === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => {
+                    haptic(8);
+                    setTypeFilter(opt.value);
+                  }}
+                  className={cn(
+                    "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] transition-colors active:scale-95",
+                    selected ? "bg-accent font-medium text-black" : "bg-surface text-dim active:bg-raised",
+                  )}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </motion.div>
+      ) : null}
+
       <div
         role="tablist"
         aria-label="Filter by status"
@@ -120,7 +268,7 @@ export default function Library({
             role="tab"
             aria-selected={filter === f.id}
             onClick={() => setFilter(f.id)}
-            className={`h-9 shrink-0 rounded-full px-3.5 text-[13px] ${
+            className={`h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] active:scale-95 ${
               filter === f.id ? "bg-fg font-medium text-black" : "bg-surface text-dim active:bg-raised"
             }`}
           >
@@ -129,6 +277,7 @@ export default function Library({
           </button>
         ))}
       </div>
+
       {list.length ? (
         <>
           <ul>
@@ -141,13 +290,48 @@ export default function Library({
       ) : (
         <div>
           <Empty
-            title={items.length ? `Nothing in ${STATUS_OPTIONS.find((f) => f.id === filter)?.label}` : "Your library is empty"}
-            hint={items.length ? undefined : "Search for a show, anime or movie to start tracking."}
+            title={
+              !hasItems
+                ? "Your library is empty"
+                : filterActive
+                  ? `No matches in ${activeStatusLabel}`
+                  : `Nothing in ${activeStatusLabel}`
+            }
+            hint={
+              !hasItems
+                ? "Search for a show, anime or movie to start tracking."
+                : filterActive
+                  ? otherMatches.length
+                    ? "Matches found in another status below."
+                    : "Try a different title or type filter."
+                  : undefined
+            }
           />
-          {!items.length ? (
+          {!hasItems ? (
             <div className="flex justify-center">
               <Button onClick={goSearch} className="h-11 rounded-full bg-fg px-6 text-sm font-medium text-black hover:bg-fg active:opacity-80">
                 Find something to watch
+              </Button>
+            </div>
+          ) : filterActive ? (
+            <div className="flex flex-wrap justify-center gap-2 px-4">
+              {otherMatches.map((s) => (
+                <Button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setFilter(s.id)}
+                  className="h-10 rounded-full bg-fg px-4 text-[13px] font-medium text-black hover:bg-fg active:opacity-80"
+                >
+                  Show in {s.label} ({counts[s.id]})
+                </Button>
+              ))}
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={resetFilters}
+                className="h-10 rounded-full border border-line bg-surface px-4 text-[13px] font-normal text-dim hover:bg-surface hover:text-dim active:bg-raised"
+              >
+                Reset filter
               </Button>
             </div>
           ) : null}
