@@ -1,7 +1,14 @@
-import { flatEps, formatEp, formatEpKey, statsFor } from "./episodes";
+import { flatEps, formatEpKey, statsFor } from "./episodes";
 import { toggleEpisode } from "./store";
 import { showToast } from "./toast";
 import type { EpData, Item } from "./types";
+
+export function quickWatchKey(item: Item, key: string) {
+  if (item.watched[key]) return;
+  const label = key === "m" ? "Watched" : `${formatEpKey(key)} watched`;
+  toggleEpisode(item.id, key);
+  showToast(`${item.title} · ${label}`, () => toggleEpisode(item.id, key));
+}
 
 export function quickWatch(item: Item, data: EpData | undefined) {
   const st = statsFor(item, data);
@@ -10,9 +17,7 @@ export function quickWatch(item: Item, data: EpData | undefined) {
     showToast(item.type === "movie" ? "Nothing to mark" : st.upcoming ? "You're all caught up" : "No new episodes");
     return;
   }
-  const label = key === "m" ? "Watched" : formatEp(st.next!) + " watched";
-  toggleEpisode(item.id, key);
-  showToast(`${item.title} · ${label}`, () => toggleEpisode(item.id, key));
+  quickWatchKey(item, key);
 }
 
 export function quickUnwatch(item: Item, data: EpData | undefined) {

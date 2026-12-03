@@ -15,7 +15,8 @@ export async function tmdb<T = any>(path: string, params: Record<string, string>
   const key = process.env.TMDB_API_KEY;
   if (!key) throw new Error("TMDB_API_KEY missing");
   const qs = new URLSearchParams({ api_key: key, language: "en-US", ...params });
-  const res = await fetch(`${BASE}${path}?${qs}`, { next: { revalidate } });
+  const init: RequestInit = revalidate > 0 ? { next: { revalidate } } : { cache: "no-store" };
+  const res = await fetch(`${BASE}${path}?${qs}`, init);
   if (!res.ok) throw new Error(`TMDB ${res.status}`);
   return res.json();
 }

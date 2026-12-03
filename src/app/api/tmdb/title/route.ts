@@ -4,6 +4,32 @@ import type { CastMember, WatchInfo } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
+const TITLE_CACHE_TTL_MS = 3600_000;
+const TITLE_CACHE_MAX = 200;
+const titleCache = new Map<string, { payload: unknown; expiresAt: number }>();
+
+function getCachedTitle(key: string): unknown | undefined {
+  const entry = titleCache.get(key);
+  if (!entry) return undefined;
+  if (Date.now() > entry.expiresAt) {
+    titleCache.delete(key);
+    return undefined;
+  }
+  // Refresh LRU order on hit.
+  titleCache.delete(key);
+  titleCache.set(key, entry);
+  return entry.payload;
+}
+
+function setCachedTitle(key: string, payload: unknown) {
+  if (titleCache.has(key)) titleCache.delete(key);
+  else if (titleCache.size >= TITLE_CACHE_MAX) {
+    const oldest = titleCache.keys().next().value;
+    if (oldest !== undefined) titleCache.delete(oldest);
+  }
+  titleCache.set(key, { payload, expiresAt: Date.now() + TITLE_CACHE_TTL_MS });
+}
+
 function castFrom(value: unknown): CastMember[] {
   const list = (value as { cast?: unknown[] } | undefined)?.cast ?? [];
   return (list as Record<string, unknown>[])
@@ -53,6 +79,10 @@ export async function GET(req: Request) {
     return Response.json({ error: "bad params" }, { status: 400 });
   }
   const region = regionFrom(req);
+  const cacheKey = `${type}:${id}:${region}`;
+  const cached = getCachedTitle(cacheKey);
+  if (cached !== undefined) return Response.json(cached);
+
   const extra = {
     append_to_response: "external_ids,credits,images",
     include_image_language: "en,null",
@@ -60,8 +90,10 @@ export async function GET(req: Request) {
   };
   try {
     if (type === "movie") {
-      const m = await tmdb(`/movie/${id}`, extra);
-      return Response.json({
+      // Skip Next.js fetch cache (2 MB limit) on full title payloads and cache
+      // the slim projected JSON in memory instead.
+      const m = await tmdb(`/movie/${id}`, extra, 0);
+      const payload = {
         type,
         tmdbId: id,
         title: m.title,
@@ -78,32 +110,39 @@ export async function GET(req: Request) {
         gallery: galleryFrom(m.images, m.backdrop_path, m.poster_path),
         seasons: [],
         status: m.status,
-      });
+      };
+      setCachedTitle(cacheKey, payload);
+      return Response.json(payload);
     }
 
-    const d = await tmdb(`/tv/${id}`, extra);
-    const seasonNums: number[] = (d.seasons as any[])
+    const d = await tmdb(`/tv/${id}`, extra, 0);
+    const seasonNums: number[] = ((d.seasons as any[] | undefined) ?? [])
       .map((s) => s.season_number as number)
       .filter((n) => n > 0);
     const seasons: { n: number; eps: { e: number; name: string; air: string | null }[] }[] = [];
-    for (let i = 0; i < seasonNums.length; i += 15) {
-      const chunk = seasonNums.slice(i, i + 15);
-      const append = chunk.map((n) => `season/${n}`).join(",");
-      const r = await tmdb(`/tv/${id}`, { append_to_response: append });
-      for (const n of chunk) {
-        const s = r[`season/${n}`];
-        if (!s) continue;
-        seasons.push({
-          n,
-          eps: (s.episodes as any[]).map((e) => ({
-            e: e.episode_number as number,
-            name: (e.name ?? `Episode ${e.episode_number}`) as string,
-            air: (e.air_date ?? null) as string | null,
-          })),
-        });
-      }
+    for (let i = 0; i < seasonNums.length; i += 6) {
+      const chunk = seasonNums.slice(i, i + 6);
+      const loaded = await Promise.all(
+        chunk.map(async (n) => {
+          try {
+            const s = await tmdb(`/tv/${id}/season/${n}`, {}, 0);
+            return {
+              n,
+              eps: ((s.episodes as any[] | undefined) ?? []).map((e) => ({
+                e: e.episode_number as number,
+                name: (e.name ?? `Episode ${e.episode_number}`) as string,
+                air: (e.air_date ?? null) as string | null,
+              })),
+            };
+          } catch (err) {
+            if (err instanceof Error && err.message === "TMDB 404") return null;
+            throw err;
+          }
+        }),
+      );
+      for (const s of loaded) if (s) seasons.push(s);
     }
-    return Response.json({
+    const payload = {
       type,
       tmdbId: id,
       title: d.name,
@@ -123,7 +162,9 @@ export async function GET(req: Request) {
       watch: await loadWatch("tv", id, region),
       gallery: galleryFrom(d.images, d.backdrop_path, d.poster_path),
       seasons,
-    });
+    };
+    setCachedTitle(cacheKey, payload);
+    return Response.json(payload);
   } catch (e) {
     return Response.json({ error: String(e) }, { status: 502 });
   }

@@ -4,7 +4,7 @@ import {
   resolveBrowseEndpoint,
   type BrowseNonDiscoverCategory,
 } from "@/lib/browse-timeframes";
-import { DEFAULT_DISCOVER_FILTERS, normalizeFilters, tmdbDiscoverParams } from "@/lib/discover";
+import { DEFAULT_DISCOVER_FILTERS, filtersActive, normalizeFilters, tmdbDiscoverParams, type DiscoverFilters } from "@/lib/discover";
 import { getClientKey, rateLimitResponse, tmdbRateLimiter } from "@/lib/rate-limit";
 import type { Category, MediaType, SearchResult } from "@/lib/types";
 import { jsonError, pageResponse, positivePage, regionFrom, tmdb, toSearchResult } from "@/lib/tmdb-server";
@@ -16,12 +16,10 @@ const TMDB_MAX_PAGE = 500;
 
 type Shelf = { path: string; params: Record<string, string>; type?: MediaType };
 
-function discoverShelf(url: URL, fallbackRegion: string): Shelf {
+function parseDiscoverFilters(url: URL, type: MediaType | ""): DiscoverFilters {
   const raw = (key: string) => url.searchParams.get(key) ?? "";
-  // An unset client type is the default TV feed; only Movie switches endpoint.
-  const type: MediaType = raw("type") === "movie" ? "movie" : "tv";
   // Rebuild from whitelisted values: no raw client param ever reaches TMDB.
-  const f = normalizeFilters({
+  return normalizeFilters({
     ...DEFAULT_DISCOVER_FILTERS,
     type,
     genre: raw("genre").split(",").filter(Boolean),
@@ -32,7 +30,46 @@ function discoverShelf(url: URL, fallbackRegion: string): Shelf {
     yearFrom: raw("yearFrom"),
     yearTo: raw("yearTo"),
   });
-  return { path: `/discover/${type}`, params: tmdbDiscoverParams(f, fallbackRegion), type };
+}
+
+function discoverShelf(url: URL, fallbackRegion: string): Shelf | { mixed: true; filters: DiscoverFilters } {
+  const rawType = url.searchParams.get("type") ?? "";
+  if (rawType === "tv" || rawType === "movie") {
+    const f = parseDiscoverFilters(url, rawType);
+    return { path: `/discover/${rawType}`, params: tmdbDiscoverParams(f, fallbackRegion, rawType), type: rawType };
+  }
+  const f = parseDiscoverFilters(url, "");
+  if (filtersActive(f)) {
+    return { mixed: true, filters: f };
+  }
+  // Unfiltered Discover without an explicit type keeps the default TV feed.
+  return { path: "/discover/tv", params: tmdbDiscoverParams(f, fallbackRegion, "tv"), type: "tv" };
+}
+
+function mergeTvAndMovie(tvRaw: any[], movieRaw: any[]): SearchResult[] {
+  const toRanked = (rawList: any[], type: MediaType) =>
+    rawList
+      .slice(0, 20)
+      .map((r) => ({ item: toSearchResult(r, type), pop: Number(r?.popularity) || 0 }))
+      .filter((x): x is { item: SearchResult; pop: number } => x.item !== null);
+
+  const tvItems = toRanked(tvRaw, "tv");
+  const movieItems = toRanked(movieRaw, "movie");
+  const merged: SearchResult[] = [];
+  const maxLen = Math.max(tvItems.length, movieItems.length);
+  for (let i = 0; i < maxLen; i++) {
+    const tv = tvItems[i];
+    const movie = movieItems[i];
+    if (tv && movie) {
+      if (movie.pop > tv.pop) merged.push(movie.item, tv.item);
+      else merged.push(tv.item, movie.item);
+    } else if (tv) {
+      merged.push(tv.item);
+    } else if (movie) {
+      merged.push(movie.item);
+    }
+  }
+  return merged;
 }
 
 export async function GET(req: Request) {
@@ -42,9 +79,10 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const category = (url.searchParams.get("category") ?? "") as Category;
   const mediaType = normalizeBrowseMediaType(url.searchParams.get("type"));
-  const shelf: Shelf | undefined =
+  const fallbackRegion = regionFrom(req);
+  const resolved =
     category === "discover"
-      ? discoverShelf(url, regionFrom(req))
+      ? discoverShelf(url, fallbackRegion)
       : Object.hasOwn(TIMEFRAMES_BY_CATEGORY, category)
         ? resolveBrowseEndpoint(
             category as BrowseNonDiscoverCategory,
@@ -52,12 +90,25 @@ export async function GET(req: Request) {
             mediaType,
           )
         : undefined;
-  if (!shelf) return jsonError("Unknown category", 400);
+  if (!resolved) return jsonError("Unknown category", 400);
   const page = positivePage(url.searchParams.get("page"), TMDB_MAX_PAGE);
   try {
-    const data = await tmdb(shelf.path, { ...(shelf.params ?? {}), page: String(page) });
+    if ("mixed" in resolved) {
+      const [tvData, movieData] = await Promise.all([
+        tmdb("/discover/tv", { ...tmdbDiscoverParams(resolved.filters, fallbackRegion, "tv"), page: String(page) }),
+        tmdb("/discover/movie", { ...tmdbDiscoverParams(resolved.filters, fallbackRegion, "movie"), page: String(page) }),
+      ]);
+      const results = mergeTvAndMovie(tvData.results ?? [], movieData.results ?? []);
+      const totalPages = Math.min(
+        Math.max(Number(tvData.total_pages) || 0, Number(movieData.total_pages) || 0, 1),
+        TMDB_MAX_PAGE,
+      );
+      return Response.json({ results, page, totalPages });
+    }
+
+    const data = await tmdb(resolved.path, { ...(resolved.params ?? {}), page: String(page) });
     const results = (data.results as any[])
-      .map((r) => toSearchResult(r, shelf.type))
+      .map((r) => toSearchResult(r, resolved.type))
       .filter((r): r is SearchResult => r !== null)
       .slice(0, 20);
     return Response.json(pageResponse(results, data, page, TMDB_MAX_PAGE));

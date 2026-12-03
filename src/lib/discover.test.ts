@@ -21,16 +21,32 @@ test("regionFromTag resolves explicit and maximized regions with US fallback", (
 });
 
 test("normalizeFilters validates streaming providers and watchRegion safely", () => {
-  const clearedWithoutType = normalizeFilters({
+  const mixedWithProviders = normalizeFilters({
     ...DEFAULT_DISCOVER_FILTERS,
-    providers: ["8", "337"],
+    genre: ["28"],
+    providers: ["337", "8", "invalid", "../etc", "8"],
     watchRegion: "cz",
   });
-  assert.deepEqual(clearedWithoutType.providers, []);
-  assert.equal(clearedWithoutType.watchRegion, "CZ");
+  assert.deepEqual(mixedWithProviders.genre, []);
+  assert.deepEqual(mixedWithProviders.providers, ["8", "337"]);
+  assert.equal(mixedWithProviders.watchRegion, "CZ");
+  assert.equal(activeFilterCount(mixedWithProviders), 1);
+  assert.equal(filtersActive(mixedWithProviders), true);
+  assert.deepEqual(discoverQuery(mixedWithProviders), {
+    category: "discover",
+    providers: "8,337",
+    region: "CZ",
+  });
+  assert.equal(describeDiscoverFilters(mixedWithProviders), "Netflix / Disney Plus (CZ)");
+
+  const regionOnly = normalizeFilters({
+    ...DEFAULT_DISCOVER_FILTERS,
+    watchRegion: "cz",
+  });
+  assert.equal(regionOnly.watchRegion, "CZ");
   // Watch region alone does not activate filtering or hide Browse category pills.
-  assert.equal(activeFilterCount(clearedWithoutType), 0);
-  assert.equal(filtersActive(clearedWithoutType), false);
+  assert.equal(activeFilterCount(regionOnly), 0);
+  assert.equal(filtersActive(regionOnly), false);
 
   const normalized = normalizeFilters({
     ...DEFAULT_DISCOVER_FILTERS,
@@ -77,6 +93,20 @@ test("discoverCacheKey, discoverQuery, and tmdbDiscoverParams include watch prov
 
   const fallback = tmdbDiscoverParams(normalizeFilters({ ...cz, watchRegion: "" }), "SK");
   assert.equal(fallback.watch_region, "SK");
+
+  const mixedMovie = tmdbDiscoverParams(
+    normalizeFilters({ ...DEFAULT_DISCOVER_FILTERS, providers: ["8"], yearFrom: "2024" }),
+    "US",
+    "movie",
+  );
+  assert.equal(mixedMovie["primary_release_date.gte"], "2024-01-01");
+
+  const mixedTv = tmdbDiscoverParams(
+    normalizeFilters({ ...DEFAULT_DISCOVER_FILTERS, providers: ["8"], yearFrom: "2024" }),
+    "US",
+    "tv",
+  );
+  assert.equal(mixedTv["first_air_date.gte"], "2024-01-01");
 
   assert.equal(
     describeDiscoverFilters(cz),

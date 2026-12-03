@@ -110,7 +110,9 @@ function formatRegionFallback(code: string): string {
   }
 }
 
-async function ensureProvidersLoaded(type: MediaType, region: string, onDone: () => void) {
+type ProviderScope = MediaType | "all";
+
+async function ensureProvidersLoaded(type: ProviderScope, region: string, onDone: () => void) {
   const key = `${type}:${region}`;
   if (providerCache.has(key) && cachedRegions) return;
   const existing = providerInflight.get(key);
@@ -203,19 +205,20 @@ export function DiscoverFilterSheet({
   const preferredRegion = usePreferredRegion();
   const activeRegion = filters.watchRegion || preferredRegion;
   const activeType: MediaType = filters.type || "tv";
+  const providerScope: ProviderScope = filters.type || "all";
   const set = (patch: Partial<DiscoverFilters>) => onChange(normalizeFilters({ ...filters, ...patch }));
   const count = activeFilterCount(filters);
 
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    void ensureProvidersLoaded(activeType, activeRegion, () => {
+    void ensureProvidersLoaded(providerScope, activeRegion, () => {
       if (!cancelled) bump();
     });
     return () => {
       cancelled = true;
     };
-  }, [open, activeType, activeRegion]);
+  }, [open, providerScope, activeRegion]);
 
   const close = () => {
     // Auto-remember the set the user just used; starring happens in the list.
@@ -235,7 +238,7 @@ export function DiscoverFilterSheet({
     [activeType],
   );
 
-  const cachedProviderList = providerCache.get(`${activeType}:${activeRegion}`);
+  const cachedProviderList = providerCache.get(`${providerScope}:${activeRegion}`);
   const providerList = useMemo<WatchProvider[]>(() => {
     const base = cachedProviderList ?? FALLBACK_PROVIDERS;
     const missing = filters.providers
@@ -258,24 +261,25 @@ export function DiscoverFilterSheet({
     const nextProviders = exists
       ? filters.providers.filter((p) => p !== id)
       : [...filters.providers, id];
-    const nextType: MediaType | "" = filters.type || (nextProviders.length ? "tv" : "");
     set({
-      type: nextType,
       providers: nextProviders,
       watchRegion: nextProviders.length ? activeRegion : "",
     });
   };
 
+  const typeBadge = filters.type === "tv" ? "TV" : filters.type === "movie" ? "Movies" : "TV & Movies";
   const description =
     page === "history"
       ? "Tap an entry to apply it"
       : page === "streaming"
         ? filters.providers.length
-          ? `${filters.providers.length} platform${filters.providers.length === 1 ? "" : "s"} · ${activeRegionLabel}`
+          ? `${filters.providers.length} platform${filters.providers.length === 1 ? "" : "s"} · ${typeBadge} · ${activeRegionLabel}`
           : `Tap logos to filter · ${activeRegionLabel}`
         : filters.type
           ? "Results update as you choose"
-          : "Pick TV or Movies to filter";
+          : filters.providers.length
+            ? "Mixed TV & Movies · pick a type for more filters"
+            : "Pick TV or Movies to filter";
 
   return (
     <PagedDrawer
@@ -301,7 +305,18 @@ export function DiscoverFilterSheet({
                   value={filters.type}
                   options={TYPES}
                   clearValue=""
-                  onChange={(type) => (type ? set({ type }) : onChange(DEFAULT_DISCOVER_FILTERS))}
+                  onChange={(type) =>
+                    type
+                      ? set({ type })
+                      : set({
+                          type: "",
+                          genre: [],
+                          language: "",
+                          minRating: 0,
+                          yearFrom: "",
+                          yearTo: "",
+                        })
+                  }
                 />
               </FilterSection>
 
@@ -365,16 +380,6 @@ export function DiscoverFilterSheet({
         if (id === "streaming") {
           return (
             <div className="flex flex-col gap-3">
-              <FilterSection title="Type">
-                <FilterToggle
-                  label="Type"
-                  value={filters.type}
-                  options={TYPES}
-                  clearValue=""
-                  onChange={(type) => (type ? set({ type }) : onChange(DEFAULT_DISCOVER_FILTERS))}
-                />
-              </FilterSection>
-
               <FilterSection title="Region">
                 <FilterCombobox
                   label="Streaming region"

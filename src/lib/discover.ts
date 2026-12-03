@@ -1,7 +1,7 @@
 import type { MediaType } from "./types";
 
 export interface DiscoverFilters {
-  /** Empty until the user explicitly picks a medium; genre ids differ per type. */
+  /** Empty until the user explicitly picks a medium (mixed TV + Movies for platform filters); genre ids differ per type. */
   type: MediaType | "";
   /** TMDB genre ids, valid for the selected type. All of them must match (AND). */
   genre: string[];
@@ -255,12 +255,10 @@ export function normalizeFilters(f: DiscoverFilters): DiscoverFilters {
   const genre = type
     ? [...new Set(f.genre)].filter((id) => GENRES[type].some((g) => g.id === id)).sort()
     : [];
-  const providers = type
-    ? [...new Set((f.providers ?? []).map((id) => id.trim()))]
-        .filter((id) => /^\d{1,6}$/.test(id))
-        .slice(0, 12)
-        .sort((a, b) => Number(a) - Number(b))
-    : [];
+  const providers = [...new Set((f.providers ?? []).map((id) => id.trim()))]
+    .filter((id) => /^\d{1,6}$/.test(id))
+    .slice(0, 12)
+    .sort((a, b) => Number(a) - Number(b));
   const rawRegion = (f.watchRegion ?? "").trim().toUpperCase();
   const watchRegion = isValidRegionCode(rawRegion) ? rawRegion : "";
   const language = LANGUAGES.some((l) => l.code === f.language) ? f.language : "";
@@ -321,9 +319,14 @@ export function discoverQuery(f: DiscoverFilters): Record<string, string> {
 }
 
 /** TMDB discover parameters, shared by the client query and the server route. */
-export function tmdbDiscoverParams(f: DiscoverFilters, fallbackRegion = "US"): Record<string, string> {
-  // An unset type is the default TV feed; only an explicit Movie changes this.
-  const date = f.type === "movie" ? "primary_release_date" : "first_air_date";
+export function tmdbDiscoverParams(
+  f: DiscoverFilters,
+  fallbackRegion = "US",
+  explicitType?: MediaType,
+): Record<string, string> {
+  // An unset type defaults to TV for single-endpoint callers; mixed mode passes explicitType per call.
+  const effectiveType = explicitType ?? (f.type === "movie" ? "movie" : "tv");
+  const date = effectiveType === "movie" ? "primary_release_date" : "first_air_date";
   const region = f.watchRegion || (isValidRegionCode(fallbackRegion) ? fallbackRegion : "US");
   return {
     sort_by: "popularity.desc",

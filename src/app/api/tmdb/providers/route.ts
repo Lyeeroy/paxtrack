@@ -26,41 +26,53 @@ export async function GET(req: Request) {
   if (!limit.ok) return rateLimitResponse(limit.retryAfterSec);
 
   const sp = new URL(req.url).searchParams;
-  const rawType = sp.get("type") ?? "tv";
-  if (rawType !== "tv" && rawType !== "movie") {
+  const rawType = sp.get("type") ?? "all";
+  if (rawType !== "tv" && rawType !== "movie" && rawType !== "all") {
     return jsonError("Invalid media type", 400);
   }
-  const type: MediaType = rawType;
 
   const rawRegion = (sp.get("region") ?? "").trim().toUpperCase();
   const region = isValidRegionCode(rawRegion) ? rawRegion : regionFrom(req);
 
   try {
-    const [providersRes, regionsRes] = await Promise.all([
-      tmdb<{ results?: TmdbProvider[] }>(`/watch/providers/${type}`, { watch_region: region }, PROVIDERS_REVALIDATE_SEC),
+    const types: MediaType[] = rawType === "all" ? ["tv", "movie"] : [rawType];
+    const [regionsRes, ...providerResponses] = await Promise.all([
       tmdb<{ results?: TmdbRegion[] }>("/watch/providers/regions", {}, PROVIDERS_REVALIDATE_SEC),
+      ...types.map((t) =>
+        tmdb<{ results?: TmdbProvider[] }>(`/watch/providers/${t}`, { watch_region: region }, PROVIDERS_REVALIDATE_SEC),
+      ),
     ]);
 
-    const seenProviders = new Set<string>();
-    const providers = (providersRes.results ?? [])
-      .filter((p) => Number.isFinite(p.provider_id) && p.provider_id! > 0 && p.provider_name)
+    const merged = new Map<string, { id: string; label: string; logo: string | null; priority: number }>();
+    for (const res of providerResponses) {
+      for (const p of res.results ?? []) {
+        if (!Number.isFinite(p.provider_id) || p.provider_id! <= 0 || !p.provider_name) continue;
+        const id = String(p.provider_id);
+        const label = String(p.provider_name).trim();
+        if (!label) continue;
+        const logo = typeof p.logo_path === "string" && p.logo_path ? p.logo_path : null;
+        const priority = p.display_priorities?.[region] ?? p.display_priority ?? 9999;
+        const existing = merged.get(id);
+        if (!existing) {
+          merged.set(id, { id, label, logo, priority });
+        } else {
+          merged.set(id, {
+            id,
+            label: existing.label || label,
+            logo: existing.logo ?? logo,
+            priority: Math.min(existing.priority, priority),
+          });
+        }
+      }
+    }
+
+    const providers = [...merged.values()]
       .sort((a, b) => {
-        const pa = a.display_priorities?.[region] ?? a.display_priority ?? 9999;
-        const pb = b.display_priorities?.[region] ?? b.display_priority ?? 9999;
-        if (pa !== pb) return pa - pb;
-        return String(a.provider_name).localeCompare(String(b.provider_name));
+        if (a.priority !== b.priority) return a.priority - b.priority;
+        return a.label.localeCompare(b.label);
       })
-      .map((p) => ({
-        id: String(p.provider_id),
-        label: String(p.provider_name).trim(),
-        logo: typeof p.logo_path === "string" && p.logo_path ? p.logo_path : null,
-      }))
-      .filter((p) => {
-        if (!p.label || seenProviders.has(p.id)) return false;
-        seenProviders.add(p.id);
-        return true;
-      })
-      .slice(0, 48);
+      .slice(0, 48)
+      .map(({ id, label, logo }) => ({ id, label, logo }));
 
     const seenRegions = new Set<string>();
     const regions = (regionsRes.results ?? [])
