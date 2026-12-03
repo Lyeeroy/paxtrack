@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { initAuth } from "@/lib/auth";
 import { checkNotifications, notificationsEnabled, registerPeriodic } from "@/lib/notify";
 import { refreshStale } from "@/lib/refresh";
@@ -19,6 +19,12 @@ import Search from "./Search";
 import Settings from "./Settings";
 import Upcoming from "./Upcoming";
 import { IconCalendar, IconHistory, IconLibrary, IconSearch, IconSettings } from "./ui";
+
+const MemoLibrary = memo(Library);
+const MemoUpcoming = memo(Upcoming);
+const MemoSearch = memo(Search);
+const MemoHistory = memo(History);
+const MemoSettings = memo(Settings);
 
 const TABS = [
   { id: "library", label: "Library", Icon: IconLibrary },
@@ -142,11 +148,11 @@ export default function App() {
       return;
     }
     if (detailId) discardPreview(detailId);
+    // Clear detail state on this tick (matching closeInfo) so exiting does not
+    // stall waiting for `history.back()` -> `popstate`.
+    setDetailId(null);
+    setPreviewItem(null);
     if (window.history.state?.detail) window.history.back();
-    else {
-      setDetailId(null);
-      setPreviewItem(null);
-    }
   }, [detailId, infoOpen, closeInfo]);
   // Tapping the active status removes the title but keeps the detail open as an
   // untracked preview, so another status can add it back without leaving here.
@@ -233,20 +239,26 @@ export default function App() {
     else pendingSearchTop.current = true;
   }, []);
 
-  const selectTab = (id: Tab) => {
-    if (id === "search") {
-      scrollSearchTop();
-      if (id === tab) searchInput.current?.focus();
-    }
-    if (id === tab) return;
-    const current = Math.max(0, TABS.findIndex((t) => t.id === tab));
-    const index = TABS.findIndex((t) => t.id === id);
-    // Mount every page the smooth scroll passes so a long jump never flies
-    // past a blank page.
-    mountPages(TABS.slice(Math.min(current, index), Math.max(current, index) + 1).map((t) => t.id));
-    setTab(id);
-    scrollToPage(index);
-  };
+  const selectTab = useCallback(
+    (id: Tab) => {
+      if (id === "search") {
+        scrollSearchTop();
+        if (id === tabRef.current) searchInput.current?.focus();
+      }
+      if (id === tabRef.current) return;
+      const current = Math.max(0, TABS.findIndex((t) => t.id === tabRef.current));
+      const index = TABS.findIndex((t) => t.id === id);
+      // Mount every page the smooth scroll passes so a long jump never flies
+      // past a blank page.
+      mountPages(TABS.slice(Math.min(current, index), Math.max(current, index) + 1).map((t) => t.id));
+      tabRef.current = id;
+      setTab(id);
+      scrollToPage(index);
+    },
+    [mountPages, scrollSearchTop, scrollToPage],
+  );
+
+  const goSearch = useCallback(() => selectTab("search"), [selectTab]);
 
   // The browser owns the gesture, so all this needs is the current page for the
   // nav pill plus an early mount of the page the finger is heading toward.
@@ -260,7 +272,10 @@ export default function App() {
     mountPages(ahead ? [TABS[index].id, ahead] : [TABS[index].id]);
     if (jumping.current) return;
     const id = TABS[index].id;
-    if (id !== tab) setTab(id);
+    if (id !== tabRef.current) {
+      tabRef.current = id;
+      setTab(id);
+    }
   };
 
   // Keep the pager purely native on the compositor (no non-passive touchmove on
@@ -277,6 +292,7 @@ export default function App() {
       if (jumping.current || vp.clientWidth <= 0) return;
       const index = Math.max(0, Math.min(TABS.length - 1, Math.round(vp.scrollLeft / vp.clientWidth)));
       const id = TABS[index].id;
+      tabRef.current = id;
       setTab(id);
       setSettledTab(id);
     };
@@ -337,25 +353,25 @@ export default function App() {
               >
                 <div
                   ref={id === "search" ? setSearchScroll : scrollRefs[id]}
-                  className="no-scrollbar h-full overflow-y-auto overscroll-y-contain pb-[calc(env(safe-area-inset-bottom)+96px)]"
+                  className="no-scrollbar h-full overflow-y-auto overscroll-y-contain pb-[calc(env(safe-area-inset-bottom)+106px)]"
                   style={{ touchAction: "pan-x pan-y" }}
                 >
                   {mounted.includes(id) ? (
                     id === "library" ? (
-                      <Library items={items} eps={eps} onOpen={open} goSearch={() => selectTab("search")} />
+                      <MemoLibrary items={items} eps={eps} onOpen={open} goSearch={goSearch} />
                     ) : id === "upcoming" ? (
-                      <Upcoming items={items} eps={eps} onOpen={open} />
+                      <MemoUpcoming items={items} eps={eps} onOpen={open} />
                     ) : id === "search" ? (
-                      <Search
+                      <MemoSearch
                         items={items}
                         onOpen={open}
                         inputRef={searchInput}
                         scrollRef={searchScroll}
                       />
                     ) : id === "history" ? (
-                      <History items={items} eps={eps} onOpen={open} />
+                      <MemoHistory items={items} eps={eps} onOpen={open} />
                     ) : (
-                      <Settings />
+                      <MemoSettings />
                     )
                   ) : null}
                 </div>
@@ -373,7 +389,7 @@ export default function App() {
         label="Main"
         aria-hidden={!!detail}
         inert={!!detail}
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[calc(env(safe-area-inset-bottom)+10px)]"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[calc(env(safe-area-inset-bottom)+20px)]"
       />
 
       {detail ? (

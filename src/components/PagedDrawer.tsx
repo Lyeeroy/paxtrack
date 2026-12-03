@@ -58,6 +58,7 @@ export default function PagedDrawer<T extends string>({
 }) {
   const pager = useRef<HTMLDivElement | null>(null);
   const jumping = useRef(false);
+  const closing = useRef(false);
   const [expanded, setExpanded] = useState(false);
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
@@ -66,7 +67,10 @@ export default function PagedDrawer<T extends string>({
   }
 
   useEffect(() => {
-    if (open && pager.current) pager.current.scrollLeft = 0;
+    if (open) {
+      closing.current = false;
+      if (pager.current) pager.current.scrollLeft = 0;
+    }
   }, [open]);
 
   const onScroll = () => {
@@ -93,15 +97,20 @@ export default function PagedDrawer<T extends string>({
     <Drawer
       open={open}
       onOpenChange={(next) => {
-        if (!next) onClose();
-        else {
+        if (!next) {
+          closing.current = true;
+          onClose();
+        } else {
+          closing.current = false;
           onPageChange(pages[0].id);
           setExpanded(false);
         }
       }}
       snapPoints={[0.78, 1]}
       snapPoint={expanded ? 1 : 0.78}
-      onSnapPointChange={(snap) => setExpanded(snap === 1)}
+      onSnapPointChange={(snap) => {
+        if (!closing.current) setExpanded(snap === 1);
+      }}
       showSwipeHandle
     >
       <DrawerContent className="mx-auto max-w-xl rounded-t-2xl border-line bg-surface data-[swipe-axis=y]:[--drawer-content-max-height:calc(100dvh-max(env(safe-area-inset-top),1.5rem))]">
@@ -158,7 +167,7 @@ export default function PagedDrawer<T extends string>({
               aria-hidden={page !== id}
             >
               <div
-                className="no-scrollbar h-full overflow-y-auto overscroll-contain px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+96px)]"
+                className="no-scrollbar h-full overflow-y-auto overscroll-contain px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+106px)]"
                 style={{ touchAction: "pan-x pan-y" }}
                 role="tabpanel"
                 aria-label={panelLabel}
@@ -180,7 +189,7 @@ export default function PagedDrawer<T extends string>({
             goToPage(id);
           }}
           label={navLabel}
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center px-3 pb-[calc(env(safe-area-inset-bottom)+10px)]"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center px-3 pb-[calc(env(safe-area-inset-bottom)+20px)]"
         />
       </DrawerContent>
     </Drawer>

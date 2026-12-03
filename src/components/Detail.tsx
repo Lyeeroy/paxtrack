@@ -136,7 +136,7 @@ export default function Detail({
   return (
     <div
       ref={scrollRef}
-      className={`anim-slide fixed inset-0 z-40 overflow-x-hidden bg-black ${infoOpen ? "overflow-y-hidden" : "overflow-y-auto"}`}
+      className={`no-scrollbar anim-slide fixed inset-0 z-40 overflow-x-hidden bg-black ${infoOpen ? "overflow-y-hidden" : "overflow-y-auto"}`}
       role="dialog"
       aria-label={item.title}
       aria-hidden={infoOpen || undefined}

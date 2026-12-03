@@ -68,7 +68,7 @@ export default function NavCapsule<T extends string>({
       <ul
         ref={list}
         role={variant === "tab" ? "tablist" : undefined}
-        className="pointer-events-auto relative flex w-full items-center gap-0.5 rounded-full border border-line bg-raised/80 p-1.5 shadow-[0_16px_48px_-12px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-2xl sm:w-auto"
+        className="pointer-events-auto relative flex w-full items-center gap-0.5 rounded-full border border-line bg-raised/90 p-1.5 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-md sm:w-auto"
       >
         <span
           ref={pill}
