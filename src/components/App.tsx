@@ -353,7 +353,7 @@ export default function App() {
               >
                 <div
                   ref={id === "search" ? setSearchScroll : scrollRefs[id]}
-                  className="no-scrollbar h-full overflow-y-auto overscroll-y-contain pb-[calc(env(safe-area-inset-bottom)+106px)]"
+                  className="no-scrollbar h-full overflow-y-auto overscroll-y-contain pb-[calc(env(safe-area-inset-bottom)+114px)]"
                   style={{ touchAction: "pan-x pan-y" }}
                 >
                   {mounted.includes(id) ? (

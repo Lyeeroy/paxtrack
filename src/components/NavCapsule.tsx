@@ -49,8 +49,9 @@ export default function NavCapsule<T extends string>({
 
     const place = () => {
       if (!placed.current) highlight.style.transition = "none";
-      highlight.style.transform = `translateX(${button.offsetLeft}px)`;
-      highlight.style.width = `${button.offsetWidth}px`;
+      const extra = 10;
+      highlight.style.transform = `translateX(${button.offsetLeft - extra}px)`;
+      highlight.style.width = `${button.offsetWidth + extra * 2}px`;
       if (!placed.current) {
         void highlight.offsetWidth; // commit the start position before enabling motion
         highlight.style.transition = "";
@@ -68,17 +69,17 @@ export default function NavCapsule<T extends string>({
       <ul
         ref={list}
         role={variant === "tab" ? "tablist" : undefined}
-        className="pointer-events-auto relative flex w-full items-center gap-0.5 rounded-full border border-line bg-raised/90 p-1.5 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-md sm:w-auto"
+        className="pointer-events-auto relative flex w-auto max-w-full items-center gap-0.5 rounded-full border border-line bg-raised/90 px-[18px] py-2 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-md"
       >
         <span
           ref={pill}
           aria-hidden
-          className="pointer-events-none absolute inset-y-1.5 left-0 w-0 rounded-full bg-accent/15 transition-[transform,width] duration-200 ease-out"
+          className="pointer-events-none absolute inset-y-2 left-0 w-0 rounded-full bg-accent/15 transition-[transform,width] duration-200 ease-out"
         />
         {items.map(({ id, label: name, Icon }, i) => {
           const active = value === id;
           return (
-            <li key={id} className="min-w-0 flex-1 sm:flex-none">
+            <li key={id} className="min-w-0 flex-auto sm:flex-none">
               <button
                 ref={(node) => { buttons.current[i] = node; }}
                 type="button"
@@ -88,11 +89,11 @@ export default function NavCapsule<T extends string>({
                 aria-selected={variant === "tab" ? active : undefined}
                 aria-current={variant === "page" && active ? "page" : undefined}
                 aria-label={name}
-                className={`relative z-10 flex h-11 w-full items-center justify-center rounded-full px-2 transition-[color,transform] duration-200 active:scale-95 sm:w-[72px] ${
+                className={`relative z-10 flex h-12 w-[56px] max-w-full items-center justify-center rounded-full px-2 transition-[color,transform] duration-200 active:scale-95 sm:w-[60px] ${
                   active ? "text-accent" : "text-faint hover:text-dim"
                 }`}
               >
-                <Icon className="h-[21px] w-[21px] shrink-0" />
+                <Icon className="h-[22px] w-[22px] shrink-0" />
               </button>
             </li>
           );
