@@ -2,20 +2,54 @@
 
 import { Children, Fragment, isValidElement, useRef, useState } from "react";
 import { parseBackup } from "@/lib/backup";
+import { importFolders } from "@/lib/folders";
+import {
+  setLibraryEpisodeDisplay,
+  setLibrarySort,
+  useLibraryPrefs,
+  type LibraryEpisodeDisplay,
+  type LibrarySort,
+} from "@/lib/library-prefs";
 import { setNotificationsEnabled } from "@/lib/notify";
 import { createBackup, importBackup, planBackupMerge, type MergePlan } from "@/lib/store";
-import { showToast } from "@/lib/toast";
-import type { EpData, Item } from "@/lib/types";
+import { haptic, showToast } from "@/lib/toast";
+import type { EpData, Folder, Item } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import CloudSync from "./CloudSync";
+import { FilterToggle, type FilterOption } from "./FilterControls";
 import { useNotificationSettings } from "./useNotificationSettings";
 import { IconCopy, IconDownload, IconUpload, ScreenHeader, SectionHeading } from "./ui";
+
+const SORT_OPTIONS: readonly FilterOption<LibrarySort>[] = [
+  { value: "smart", label: "Smart" },
+  { value: "recent", label: "Recent" },
+  { value: "added", label: "Added" },
+  { value: "title", label: "A–Z" },
+];
+
+const SORT_HINT: Record<LibrarySort, string> = {
+  smart: "Unwatched backlog first, then recent activity.",
+  recent: "Most recently watched or added first.",
+  added: "Most recently added to your library first.",
+  title: "Alphabetical order by title.",
+};
+
+const EPISODE_DISPLAY_OPTIONS: readonly FilterOption<LibraryEpisodeDisplay>[] = [
+  { value: "next", label: "Up next" },
+  { value: "last", label: "Last seen" },
+];
+
+const EPISODE_DISPLAY_HINT: Record<LibraryEpisodeDisplay, string> = {
+  next: "Show the next unwatched episode on library cards.",
+  last: "Show the last watched episode on library cards.",
+};
 
 interface PendingBackup {
   items: Item[];
   eps: EpData[];
+  folders: Folder[];
   plan: MergePlan;
 }
 
@@ -45,6 +79,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export default function Settings() {
   const { notif, setNotif, supported } = useNotificationSettings();
+  const { sort, episodeDisplay } = useLibraryPrefs();
   const [pending, setPending] = useState<PendingBackup | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -89,12 +124,12 @@ export default function Settings() {
     e.target.value = "";
     if (!file) return;
     try {
-      const { items, eps } = parseBackup(await file.text());
-      if (!items.length) {
+      const { items, eps, folders } = parseBackup(await file.text());
+      if (!items.length && !folders.length) {
         showToast("Backup has no titles");
         return;
       }
-      setPending({ items, eps, plan: planBackupMerge(items) });
+      setPending({ items, eps, folders, plan: planBackupMerge(items) });
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Couldn't read that backup");
     }
@@ -103,11 +138,13 @@ export default function Settings() {
   const confirmImport = async () => {
     if (!pending) return;
     try {
+      const addedFolders = importFolders(pending.folders);
       const { added, replaced, eps } = await importBackup(pending.items, pending.eps);
       const restored = [
         added ? `${added} added` : null,
         replaced ? `${replaced} replaced` : null,
         eps ? `${eps} episode list${eps === 1 ? "" : "s"}` : null,
+        addedFolders ? `${addedFolders} folder${addedFolders === 1 ? "" : "s"}` : null,
       ].filter(Boolean);
       showToast(restored.length ? `Restored: ${restored.join(", ")}` : "Nothing to restore");
       setPending(null);
@@ -121,6 +158,39 @@ export default function Settings() {
       <ScreenHeader title="Settings" />
 
       <CloudSync />
+
+      <Section title="Library">
+        <div className="px-4 py-3.5">
+          <p className="text-[15px]">Sort order</p>
+          <p className="mt-0.5 text-xs text-dim">{SORT_HINT[sort]}</p>
+          <div className="mt-2.5">
+            <FilterToggle
+              label="Library sort order"
+              value={sort}
+              options={SORT_OPTIONS}
+              onChange={(next) => {
+                haptic(8);
+                setLibrarySort(next);
+              }}
+            />
+          </div>
+        </div>
+        <div className="px-4 py-3.5">
+          <p className="text-[15px]">Episode display</p>
+          <p className="mt-0.5 text-xs text-dim">{EPISODE_DISPLAY_HINT[episodeDisplay]}</p>
+          <div className="mt-2.5">
+            <FilterToggle
+              label="Library episode display"
+              value={episodeDisplay}
+              options={EPISODE_DISPLAY_OPTIONS}
+              onChange={(next) => {
+                haptic(8);
+                setLibraryEpisodeDisplay(next);
+              }}
+            />
+          </div>
+        </div>
+      </Section>
 
       <Section title="Alerts">
         <div className="flex items-center justify-between px-4 py-3.5">

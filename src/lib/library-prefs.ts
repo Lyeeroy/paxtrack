@@ -1,0 +1,89 @@
+import { useExternalStore } from "./external-store";
+
+export type LibrarySort = "smart" | "recent" | "added" | "title";
+export type LibraryEpisodeDisplay = "next" | "last";
+
+export interface LibraryPrefs {
+  sort: LibrarySort;
+  episodeDisplay: LibraryEpisodeDisplay;
+}
+
+const KEY = "tracker:library-prefs";
+
+export const DEFAULT_LIBRARY_PREFS: LibraryPrefs = {
+  sort: "smart",
+  episodeDisplay: "next",
+};
+
+const VALID_SORTS = new Set<LibrarySort>(["smart", "recent", "added", "title"]);
+const VALID_EPISODE_DISPLAYS = new Set<LibraryEpisodeDisplay>(["next", "last"]);
+
+let prefs: LibraryPrefs | null = null;
+const listeners = new Set<() => void>();
+
+function normalizePrefs(raw: unknown): LibraryPrefs {
+  if (!raw || typeof raw !== "object") return DEFAULT_LIBRARY_PREFS;
+  const candidate = raw as Partial<LibraryPrefs>;
+  const sort = VALID_SORTS.has(candidate.sort as LibrarySort) ? (candidate.sort as LibrarySort) : DEFAULT_LIBRARY_PREFS.sort;
+  const episodeDisplay = VALID_EPISODE_DISPLAYS.has(candidate.episodeDisplay as LibraryEpisodeDisplay)
+    ? (candidate.episodeDisplay as LibraryEpisodeDisplay)
+    : DEFAULT_LIBRARY_PREFS.episodeDisplay;
+  return { sort, episodeDisplay };
+}
+
+function load(): LibraryPrefs {
+  if (typeof window === "undefined") return DEFAULT_LIBRARY_PREFS;
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return DEFAULT_LIBRARY_PREFS;
+    return normalizePrefs(JSON.parse(raw));
+  } catch {
+    return DEFAULT_LIBRARY_PREFS;
+  }
+}
+
+export function getLibraryPrefs(): LibraryPrefs {
+  if (prefs === null) prefs = load();
+  return prefs;
+}
+
+function commit(next: LibraryPrefs) {
+  prefs = next;
+  if (typeof window !== "undefined") {
+    try {
+      if (next.sort === DEFAULT_LIBRARY_PREFS.sort && next.episodeDisplay === DEFAULT_LIBRARY_PREFS.episodeDisplay) {
+        localStorage.removeItem(KEY);
+      } else {
+        localStorage.setItem(KEY, JSON.stringify(next));
+      }
+    } catch {
+      // Private mode / quota: the in-memory preference still applies this session.
+    }
+  }
+  listeners.forEach((l) => l());
+}
+
+export function setLibrarySort(sort: LibrarySort): void {
+  const current = getLibraryPrefs();
+  if (current.sort === sort) return;
+  commit({ ...current, sort });
+}
+
+export function setLibraryEpisodeDisplay(episodeDisplay: LibraryEpisodeDisplay): void {
+  const current = getLibraryPrefs();
+  if (current.episodeDisplay === episodeDisplay) return;
+  commit({ ...current, episodeDisplay });
+}
+
+export function useLibraryPrefs(): LibraryPrefs {
+  return useExternalStore(
+    (cb) => {
+      listeners.add(cb);
+      return () => {
+        listeners.delete(cb);
+      };
+    },
+    getLibraryPrefs,
+    () => DEFAULT_LIBRARY_PREFS,
+  );
+}

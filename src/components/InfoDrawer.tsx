@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Empty } from "@/components/ui";
+import { useEffect, useMemo, useState } from "react";
+import { Empty, SectionHeading, SkeletonRows } from "@/components/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -19,9 +19,10 @@ import {
 } from "@/lib/links";
 import type { TitleInfo } from "@/lib/refresh";
 import { haptic, showToast } from "@/lib/toast";
-import type { Item } from "@/lib/types";
+import { byId, itemId, type Item } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import GalleryPage from "./Gallery";
+import MediaRow from "./MediaRow";
 import PagedDrawer, { type PagedDrawerPage } from "./PagedDrawer";
 import {
   IconCast,
@@ -31,25 +32,25 @@ import {
   IconGallery,
   IconInfo,
   IconLink,
-  IconWatch,
+  IconSimilar,
   posterUrl,
 } from "./ui";
 
-type Page = "info" | "cast" | "gallery" | "watch" | "links";
+type Page = "info" | "cast" | "gallery" | "similar" | "links";
 
 const PAGES: readonly PagedDrawerPage<Page>[] = [
-  { id: "info", label: "Info", panelLabel: "Description & genres", Icon: IconInfo },
+  { id: "info", label: "Info", panelLabel: "Info & streaming", Icon: IconInfo },
   { id: "cast", label: "Cast", panelLabel: "Cast", Icon: IconCast },
   { id: "gallery", label: "Gallery", panelLabel: "Gallery", Icon: IconGallery },
-  { id: "watch", label: "Where to watch", panelLabel: "Where to watch", Icon: IconWatch },
+  { id: "similar", label: "Similar to watch", panelLabel: "Similar to watch", Icon: IconSimilar },
   { id: "links", label: "Links", panelLabel: "Links", Icon: IconLink },
 ];
 
 const PAGE_LABEL: Record<Page, string> = {
-  info: "Description & genres",
+  info: "Info & streaming",
   cast: "Cast",
   gallery: "Gallery",
-  watch: "Where to watch",
+  similar: "Similar to watch",
   links: "Links",
 };
 
@@ -91,6 +92,68 @@ function CastAvatar({ path, name }: { path: string | null; name: string }) {
   );
 }
 
+function ProviderGroup({ title, names }: { title: string; names: string[] }) {
+  if (!names.length) return null;
+  return (
+    <div className="mt-3">
+      <p className="text-[11px] uppercase tracking-wider text-faint">{title}</p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {names.map((name) => (
+          <Badge key={name} variant="secondary" className="h-auto rounded-full bg-raised px-3 py-1.5 text-[13px] text-dim">
+            {name}
+          </Badge>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function WatchSection({ info, infoResolved }: { info: TitleInfo | null; infoResolved: boolean }) {
+  const watch = info?.watch;
+  const region = watch?.country ?? "";
+  let regionName = region;
+  try {
+    regionName = new Intl.DisplayNames(["en"], { type: "region" }).of(region) ?? region;
+  } catch {
+    // Old browsers: the country code is still readable.
+  }
+  if (!watch) {
+    return (
+      <div className="mt-6">
+        <SectionHeading>Where to watch</SectionHeading>
+        {infoResolved ? (
+          <Empty className="px-0 py-3" title="No watch providers listed for your region." />
+        ) : (
+          <p role="status" className="mt-2 text-[13px] text-faint">Loading watch providers…</p>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="mt-6">
+      <SectionHeading>Streaming in {regionName}</SectionHeading>
+      <ProviderGroup title="Stream" names={watch.flatrate} />
+      <ProviderGroup title="Free" names={watch.free} />
+      <ProviderGroup title="Rent" names={watch.rent} />
+      <ProviderGroup title="Buy" names={watch.buy} />
+      {!watch.flatrate.length && !watch.free.length && !watch.rent.length && !watch.buy.length ? (
+        <Empty className="px-0 py-3" title="No providers listed for this region." />
+      ) : null}
+      {watch.link ? (
+        <a
+          href={watch.link}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-4 flex min-h-11 items-center gap-2 rounded-xl bg-raised px-4 text-[13px] text-dim active:opacity-80"
+        >
+          <span className="min-w-0 flex-1">See all options on TMDB</span>
+          <IconExternal className="size-4 shrink-0 text-faint" />
+        </a>
+      ) : null}
+    </div>
+  );
+}
+
 function InfoPage({ item, info, infoResolved }: { item: Item; info: TitleInfo | null; infoResolved: boolean }) {
   return (
     <>
@@ -118,6 +181,7 @@ function InfoPage({ item, info, infoResolved }: { item: Item; info: TitleInfo | 
         <InfoRow label={item.type === "tv" ? "Series status" : "Release status"} value={item.tvStatus ?? null} />
         <InfoRow label="Added" value={new Date(item.addedAt).toISOString().slice(0, 10)} />
       </dl>
+      <WatchSection info={info} infoResolved={infoResolved} />
     </>
   );
 }
@@ -145,60 +209,39 @@ function CastPage({ info, infoResolved }: { info: TitleInfo | null; infoResolved
   );
 }
 
-function ProviderGroup({ title, names }: { title: string; names: string[] }) {
-  if (!names.length) return null;
-  return (
-    <div className="mt-4">
-      <p className="text-[11px] uppercase tracking-wider text-faint">{title}</p>
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        {names.map((name) => (
-          <Badge key={name} variant="secondary" className="h-auto rounded-full bg-raised px-3 py-1.5 text-[13px] text-dim">
-            {name}
-          </Badge>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function WatchPage({ info, infoResolved }: { info: TitleInfo | null; infoResolved: boolean }) {
-  const watch = info?.watch;
-  const region = watch?.country ?? "";
-  let regionName = region;
-  try {
-    regionName = new Intl.DisplayNames(["en"], { type: "region" }).of(region) ?? region;
-  } catch {
-    // Old browsers: the country code is still readable.
-  }
-  if (!watch) {
+function SimilarPage({
+  info,
+  infoResolved,
+  tracked,
+  onOpenTitle,
+}: {
+  info: TitleInfo | null;
+  infoResolved: boolean;
+  tracked: Map<string, Item>;
+  onOpenTitle: (id: string, preview?: Item) => void;
+}) {
+  const similar = info?.similar ?? [];
+  if (!similar.length) {
     return infoResolved ? (
-      <Empty className="px-0 py-3" title="No watch providers listed for your region." />
+      <Empty className="px-0 py-3" title="No similar titles found." />
     ) : (
-      <p className="text-[13px] text-faint">Loading watch providers…</p>
+      <div className="space-y-1">
+        <p role="status" className="text-[13px] text-faint">Loading similar titles…</p>
+        <SkeletonRows count={6} />
+      </div>
     );
   }
   return (
-    <>
-      <p className="text-[11px] uppercase tracking-wider text-faint">Streaming in {regionName}</p>
-      <ProviderGroup title="Stream" names={watch.flatrate} />
-      <ProviderGroup title="Free" names={watch.free} />
-      <ProviderGroup title="Rent" names={watch.rent} />
-      <ProviderGroup title="Buy" names={watch.buy} />
-      {!watch.flatrate.length && !watch.free.length && !watch.rent.length && !watch.buy.length ? (
-        <Empty className="px-0 py-3" title="No providers listed for this region." />
-      ) : null}
-      {watch.link ? (
-        <a
-          href={watch.link}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-5 flex min-h-11 items-center gap-2 rounded-xl bg-raised px-4 text-[13px] text-dim active:opacity-80"
-        >
-          <span className="min-w-0 flex-1">See all options on TMDB</span>
-          <IconExternal className="size-4 shrink-0 text-faint" />
-        </a>
-      ) : null}
-    </>
+    <ul>
+      {similar.map((r) => {
+        const id = itemId(r.type, r.tmdbId);
+        return (
+          <li key={id} className="cv">
+            <MediaRow result={r} have={tracked.get(id)} onOpen={onOpenTitle} surface="drawer" />
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -358,18 +401,22 @@ function LinksPage({
 
 export default function InfoDrawer({
   item,
+  items,
   info,
   infoResolved,
   open,
   onClose,
+  onOpenTitle,
   season,
   episode,
 }: {
   item: Item;
+  items: Item[];
   info: TitleInfo | null;
   infoResolved: boolean;
   open: boolean;
   onClose: () => void;
+  onOpenTitle: (id: string, preview?: Item) => void;
   season: number;
   episode: number;
 }) {
@@ -379,6 +426,7 @@ export default function InfoDrawer({
     setPrevOpen(open);
     if (open) setPage("info");
   }
+  const tracked = useMemo(() => byId(items), [items]);
   const [template, setTemplate] = useState(DEFAULT_TEMPLATE);
   const [customLinks, setCustomLinks] = useState<string[]>([]);
 
@@ -473,7 +521,14 @@ export default function InfoDrawer({
           {id === "info" ? <InfoPage item={item} info={info} infoResolved={infoResolved} /> : null}
           {id === "cast" ? <CastPage info={info} infoResolved={infoResolved} /> : null}
           {id === "gallery" ? <GalleryPage item={item} info={info} infoResolved={infoResolved} /> : null}
-          {id === "watch" ? <WatchPage info={info} infoResolved={infoResolved} /> : null}
+          {id === "similar" ? (
+            <SimilarPage
+              info={info}
+              infoResolved={infoResolved}
+              tracked={tracked}
+              onOpenTitle={onOpenTitle}
+            />
+          ) : null}
           {id === "links" ? (
             <LinksPage
               ctx={ctx}

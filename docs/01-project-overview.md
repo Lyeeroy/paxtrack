@@ -39,8 +39,9 @@ src/components/              All UI, every file "use client"
   App.tsx                    Shell, tab state, boot sequence, detail navigation
   Library / Detail / Search / Browse / Upcoming / History / Settings / CloudSync
   PagedDrawer.tsx            Shared expandable bottom drawer with scroll-snap pager and floating NavCapsule
-  InfoDrawer.tsx             Detail's five-page info drawer (Info/Cast/Gallery/Watch/Links) via PagedDrawer
+  InfoDrawer.tsx             Detail's five-page info drawer (Info/Cast/Gallery/Similar to watch/Links) via PagedDrawer
   DiscoverFilters.tsx        Discover filter drawer (Filters/Streaming/History) via PagedDrawer
+  FolderDrawer.tsx           Optional library folder management drawer (create/rename/reorder/remove)
   NavCapsule.tsx             Shared sliding-pill capsule for app tabs and drawer pages
   ui.tsx                     Icons and shared primitives (Poster, Progress, SwipeRow, …)
 src/lib/                     State and side effects
@@ -49,7 +50,7 @@ src/lib/                     State and side effects
   sync.ts                    Supabase push/pull engine and status
   auth.ts / auth-config.ts   Auth state, username↔email mapping, mode switch
   episodes.ts                Episode flattening, stats, date helpers
-  backup.ts / refresh.ts / notify.ts / actions.ts / upcoming.ts / library-filter.ts / toast.ts / links.ts
+  backup.ts / refresh.ts / notify.ts / actions.ts / upcoming.ts / library-filter.ts / library-prefs.ts / folders.ts / toast.ts / links.ts
   supabase/{client,server,config}.ts
 src/proxy.ts                 Refreshes Supabase auth cookies on navigation (formerly middleware)
 supabase/schema.sql          Table, triggers, indexes and RLS policies

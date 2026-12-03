@@ -1,11 +1,13 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { quickWatch } from "@/lib/actions";
 import { flatEps, formatEp, relDay, statsFor, todayStr, type Ep } from "@/lib/episodes";
+import { useFolders } from "@/lib/folders";
 import { cachedInfo, loadInfo, refreshItem, type TitleInfo } from "@/lib/refresh";
 import { STATUS_OPTIONS } from "@/lib/status";
-import { markUpTo, removeItem, setSeason, setStatus, toggleEpisode, unmarkFrom } from "@/lib/store";
+import { markUpTo, removeItem, setItemFolder, setSeason, setStatus, toggleEpisode, unmarkFrom } from "@/lib/store";
 import { haptic, showToast } from "@/lib/toast";
 import type { EpData, Item } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -67,17 +69,21 @@ const EpRow = memo(function EpRow({ id, ep, watched, aired }: { id: string; ep: 
 export default function Detail({
   item,
   data,
+  items,
   infoOpen,
   onOpenInfo,
   onCloseInfo,
+  onOpen,
   onClose,
   onUntrack,
 }: {
   item: Item;
   data: EpData | undefined;
+  items: Item[];
   infoOpen: boolean;
   onOpenInfo: () => void;
   onCloseInfo: () => void;
+  onOpen: (id: string, preview?: Item) => void;
   onClose: () => void;
   onUntrack: (item: Item) => void;
 }) {
@@ -90,6 +96,9 @@ export default function Detail({
   const suppressBackClick = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const today = todayStr();
+  const reduce = useReducedMotion() ?? false;
+  const folders = useFolders();
+  const showFolders = folders.length > 0 && !item.preview && !item.deleted;
 
   useEffect(() => {
     const stale = !item.refreshedAt || Date.now() - item.refreshedAt > 3600_000;
@@ -266,6 +275,47 @@ export default function Detail({
               );
             })}
           </div>
+          <AnimatePresence mode="wait" initial={false}>
+            {showFolders ? (
+              <motion.div
+                key="detail-folders-bar"
+                initial={{ opacity: 0, height: 0, y: reduce ? 0 : -6 }}
+                animate={{ opacity: 1, height: "auto", y: 0 }}
+                exit={{ opacity: 0, height: 0, y: reduce ? 0 : -6 }}
+                transition={{ duration: reduce ? 0 : 0.16, ease: "easeOut" }}
+                className="overflow-hidden"
+              >
+                <div
+                  role="group"
+                  aria-label="Folder"
+                  className="no-scrollbar flex gap-1.5 overflow-x-auto overscroll-x-contain px-4 pt-2.5"
+                >
+                  {folders.map((folder) => {
+                    const selected = item.folderId === folder.id;
+                    return (
+                      <button
+                        key={folder.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => {
+                          haptic(8);
+                          setItemFolder(item.id, selected ? undefined : folder.id);
+                        }}
+                        className={cn(
+                          "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] transition-colors active:scale-95",
+                          selected
+                            ? "bg-accent font-medium text-black"
+                            : "bg-surface text-dim active:bg-raised",
+                        )}
+                      >
+                        {folder.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
           {confirmUntrack && st.watched > 0 ? (
             <p role="status" className="px-4 pt-2 text-center text-xs text-danger">
               Removing this title deletes your watch history
@@ -392,10 +442,12 @@ export default function Detail({
 
       <InfoDrawer
         item={item}
+        items={items}
         info={info}
         infoResolved={infoResolved}
         open={infoOpen}
         onClose={onCloseInfo}
+        onOpenTitle={onOpen}
         season={linkSeason}
         episode={linkEpisode}
       />

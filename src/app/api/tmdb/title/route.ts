@@ -1,6 +1,6 @@
 import { galleryFrom } from "@/lib/gallery";
-import { isAnime, regionFrom, tmdb } from "@/lib/tmdb-server";
-import type { CastMember, WatchInfo } from "@/lib/types";
+import { isAnime, regionFrom, tmdb, toSearchResult } from "@/lib/tmdb-server";
+import type { CastMember, MediaType, SearchResult, WatchInfo } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +40,25 @@ function castFrom(value: unknown): CastMember[] {
       profile: typeof c.profile_path === "string" ? c.profile_path : null,
     }))
     .filter((c) => c.name);
+}
+
+function similarFrom(recommendations: unknown, similar: unknown, type: MediaType, currentId: number): SearchResult[] {
+  const recList = (recommendations as { results?: unknown[] } | undefined)?.results ?? [];
+  const simList = (similar as { results?: unknown[] } | undefined)?.results ?? [];
+  const seen = new Set<string>();
+  const out: SearchResult[] = [];
+  for (const raw of [...recList, ...simList]) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = toSearchResult(raw as Parameters<typeof toSearchResult>[0], type);
+    if (!item || !item.title) continue;
+    if (item.type === type && item.tmdbId === currentId) continue;
+    const key = `${item.type}-${item.tmdbId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+    if (out.length >= 20) break;
+  }
+  return out;
 }
 
 function watchFrom(value: unknown, region: string): WatchInfo | null {
@@ -84,7 +103,7 @@ export async function GET(req: Request) {
   if (cached !== undefined) return Response.json(cached);
 
   const extra = {
-    append_to_response: "external_ids,credits,images",
+    append_to_response: "external_ids,credits,images,recommendations,similar",
     include_image_language: "en,null",
     region,
   };
@@ -108,6 +127,7 @@ export async function GET(req: Request) {
         cast: castFrom(m.credits),
         watch: await loadWatch("movie", id, region),
         gallery: galleryFrom(m.images, m.backdrop_path, m.poster_path),
+        similar: similarFrom(m.recommendations, m.similar, "movie", id),
         seasons: [],
         status: m.status,
       };
@@ -161,6 +181,7 @@ export async function GET(req: Request) {
       cast: castFrom(d.credits),
       watch: await loadWatch("tv", id, region),
       gallery: galleryFrom(d.images, d.backdrop_path, d.poster_path),
+      similar: similarFrom(d.recommendations, d.similar, "tv", id),
       seasons,
     };
     setCachedTitle(cacheKey, payload);

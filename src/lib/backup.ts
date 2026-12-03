@@ -1,8 +1,10 @@
-import type { EpData, Item, MediaType, Status } from "./types";
+import { normalizeFolderName } from "./folders";
+import type { EpData, Folder, Item, MediaType, Status } from "./types";
 
 export interface ParsedBackup {
   items: Item[];
   eps: EpData[];
+  folders: Folder[];
 }
 
 const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
@@ -13,7 +15,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 function parseItem(v: unknown): Item | null {
   if (!isRecord(v)) return null;
-  const { id, tmdbId, type, title, poster, anime, status, watched, releaseDate, tvStatus, addedAt, updatedAt, refreshedAt } = v;
+  const { id, tmdbId, type, title, poster, anime, status, folderId, watched, releaseDate, tvStatus, addedAt, updatedAt, refreshedAt } = v;
   if (typeof id !== "string" || !id) return null;
   if (typeof tmdbId !== "number" || !Number.isFinite(tmdbId)) return null;
   if (type !== "tv" && type !== "movie") return null;
@@ -33,6 +35,7 @@ function parseItem(v: unknown): Item | null {
     addedAt,
     updatedAt,
   };
+  if (typeof folderId === "string" && folderId) item.folderId = folderId;
   if (typeof releaseDate === "string" || releaseDate === null) item.releaseDate = releaseDate;
   if (typeof tvStatus === "string") item.tvStatus = tvStatus;
   if (typeof refreshedAt === "number") item.refreshedAt = refreshedAt;
@@ -54,6 +57,14 @@ function parseEp(v: unknown): EpData | null {
     seasons.push({ n: s.n, eps });
   }
   return { id: v.id, seasons };
+}
+
+function parseFolder(v: unknown): Folder | null {
+  if (!isRecord(v) || typeof v.id !== "string") return null;
+  const id = v.id.trim();
+  const name = normalizeFolderName(v.name);
+  if (!id || !name) return null;
+  return { id, name };
 }
 
 /** Parse a backup file, accepting both the current version and older `{ items }` files. */
@@ -84,5 +95,13 @@ export function parseBackup(text: string): ParsedBackup {
     }
   }
 
-  return { items: [...items.values()], eps: [...eps.values()] };
+  const folders = new Map<string, Folder>();
+  if (Array.isArray(raw.folders)) {
+    for (const entry of raw.folders) {
+      const folder = parseFolder(entry);
+      if (folder && !folders.has(folder.id)) folders.set(folder.id, folder);
+    }
+  }
+
+  return { items: [...items.values()], eps: [...eps.values()], folders: [...folders.values()] };
 }

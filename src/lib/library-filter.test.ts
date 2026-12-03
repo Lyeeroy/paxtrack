@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  countByFolder,
   countByStatus,
+  filterByFolder,
   filterLibraryItems,
   itemActivity,
   matchesTypeFilter,
@@ -131,4 +133,41 @@ test("sortLibraryItems prioritizes items with aired backlog then most recent act
     sortLibraryItems([caughtUpRecent, backlogOlder, backlogNewer], eps, today).map((i) => i.id),
     ["tv-3", "tv-2", "tv-1"],
   );
+  assert.deepEqual(
+    sortLibraryItems([caughtUpRecent, backlogOlder, backlogNewer], eps, today, "recent").map((i) => i.id),
+    ["tv-1", "tv-3", "tv-2"],
+  );
+  assert.deepEqual(
+    sortLibraryItems([caughtUpRecent, backlogOlder, backlogNewer], eps, today, "added").map((i) => i.id),
+    ["tv-3", "tv-2", "tv-1"],
+  );
+  assert.deepEqual(
+    sortLibraryItems([caughtUpRecent, backlogOlder, backlogNewer], eps, today, "title").map((i) => i.id),
+    ["tv-1", "tv-3", "tv-2"],
+  );
+});
+
+test("filterByFolder and countByFolder scope Library self-folder vs custom folders", () => {
+  const folders = [
+    { id: "f1", name: "Favorites" },
+    { id: "f2", name: "Weekend" },
+  ];
+  const valid = new Set(folders.map((f) => f.id));
+  const items = [
+    makeItem({ id: "tv-1", title: "Root", status: "watching" }),
+    makeItem({ id: "tv-2", title: "Fav Watching", status: "watching", folderId: "f1" }),
+    makeItem({ id: "tv-3", title: "Fav Planned", status: "planned", folderId: "f1" }),
+    makeItem({ id: "tv-4", title: "Orphaned", status: "watching", folderId: "missing" }),
+  ];
+
+  assert.deepEqual(
+    filterByFolder(items, null, valid).map((i) => i.id),
+    ["tv-1", "tv-4"],
+  );
+  assert.deepEqual(
+    filterByFolder(items, "f1", valid).map((i) => i.id),
+    ["tv-2", "tv-3"],
+  );
+  assert.deepEqual(countByFolder(items, folders, "watching"), { f1: 1, f2: 0 });
+  assert.deepEqual(countByFolder(items, folders, "planned"), { f1: 1, f2: 0 });
 });

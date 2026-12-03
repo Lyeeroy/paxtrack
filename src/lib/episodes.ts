@@ -41,6 +41,8 @@ export interface Stats {
   progress: number; // 0..1
   /** next aired, unwatched episode */
   next: Ep | null;
+  /** last watched episode in broadcast order */
+  lastWatched: Ep | null;
   /** next episode that has not aired yet */
   upcoming: Ep | null;
   /** number of aired and unwatched episodes */
@@ -66,6 +68,7 @@ export function statsFor(item: Item, data: EpData | undefined, today = todayStr(
       total: 1,
       progress: w,
       next: null,
+      lastWatched: null,
       upcoming: null,
       backlog: released && !w ? 1 : 0,
     };
@@ -81,11 +84,14 @@ export function statsFor(item: Item, data: EpData | undefined, today = todayStr(
   }
   let watched = 0;
   let next: Ep | null = null;
+  let lastWatched: Ep | null = null;
   let backlog = 0;
   for (let i = 0; i < eps.length; i++) {
     const w = !!item.watched[eps[i].key];
-    if (w) watched++;
-    else if (i <= last) {
+    if (w) {
+      watched++;
+      lastWatched = eps[i];
+    } else if (i <= last) {
       backlog++;
       if (!next) next = eps[i];
     }
@@ -99,6 +105,7 @@ export function statsFor(item: Item, data: EpData | undefined, today = todayStr(
     total: eps.length,
     progress: denom ? Math.min(1, watched / denom) : 0,
     next,
+    lastWatched,
     upcoming,
     backlog,
   };

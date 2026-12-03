@@ -13,6 +13,11 @@ export function byId(items: Item[]): Map<string, Item> {
   return new Map(items.map((i) => [i.id, i]));
 }
 
+export interface Folder {
+  id: string;
+  name: string;
+}
+
 export interface Item {
   id: string; // `${type}-${tmdbId}`
   tmdbId: number;
@@ -21,6 +26,8 @@ export interface Item {
   poster: string | null;
   anime: boolean;
   status: Status;
+  /** Optional custom library folder id; omitted means the default Library. */
+  folderId?: string;
   /** "1x5" -> watched timestamp (ms). Movies use the key "m". */
   watched: Record<string, number>;
   releaseDate?: string | null;
@@ -53,7 +60,7 @@ export interface CastMember {
   profile: string | null;
 }
 
-/** Provider names for one region, used by the info drawer's "Where to watch" page. */
+/** Provider names for one region, shown in the info drawer's Info & streaming page. */
 export interface WatchInfo {
   country: string;
   link: string | null;
@@ -88,6 +95,7 @@ export interface TitlePayload {
   cast?: CastMember[];
   watch?: WatchInfo | null;
   gallery?: GalleryImage[];
+  similar?: SearchResult[];
   seasons: EpData["seasons"];
 }
 
@@ -97,4 +105,5 @@ export interface Backup {
   exportedAt: string;
   items: Item[];
   eps: EpData[];
+  folders?: Folder[];
 }

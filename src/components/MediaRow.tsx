@@ -10,7 +10,17 @@ import { useTapAgain } from "./useTapAgain";
 import { IconPlus, Poster, TypeTag } from "./ui";
 
 /** A searchable title row: the poster/name rolls out and four statuses roll in, in place. */
-function MediaRow({ result, have, onOpen }: { result: SearchResult; have?: Item; onOpen: (id: string, preview?: Item) => void }) {
+function MediaRow({
+  result,
+  have,
+  onOpen,
+  surface = "page",
+}: {
+  result: SearchResult;
+  have?: Item;
+  onOpen: (id: string, preview?: Item) => void;
+  surface?: "page" | "drawer";
+}) {
   const [expanded, setExpanded] = useState(false);
   const { armed: confirmStatus, arm, disarm } = useTapAgain<Status>();
   const id = itemId(result.type, result.tmdbId);
@@ -98,7 +108,9 @@ function MediaRow({ result, have, onOpen }: { result: SearchResult; have?: Item;
                       ? "bg-danger/15 text-danger"
                       : have && !have.deleted && have.status === s.id
                         ? "bg-accent/15 text-accent"
-                        : "bg-surface text-dim active:bg-raised"
+                        : surface === "drawer"
+                          ? "bg-raised text-dim active:bg-line"
+                          : "bg-surface text-dim active:bg-raised"
                   }`}
                 >
                   {armed ? "Tap again" : s.label}

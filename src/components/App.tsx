@@ -358,7 +358,7 @@ export default function App() {
                 >
                   {mounted.includes(id) ? (
                     id === "library" ? (
-                      <MemoLibrary items={items} eps={eps} onOpen={open} goSearch={goSearch} />
+                      <MemoLibrary items={items} eps={eps} onOpen={open} goSearch={goSearch} scrollRef={libraryScroll} />
                     ) : id === "upcoming" ? (
                       <MemoUpcoming items={items} eps={eps} onOpen={open} />
                     ) : id === "search" ? (
@@ -397,9 +397,11 @@ export default function App() {
           key={detail.id}
           item={detail}
           data={eps[detail.id]}
+          items={items}
           infoOpen={infoOpen}
           onOpenInfo={openInfo}
           onCloseInfo={closeInfo}
+          onOpen={open}
           onClose={close}
           onUntrack={untrack}
         />

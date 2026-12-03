@@ -1,6 +1,7 @@
 import { useExternalStore } from "./external-store";
 import { idbClear, idbFlush, idbGetAll, idbPut, idbPutIfNewer, idbPutMany } from "./idb";
 import { flatEps, statsFor, todayStr } from "./episodes";
+import { getFolders, resetFolders } from "./folders";
 import { itemId, type Backup, type EpData, type Item, type SearchResult, type Status, type TitlePayload } from "./types";
 
 export interface Snapshot {
@@ -101,6 +102,7 @@ export async function resetLocalData() {
   await Promise.all([idbClear("items"), idbClear("eps"), idbClear("kv")]);
   items.clear();
   epsObj = {};
+  resetFolders();
   snap = { items: [], eps: {}, ready: true };
   listeners.forEach((l) => l());
 }
@@ -144,11 +146,13 @@ export function allEpsRaw(): EpData[] {
 }
 
 export function createBackup(): Backup {
+  const currentFolders = getFolders();
   return {
     version: 1,
     exportedAt: new Date().toISOString(),
     items: allItemsRaw().filter((i) => !i.deleted),
     eps: allEpsRaw(),
+    ...(currentFolders.length ? { folders: currentFolders } : {}),
   };
 }
 
@@ -318,7 +322,12 @@ export function addItem(r: SearchResult, status: Status): Item {
   const existing = items.get(id);
   const now = Date.now();
   const item: Item = existing
-    ? { ...existing, deleted: false, status }
+    ? {
+        ...existing,
+        deleted: false,
+        status,
+        ...(existing.deleted ? { folderId: undefined } : {}),
+      }
     : {
         id,
         tmdbId: r.tmdbId,
@@ -343,7 +352,7 @@ export function removeItem(id: string) {
     emit();
     return;
   }
-  commit({ ...item, deleted: true, watched: {} });
+  commit({ ...item, deleted: true, watched: {}, folderId: undefined });
 }
 
 export function setStatus(id: string, status: Status) {
@@ -351,11 +360,45 @@ export function setStatus(id: string, status: Status) {
   if (!item) return;
   // Tapping a status in a preview or on a removed title adds it back.
   if (item.preview || item.deleted) {
-    commit({ ...item, deleted: false, preview: undefined, status });
+    commit({ ...item, deleted: false, preview: undefined, status, folderId: undefined });
     return;
   }
   if (item.status === status) return;
   commit({ ...item, status });
+}
+
+export function setItemFolder(id: string, folderId: string | undefined) {
+  const item = items.get(id);
+  if (!item || item.preview || item.deleted) return;
+  const nextFolderId = folderId || undefined;
+  if (item.folderId === nextFolderId) return;
+  const next = { ...item };
+  if (nextFolderId) next.folderId = nextFolderId;
+  else delete next.folderId;
+  commit(next);
+}
+
+/** Move all items out of a deleted folder back into the default Library. */
+export function clearItemsFolder(folderId: string): string[] {
+  const affected: string[] = [];
+  for (const item of items.values()) {
+    if (!item.deleted && !item.preview && item.folderId === folderId) {
+      affected.push(item.id);
+      const next = { ...item };
+      delete next.folderId;
+      commit(next);
+    }
+  }
+  return affected;
+}
+
+export function restoreItemsFolder(itemIds: readonly string[], folderId: string) {
+  for (const id of itemIds) {
+    const item = items.get(id);
+    if (item && !item.deleted && !item.preview && !item.folderId) {
+      commit({ ...item, folderId });
+    }
+  }
 }
 
 function withAutoStatus(item: Item): Item {
