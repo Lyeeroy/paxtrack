@@ -16,16 +16,26 @@ const KEY = "tracker:discover-filter-history";
 const MAX_UNSTARRED = 8;
 const EMPTY: DiscoverHistoryEntry[] = [];
 
+const MAX_LABEL_LEN = 80;
+
 export interface DiscoverHistoryEntry {
   /** Stable key of the filter set, so a repeat use moves the same entry up. */
   id: string;
   filters: DiscoverFilters;
   starred: boolean;
   usedAt: number;
+  /** Optional user-defined name for saved/history filter sets. */
+  label?: string;
 }
 
 let entries: DiscoverHistoryEntry[] | null = null;
 const listeners = new Set<() => void>();
+
+function normalizeLabel(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim().slice(0, MAX_LABEL_LEN);
+  return trimmed || undefined;
+}
 
 function load(): DiscoverHistoryEntry[] {
   const seen = new Set<string>();
@@ -49,11 +59,13 @@ function load(): DiscoverHistoryEntry[] {
       const id = discoverCacheKey(f);
       if (seen.has(id)) return null;
       seen.add(id);
+      const label = normalizeLabel(saved.label);
       return {
         id,
         filters: f,
         starred: saved.starred === true,
         usedAt: Number(saved.usedAt) || 0,
+        ...(label ? { label } : {}),
       };
     },
     EMPTY,
@@ -98,13 +110,22 @@ export function recordDiscoverFilters(filters: DiscoverFilters) {
   const id = discoverCacheKey(f);
   const now = Date.now();
   const current = snapshot();
+  const existing = current.find((e) => e.id === id);
   const starred = current.filter((e) => e.starred);
   const recent = current.filter((e) => !e.starred && e.id !== id).slice(0, MAX_UNSTARRED - 1);
   const kept = starred.filter((e) => e.id !== id);
   commit(
-    [{ id, filters: f, starred: current.find((e) => e.id === id)?.starred ?? false, usedAt: now }, ...kept, ...recent].sort(
-      (a, b) => b.usedAt - a.usedAt,
-    ),
+    [
+      {
+        id,
+        filters: f,
+        starred: existing?.starred ?? false,
+        usedAt: now,
+        ...(existing?.label ? { label: existing.label } : {}),
+      },
+      ...kept,
+      ...recent,
+    ].sort((a, b) => b.usedAt - a.usedAt),
   );
 }
 
@@ -112,8 +133,43 @@ export function toggleDiscoverHistoryStar(id: string) {
   commit(snapshot().map((e) => (e.id === id ? { ...e, starred: !e.starred } : e)));
 }
 
-export function clearDiscoverHistory() {
-  commit([]);
+export function renameDiscoverHistoryEntry(id: string, label: string) {
+  const nextLabel = normalizeLabel(label);
+  commit(
+    snapshot().map((e) => {
+      if (e.id !== id) return e;
+      if (nextLabel) return { ...e, label: nextLabel };
+      const rest = { ...e };
+      delete rest.label;
+      return rest;
+    }),
+  );
+}
+
+export function removeDiscoverHistoryEntry(id: string): DiscoverHistoryEntry | null {
+  const current = snapshot();
+  const target = current.find((e) => e.id === id) ?? null;
+  if (!target) return null;
+  commit(current.filter((e) => e.id !== id));
+  return target;
+}
+
+export function restoreDiscoverHistoryEntries(items: DiscoverHistoryEntry[]) {
+  if (!items.length) return;
+  const current = snapshot();
+  const existingIds = new Set(current.map((e) => e.id));
+  const additions = items.filter((e) => !existingIds.has(e.id));
+  if (!additions.length) return;
+  commit([...current, ...additions].sort((a, b) => b.usedAt - a.usedAt));
+}
+
+/** Clears recent (unstarred) entries while keeping all starred entries intact. */
+export function clearDiscoverHistory(): DiscoverHistoryEntry[] {
+  const current = snapshot();
+  const removed = current.filter((e) => !e.starred);
+  if (!removed.length) return [];
+  commit(current.filter((e) => e.starred));
+  return removed;
 }
 
 /** One-line summary for a history row, e.g. "Movies · Action · Netflix · English · 7+ · 2020–2024". */

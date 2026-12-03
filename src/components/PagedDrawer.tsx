@@ -58,6 +58,7 @@ export default function PagedDrawer<T extends string>({
 }) {
   const pager = useRef<HTMLDivElement | null>(null);
   const jumping = useRef(false);
+  const jumpCleanup = useRef<(() => void) | null>(null);
   const closing = useRef(false);
   const [expanded, setExpanded] = useState(false);
   const [prevOpen, setPrevOpen] = useState(open);
@@ -69,9 +70,34 @@ export default function PagedDrawer<T extends string>({
   useEffect(() => {
     if (open) {
       closing.current = false;
+      jumpCleanup.current?.();
+      jumpCleanup.current = null;
+      jumping.current = false;
       if (pager.current) pager.current.scrollLeft = 0;
     }
+    return () => {
+      jumpCleanup.current?.();
+      jumpCleanup.current = null;
+      jumping.current = false;
+    };
   }, [open]);
+
+  useEffect(() => {
+    if (!open || jumping.current) return;
+    const vp = pager.current;
+    const index = pages.findIndex((entry) => entry.id === page);
+    if (!vp || index < 0 || vp.clientWidth <= 0) return;
+    if (snapIndex(vp, pages.length) === index) return;
+    jumpCleanup.current?.();
+    jumping.current = true;
+    let settled = false;
+    const cleanup = snapJump(vp, "[data-snap-page]", index * vp.clientWidth, () => {
+      settled = true;
+      jumping.current = false;
+      jumpCleanup.current = null;
+    });
+    if (!settled) jumpCleanup.current = cleanup;
+  }, [open, page, pages]);
 
   const onScroll = () => {
     const vp = pager.current;
@@ -85,10 +111,15 @@ export default function PagedDrawer<T extends string>({
     const vp = pager.current;
     const index = pages.findIndex((entry) => entry.id === id);
     if (vp && index >= 0 && vp.clientWidth > 0) {
+      jumpCleanup.current?.();
       jumping.current = true;
-      snapJump(vp, "[data-snap-page]", index * vp.clientWidth, () => {
+      let settled = false;
+      const cleanup = snapJump(vp, "[data-snap-page]", index * vp.clientWidth, () => {
+        settled = true;
         jumping.current = false;
+        jumpCleanup.current = null;
       });
+      if (!settled) jumpCleanup.current = cleanup;
     }
     onPageChange(id);
   };

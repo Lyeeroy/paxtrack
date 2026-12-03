@@ -10,7 +10,16 @@ import {
   regionFromTag,
   tmdbDiscoverParams,
 } from "./discover";
-import { describeDiscoverFilters } from "./filter-history";
+import {
+  clearDiscoverHistory,
+  describeDiscoverFilters,
+  recordDiscoverFilters,
+  removeDiscoverHistoryEntry,
+  renameDiscoverHistoryEntry,
+  restoreDiscoverHistoryEntries,
+  toggleDiscoverHistoryStar,
+  useDiscoverFilterHistory,
+} from "./filter-history";
 
 test("regionFromTag resolves explicit and maximized regions with US fallback", () => {
   assert.equal(regionFromTag("cs-CZ"), "CZ");
@@ -112,4 +121,37 @@ test("discoverCacheKey, discoverQuery, and tmdbDiscoverParams include watch prov
     describeDiscoverFilters(cz),
     "Movies · Netflix / Max (CZ)",
   );
+});
+
+test("filter history clear preserves starred entries and supports single-row edit/remove/restore", () => {
+  // Exercise the in-memory store without a DOM by driving the module functions directly.
+  const first = normalizeFilters({ ...DEFAULT_DISCOVER_FILTERS, type: "tv", minRating: 8 });
+  const second = normalizeFilters({ ...DEFAULT_DISCOVER_FILTERS, type: "movie", minRating: 7 });
+  const firstKey = discoverCacheKey(first);
+  const secondKey = discoverCacheKey(second);
+
+  recordDiscoverFilters(first);
+  recordDiscoverFilters(second);
+  toggleDiscoverHistoryStar(firstKey);
+  renameDiscoverHistoryEntry(firstKey, "  Top TV Picks  ");
+
+  const cleared = clearDiscoverHistory();
+  assert.equal(cleared.length, 1);
+  assert.equal(cleared[0].id, secondKey);
+
+  // Restore unstarred entry, then remove a specific starred entry and verify undo restore.
+  restoreDiscoverHistoryEntries(cleared);
+  const removedStarred = removeDiscoverHistoryEntry(firstKey);
+  assert.ok(removedStarred);
+  assert.equal(removedStarred.label, "Top TV Picks");
+  assert.equal(removedStarred.starred, true);
+
+  restoreDiscoverHistoryEntries([removedStarred]);
+  const clearedAgain = clearDiscoverHistory();
+  assert.equal(clearedAgain.length, 1);
+  assert.equal(clearedAgain[0].id, secondKey);
+
+  // Clean up remaining starred entry for test isolation.
+  assert.ok(removeDiscoverHistoryEntry(firstKey));
+  assert.equal(typeof useDiscoverFilterHistory, "function");
 });

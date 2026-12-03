@@ -5,6 +5,7 @@ import {
   activeFilterCount,
   DEFAULT_DISCOVER_FILTERS,
   detectWatchRegion,
+  discoverCacheKey,
   FALLBACK_PROVIDERS,
   FALLBACK_REGIONS,
   GENRES,
@@ -22,24 +23,32 @@ import {
   clearDiscoverHistory,
   describeDiscoverFilters,
   recordDiscoverFilters,
+  removeDiscoverHistoryEntry,
+  renameDiscoverHistoryEntry,
+  restoreDiscoverHistoryEntries,
   toggleDiscoverHistoryStar,
   useDiscoverFilterHistory,
+  type DiscoverHistoryEntry,
 } from "@/lib/filter-history";
-import { haptic } from "@/lib/toast";
+import { haptic, showToast } from "@/lib/toast";
 import type { MediaType } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
   Empty,
   IconCheck,
+  IconClose,
   IconFilterList,
   IconHistory,
+  IconPencil,
+  IconStar,
   IconWatch,
   posterUrl,
   SectionHeading,
+  SwipeRow,
 } from "@/components/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Star, XIcon } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import PagedDrawer, { type PagedDrawerPage } from "./PagedDrawer";
 import {
   FilterCombobox,
@@ -178,6 +187,173 @@ function ProviderLogo({ path, label }: { path: string | null; label: string }) {
   );
 }
 
+function HistoryRow({
+  entry,
+  isActive,
+  onApply,
+  onToggleStar,
+  onRemove,
+}: {
+  entry: DiscoverHistoryEntry;
+  isActive: boolean;
+  onApply: () => void;
+  onToggleStar: () => void;
+  onRemove: () => void;
+}) {
+  const summary = describeDiscoverFilters(entry.filters);
+  return (
+    <li className="border-b border-line/60 last:border-0">
+      <SwipeRow
+        contentClassName="bg-surface"
+        leftTone="danger"
+        onSwipeLeft={onRemove}
+        leftLabel="Remove"
+        onSwipeRight={onToggleStar}
+        rightLabel={entry.starred ? "Unstar" : "Star"}
+      >
+        <div className="flex items-center gap-1 py-0.5">
+          <Button
+            variant="ghost"
+            type="button"
+            onClick={onApply}
+            className="flex h-auto min-h-[52px] min-w-0 flex-1 flex-col items-start gap-0 whitespace-normal rounded-none px-0 py-2 text-left font-normal hover:bg-transparent active:opacity-80"
+          >
+            {entry.label ? (
+              <>
+                <span className="w-full truncate text-[15px] font-medium leading-snug text-fg">
+                  {entry.label}
+                </span>
+                <span className="mt-0.5 w-full break-words text-xs leading-snug text-dim">
+                  {summary}
+                </span>
+              </>
+            ) : (
+              <span className="w-full break-words text-[14px] leading-snug text-fg">
+                {summary}
+              </span>
+            )}
+            <span className="mt-0.5 flex items-center gap-1.5 text-[11px] text-faint">
+              {isActive ? <span className="font-medium text-accent">Active</span> : null}
+              {isActive ? <span aria-hidden="true">·</span> : null}
+              <span>{entry.starred ? "Starred" : "Recent"}</span>
+            </span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            type="button"
+            onClick={onToggleStar}
+            aria-label={entry.starred ? "Unstar filter" : "Star filter"}
+            aria-pressed={entry.starred}
+            className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
+          >
+            <IconStar className={cn("size-5", entry.starred && "fill-accent text-accent")} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            type="button"
+            onClick={onRemove}
+            aria-label="Remove from history"
+            className="size-11 shrink-0 rounded-full text-faint hover:bg-transparent hover:text-danger active:bg-raised active:text-danger"
+          >
+            <IconClose className="size-4" />
+          </Button>
+        </div>
+      </SwipeRow>
+    </li>
+  );
+}
+
+function HistoryEditRow({
+  entry,
+  onEditFilters,
+  onToggleStar,
+  onRemove,
+}: {
+  entry: DiscoverHistoryEntry;
+  onEditFilters: () => void;
+  onToggleStar: () => void;
+  onRemove: () => void;
+}) {
+  const [draft, setDraft] = useState(entry.label ?? "");
+  const summary = describeDiscoverFilters(entry.filters);
+
+  return (
+    <li className="flex flex-col gap-2 border-b border-line/60 py-3 last:border-0">
+      <div className="flex items-center gap-2">
+        <label className="flex h-11 min-w-0 flex-1 items-center gap-1 overflow-hidden rounded-xl bg-raised px-3 focus-within:ring-1 focus-within:ring-accent/60">
+          <Input
+            type="text"
+            value={draft}
+            maxLength={80}
+            onChange={(e) => {
+              const next = e.target.value;
+              setDraft(next);
+              renameDiscoverHistoryEntry(entry.id, next);
+            }}
+            onBlur={() => setDraft((d) => d.trim())}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+            }}
+            placeholder="Name this filter set"
+            aria-label="Filter set name"
+            className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 py-0 text-[16px] text-fg outline-none placeholder:text-faint focus-visible:border-transparent focus-visible:ring-0 md:text-[16px] dark:bg-transparent"
+          />
+          {draft ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              type="button"
+              onClick={() => {
+                setDraft("");
+                renameDiscoverHistoryEntry(entry.id, "");
+              }}
+              aria-label="Clear filter name"
+              className="-mr-2 size-9 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-surface"
+            >
+              <IconClose className="size-4" />
+            </Button>
+          ) : null}
+        </label>
+        <Button
+          variant="ghost"
+          size="icon"
+          type="button"
+          onClick={onToggleStar}
+          aria-label={entry.starred ? "Unstar filter" : "Star filter"}
+          aria-pressed={entry.starred}
+          className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
+        >
+          <IconStar className={cn("size-5", entry.starred && "fill-accent text-accent")} />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          type="button"
+          onClick={onRemove}
+          aria-label="Remove from history"
+          className="size-11 shrink-0 rounded-full text-danger/80 hover:bg-transparent hover:text-danger active:bg-danger/15"
+        >
+          <IconClose className="size-4" />
+        </Button>
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 flex-1 break-words text-xs leading-snug text-dim">{summary}</p>
+        <Button
+          variant="ghost"
+          type="button"
+          onClick={onEditFilters}
+          className="h-9 shrink-0 gap-1.5 rounded-full border border-line bg-raised px-3 text-xs font-medium text-fg hover:bg-raised active:scale-95"
+        >
+          <IconPencil className="size-3.5 text-accent" />
+          Edit filters
+        </Button>
+      </div>
+    </li>
+  );
+}
+
 /**
  * Discover filter drawer modeled after InfoDrawer: an expandable bottom sheet
  * with a native horizontal scroll-snap pager and a floating NavCapsule tab bar
@@ -195,19 +371,27 @@ export function DiscoverFilterSheet({
   onChange: (f: DiscoverFilters) => void;
 }) {
   const [page, setPage] = useState<Page>("filters");
+  const [editingHistory, setEditingHistory] = useState(false);
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
     setPrevOpen(open);
-    if (open) setPage("filters");
+    if (open) {
+      setPage("filters");
+      setEditingHistory(false);
+    }
   }
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const history = useDiscoverFilterHistory();
+  const isEditingHistory = editingHistory && history.length > 0;
   const preferredRegion = usePreferredRegion();
   const activeRegion = filters.watchRegion || preferredRegion;
   const activeType: MediaType = filters.type || "tv";
   const providerScope: ProviderScope = filters.type || "all";
   const set = (patch: Partial<DiscoverFilters>) => onChange(normalizeFilters({ ...filters, ...patch }));
   const count = activeFilterCount(filters);
+  const currentFilterKey = count > 0 ? discoverCacheKey(filters) : "";
+  const starredHistory = useMemo(() => history.filter((e) => e.starred), [history]);
+  const recentHistory = useMemo(() => history.filter((e) => !e.starred), [history]);
 
   useEffect(() => {
     if (!open) return;
@@ -231,6 +415,33 @@ export function DiscoverFilterSheet({
     onChange(f);
     recordDiscoverFilters(f);
     onClose();
+  };
+
+  const editHistoryFilters = (f: DiscoverFilters) => {
+    haptic(8);
+    if (f.watchRegion) updatePreferredRegion(f.watchRegion);
+    onChange(f);
+    setEditingHistory(false);
+    setPage("filters");
+  };
+
+  const toggleHistoryStar = (id: string) => {
+    haptic(8);
+    toggleDiscoverHistoryStar(id);
+  };
+
+  const removeHistoryRow = (id: string) => {
+    const removed = removeDiscoverHistoryEntry(id);
+    if (!removed) return;
+    haptic(8);
+    showToast("Removed from history", () => restoreDiscoverHistoryEntries([removed]));
+  };
+
+  const clearUnstarredHistory = () => {
+    const removed = clearDiscoverHistory();
+    if (!removed.length) return;
+    haptic(8);
+    showToast(`Cleared ${removed.length} recent`, () => restoreDiscoverHistoryEntries(removed));
   };
 
   const genreOptions = useMemo<FilterOption<string>[]>(
@@ -270,7 +481,9 @@ export function DiscoverFilterSheet({
   const typeBadge = filters.type === "tv" ? "TV" : filters.type === "movie" ? "Movies" : "TV & Movies";
   const description =
     page === "history"
-      ? "Tap an entry to apply it"
+      ? isEditingHistory
+        ? "Name a set, load it into Filters, or remove rows"
+        : "Tap to apply · swipe left to remove"
       : page === "streaming"
         ? filters.providers.length
           ? `${filters.providers.length} platform${filters.providers.length === 1 ? "" : "s"} · ${typeBadge} · ${activeRegionLabel}`
@@ -406,7 +619,7 @@ export function DiscoverFilterSheet({
                         />
                       }
                     >
-                      <XIcon className="size-3" />
+                      <IconClose className="size-3" />
                       Clear
                     </Badge>
                   ) : null}
@@ -448,56 +661,86 @@ export function DiscoverFilterSheet({
           );
         }
 
+        const historySummary = [
+          starredHistory.length ? `${starredHistory.length} starred` : "",
+          recentHistory.length ? `${recentHistory.length} recent` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+
+        const renderHistoryGroup = (items: DiscoverHistoryEntry[], heading: string, topSpace: boolean) =>
+          items.length ? (
+            <section className={topSpace ? "pt-4" : undefined}>
+              <SectionHeading className="pb-1">{heading}</SectionHeading>
+              <ul>
+                {items.map((entry) =>
+                  isEditingHistory ? (
+                    <HistoryEditRow
+                      key={entry.id}
+                      entry={entry}
+                      onEditFilters={() => editHistoryFilters(entry.filters)}
+                      onToggleStar={() => toggleHistoryStar(entry.id)}
+                      onRemove={() => removeHistoryRow(entry.id)}
+                    />
+                  ) : (
+                    <HistoryRow
+                      key={entry.id}
+                      entry={entry}
+                      isActive={entry.id === currentFilterKey}
+                      onApply={() => applyHistory(entry.filters)}
+                      onToggleStar={() => toggleHistoryStar(entry.id)}
+                      onRemove={() => removeHistoryRow(entry.id)}
+                    />
+                  ),
+                )}
+              </ul>
+            </section>
+          ) : null;
+
         return (
           <div className="flex min-h-full flex-col">
             {history.length ? (
               <>
                 <div className="flex items-center justify-between gap-2 pb-2">
-                  <SectionHeading>Recent filters</SectionHeading>
-                  <Badge
-                    variant="outline"
-                    render={
-                      <button
-                        type="button"
-                        onClick={clearDiscoverHistory}
-                        className="h-7 cursor-pointer gap-1 rounded-full border-line px-2.5 text-[11px] text-dim active:bg-raised hover:text-fg"
-                      />
-                    }
-                  >
-                    <XIcon className="size-3" />
-                    Clear history
-                  </Badge>
+                  <p className="min-w-0 truncate text-xs tabular-nums text-dim">{historySummary}</p>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      onClick={() => {
+                        haptic(8);
+                        setEditingHistory((v) => !v);
+                      }}
+                      aria-pressed={isEditingHistory}
+                      className={cn(
+                        "h-9 rounded-full px-3 text-xs font-medium",
+                        isEditingHistory
+                          ? "bg-fg text-black hover:bg-fg hover:text-black"
+                          : "border border-line bg-raised text-dim hover:bg-raised hover:text-fg",
+                      )}
+                    >
+                      {isEditingHistory ? "Done" : "Edit"}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      onClick={clearUnstarredHistory}
+                      disabled={recentHistory.length === 0}
+                      aria-label="Clear unstarred history"
+                      className="h-9 gap-1 rounded-full border border-line bg-raised px-3 text-xs font-normal text-dim hover:bg-raised hover:text-fg active:bg-line disabled:opacity-40"
+                    >
+                      <IconClose className="size-3.5" />
+                      Clear recent
+                    </Button>
+                  </div>
                 </div>
-                <ul className="divide-y divide-line/70">
-                  {history.map((entry) => (
-                    <li key={entry.id} className="flex items-center gap-1 border-b border-line/60 last:border-0">
-                      <Button
-                        variant="ghost"
-                        type="button"
-                        onClick={() => applyHistory(entry.filters)}
-                        className="flex h-auto min-h-[52px] min-w-0 flex-1 flex-col items-start gap-0 whitespace-normal rounded-none px-0 py-2 text-left font-normal hover:bg-transparent active:opacity-80"
-                      >
-                        <span className="w-full break-words text-[14px] leading-snug text-fg">
-                          {describeDiscoverFilters(entry.filters)}
-                        </span>
-                        <span className="mt-0.5 text-[11px] text-faint">
-                          {entry.starred ? "Starred" : "Recent"}
-                        </span>
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        type="button"
-                        onClick={() => toggleDiscoverHistoryStar(entry.id)}
-                        aria-label={entry.starred ? "Unstar filter" : "Star filter"}
-                        aria-pressed={entry.starred}
-                        className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
-                      >
-                        <Star className={cn("size-5", entry.starred && "fill-accent text-accent")} />
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
+                {renderHistoryGroup(starredHistory, "Starred", false)}
+                {renderHistoryGroup(recentHistory, "Recent", starredHistory.length > 0)}
+                {!isEditingHistory ? (
+                  <p className="px-2 pt-4 text-center text-[11px] text-faint">
+                    Swipe ← to remove · → to star
+                  </p>
+                ) : null}
               </>
             ) : (
               <Empty

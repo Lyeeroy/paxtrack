@@ -43,6 +43,8 @@ import {
   ExternalLink,
   Images,
   ArrowLeftRight,
+  Pencil,
+  Star,
 } from "lucide-react";
 
 type IconProps = { className?: string };
@@ -75,6 +77,8 @@ export const IconExpandUp = appIcon(ChevronUp);
 export const IconExpandDown = appIcon(ChevronDown);
 export const IconExternal = appIcon(ExternalLink);
 export const IconSwap = appIcon(ArrowLeftRight);
+export const IconPencil = appIcon(Pencil);
+export const IconStar = appIcon(Star);
 
 export function posterUrl(path: string | null, w: 92 | 154 | 185 = 154) {
   return path ? `https://image.tmdb.org/t/p/w${w}${path}` : null;
@@ -242,12 +246,16 @@ export function SwipeRow({
   onSwipeLeft,
   rightLabel,
   leftLabel,
+  leftTone = "warn",
+  contentClassName = "bg-black",
 }: {
   children: ReactNode;
   onSwipeRight?: () => void;
   onSwipeLeft?: () => void;
   rightLabel?: string;
   leftLabel?: string;
+  leftTone?: "warn" | "danger";
+  contentClassName?: string;
 }) {
   const content = useRef<HTMLDivElement>(null);
   const bgR = useRef<HTMLDivElement>(null);
@@ -317,20 +325,27 @@ export function SwipeRow({
   };
 
   return (
-    <div data-swipe className="relative overflow-hidden">
+    <div data-swipe data-base-ui-swipe-ignore="x" className="relative overflow-hidden">
       {onSwipeRight ? (
         <div ref={bgR} aria-hidden className="absolute inset-0 flex items-center bg-accent/15 px-5 text-sm font-medium text-accent opacity-0">
           {rightLabel}
         </div>
       ) : null}
       {onSwipeLeft ? (
-        <div ref={bgL} aria-hidden className="absolute inset-0 flex items-center justify-end bg-warn/15 px-5 text-sm font-medium text-warn opacity-0">
+        <div
+          ref={bgL}
+          aria-hidden
+          className={cn(
+            "absolute inset-0 flex items-center justify-end px-5 text-sm font-medium opacity-0",
+            leftTone === "danger" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn",
+          )}
+        >
           {leftLabel}
         </div>
       ) : null}
       <div
         ref={content}
-        className="swipe-y relative select-none bg-black"
+        className={cn("swipe-y relative select-none", contentClassName)}
         onDragStart={(e) => e.preventDefault()}
         onClickCapture={(e) => {
           if (st.current.dragged) {
