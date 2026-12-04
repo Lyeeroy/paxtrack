@@ -1,31 +1,40 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Empty, SectionHeading, SkeletonRows } from "@/components/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Separator } from "@/components/ui/separator";
 import {
   DEFAULT_TEMPLATE,
   MAX_LINK_NAME_LEN,
   TEMPLATE_TOKENS,
   addCustomLink,
   expandTemplate,
+  exportCustomLinks,
+  getCustomLinks,
   imdbUrl,
+  importCustomLinks,
+  moveCustomLink,
+  parseCustomLinksImport,
   removeCustomLink,
   restoreCustomLink,
+  saveCustomLinks,
   tmdbUrl,
   traktUrl,
   updateCustomLink,
   useCustomLinks,
   type CustomLink,
+  type CustomLinkExportFormat,
   type LinkContext,
 } from "@/lib/links";
 import type { TitleInfo } from "@/lib/refresh";
 import { haptic, showToast } from "@/lib/toast";
 import { byId, itemId, type Item } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { FilterToggle, type FilterOption } from "./FilterControls";
 import GalleryPage from "./Gallery";
 import MediaRow from "./MediaRow";
 import PagedDrawer, { type PagedDrawerPage } from "./PagedDrawer";
@@ -33,14 +42,23 @@ import {
   IconCast,
   IconClose,
   IconCopy,
+  IconDownload,
+  IconExpandDown,
+  IconExpandUp,
   IconExternal,
   IconGallery,
   IconInfo,
   IconLink,
   IconPencil,
   IconSimilar,
+  IconUpload,
   posterUrl,
 } from "./ui";
+
+const EXPORT_FORMATS: readonly FilterOption<CustomLinkExportFormat>[] = [
+  { value: "base64", label: "Base64" },
+  { value: "json", label: "JSON" },
+];
 
 type Page = "info" | "cast" | "gallery" | "similar" | "links";
 
@@ -256,6 +274,11 @@ function LinkRow({
   value,
   href,
   editing,
+  reordering,
+  isFirst,
+  isLast,
+  onMoveUp,
+  onMoveDown,
   onEdit,
   onRemove,
 }: {
@@ -263,9 +286,47 @@ function LinkRow({
   value?: string | null;
   href: string | null;
   editing?: boolean;
+  reordering?: boolean;
+  isFirst?: boolean;
+  isLast?: boolean;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
   onEdit?: () => void;
   onRemove?: () => void;
 }) {
+  if (reordering) {
+    return (
+      <div className="flex min-h-[52px] items-center gap-0.5 px-4 py-1.5">
+        <span className="min-w-0 flex-1 pr-2">
+          <span className="block truncate text-[15px] text-fg">{label}</span>
+          {value ? <span className="block truncate text-[11px] text-faint">{value}</span> : null}
+        </span>
+        <Button
+          variant="ghost"
+          size="icon"
+          type="button"
+          disabled={isFirst}
+          onClick={onMoveUp}
+          aria-label={`Move ${label} up`}
+          className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised disabled:opacity-30"
+        >
+          <IconExpandUp className="size-5" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          type="button"
+          disabled={isLast}
+          onClick={onMoveDown}
+          aria-label={`Move ${label} down`}
+          className="mr-[-8px] size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised disabled:opacity-30"
+        >
+          <IconExpandDown className="size-5" />
+        </Button>
+      </div>
+    );
+  }
+
   const body = (
     <>
       <span className="min-w-0 flex-1">
@@ -344,7 +405,9 @@ function LinksPage({
   onSubmit,
   onStartEdit,
   onCancelEdit,
+  onMoveLink,
   onRemoveLink,
+  onCopyText,
   customUrl,
   onCopy,
 }: {
@@ -359,15 +422,24 @@ function LinksPage({
   onSubmit: () => void;
   onStartEdit: (link: CustomLink) => void;
   onCancelEdit: () => void;
+  onMoveLink: (id: string, dir: -1 | 1) => void;
   onRemoveLink: (link: CustomLink) => void;
+  onCopyText: (text: string, success: string, failure: string) => Promise<void>;
   customUrl: string | null;
   onCopy: () => void;
 }) {
   const builderRef = useRef<HTMLDivElement | null>(null);
   const templateRef = useRef<HTMLTextAreaElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const selectionRef = useRef<{ start: number; end: number } | null>(null);
   const pendingCursorRef = useRef<number | null>(null);
+  const [reordering, setReordering] = useState(false);
+  const [showTransfer, setShowTransfer] = useState(false);
+  const [exportFormat, setExportFormat] = useState<CustomLinkExportFormat>("base64");
+  const [importText, setImportText] = useState("");
   const isEditing = editingId !== null;
+  const isReordering = reordering && customLinks.length > 1;
+  const rawLinks = customLinks.map((entry) => entry.link);
 
   useLayoutEffect(() => {
     const el = templateRef.current;
@@ -413,13 +485,220 @@ function LinksPage({
     });
   };
 
+  const handleCopyExport = () => {
+    if (!rawLinks.length) return;
+    const payload = exportCustomLinks(exportFormat, rawLinks);
+    const label = exportFormat === "base64" ? "Base64" : "JSON";
+    void onCopyText(payload, `${label} links copied`, "Could not copy exported links");
+  };
+
+  const handleDownloadExport = () => {
+    if (!rawLinks.length) return;
+    const payload = exportCustomLinks(exportFormat, rawLinks);
+    const isJson = exportFormat === "json";
+    const blob = new Blob([payload], { type: isJson ? "application/json" : "text/plain" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = isJson ? "tracker-links.json" : "tracker-links.txt";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    haptic(8);
+  };
+
+  const runImport = (text: string, clearInput: boolean) => {
+    try {
+      const parsed = parseCustomLinksImport(text);
+      const before = getCustomLinks();
+      const { added, skipped } = importCustomLinks(parsed);
+      if (!added) {
+        showToast("All links already saved");
+        return;
+      }
+      if (clearInput) setImportText("");
+      haptic(8);
+      const summary = skipped
+        ? `Imported ${added} link${added === 1 ? "" : "s"} · ${skipped} skipped`
+        : `Imported ${added} link${added === 1 ? "" : "s"}`;
+      showToast(summary, () => saveCustomLinks(before));
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not import links");
+    }
+  };
+
+  const handleImportFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      runImport(await file.text(), false);
+    } catch {
+      showToast("Could not read that file");
+    }
+  };
+
   return (
     <>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <SectionHeading>{isReordering ? "Reorder links" : "Links"}</SectionHeading>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {customLinks.length > 1 ? (
+            <Button
+              variant="ghost"
+              type="button"
+              onClick={() => {
+                haptic(8);
+                if (!isReordering && isEditing) onCancelEdit();
+                setReordering((v) => !v);
+              }}
+              aria-pressed={isReordering}
+              className={cn(
+                "h-8 rounded-full px-3 text-xs font-medium",
+                isReordering
+                  ? "bg-fg text-black hover:bg-fg hover:text-black"
+                  : "border border-line bg-raised text-dim hover:bg-raised hover:text-fg",
+              )}
+            >
+              {isReordering ? "Done" : "Reorder"}
+            </Button>
+          ) : null}
+          <Button
+            variant="ghost"
+            type="button"
+            onClick={() => {
+              haptic(8);
+              setShowTransfer((v) => !v);
+            }}
+            aria-pressed={showTransfer}
+            className={cn(
+              "h-8 rounded-full px-3 text-xs font-medium",
+              showTransfer
+                ? "bg-fg text-black hover:bg-fg hover:text-black"
+                : "border border-line bg-raised text-dim hover:bg-raised hover:text-fg",
+            )}
+          >
+            Import / Export
+          </Button>
+        </div>
+      </div>
+
+      {showTransfer ? (
+        <section aria-label="Import and export custom links" className="mb-4 rounded-2xl border border-line bg-surface p-4">
+          <div className="flex items-center justify-between gap-2">
+            <SectionHeading>Export</SectionHeading>
+            <span className="text-xs tabular-nums text-faint">
+              {rawLinks.length} {rawLinks.length === 1 ? "link" : "links"}
+            </span>
+          </div>
+          <div className="mt-2">
+            <FilterToggle
+              label="Export format"
+              value={exportFormat}
+              options={EXPORT_FORMATS}
+              onChange={(fmt) => {
+                haptic(8);
+                setExportFormat(fmt);
+              }}
+            />
+          </div>
+          <div className="mt-2.5 flex gap-2">
+            <Button
+              variant="ghost"
+              type="button"
+              disabled={!rawLinks.length}
+              onClick={handleCopyExport}
+              className="h-11 flex-1 gap-2 rounded-xl bg-raised px-3 text-[13px] font-medium text-fg hover:bg-raised active:opacity-80 disabled:text-faint disabled:opacity-60"
+            >
+              <IconCopy className="size-4" />
+              Copy {exportFormat === "base64" ? "Base64" : "JSON"}
+            </Button>
+            <Button
+              variant="ghost"
+              type="button"
+              disabled={!rawLinks.length}
+              onClick={handleDownloadExport}
+              aria-label={`Download ${exportFormat === "base64" ? "Base64" : "JSON"} file`}
+              className="h-11 shrink-0 gap-1.5 rounded-xl bg-raised px-4 text-[13px] font-medium text-dim hover:bg-raised hover:text-fg active:opacity-80 disabled:text-faint disabled:opacity-60"
+            >
+              <IconDownload className="size-4" />
+              File
+            </Button>
+          </div>
+          {!rawLinks.length ? (
+            <p className="mt-2 text-xs text-faint">Add at least one custom link below to export.</p>
+          ) : null}
+
+          <Separator className="my-4 bg-line/70" />
+
+          <div className="flex items-center justify-between gap-2">
+            <SectionHeading>Import</SectionHeading>
+            <Button
+              variant="ghost"
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="h-8 gap-1.5 rounded-full border border-line bg-raised px-3 text-xs font-normal text-dim hover:bg-raised hover:text-fg active:scale-95"
+            >
+              <IconUpload className="size-3.5" />
+              Choose file
+            </Button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".json,.txt,application/json,text/plain"
+              onChange={(e) => void handleImportFile(e)}
+              className="hidden"
+              aria-label="Import custom links file"
+            />
+          </div>
+          <textarea
+            rows={3}
+            value={importText}
+            onChange={(e) => setImportText(e.target.value)}
+            placeholder="Paste Base64 or JSON links here…"
+            aria-label="Paste Base64 or JSON custom links"
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            style={{ touchAction: "pan-y" }}
+            className="mt-2.5 min-h-[84px] max-h-40 w-full resize-none overflow-y-auto rounded-xl border border-line bg-raised px-3 py-2.5 text-[16px] leading-relaxed text-fg break-all outline-none placeholder:text-faint focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          />
+          <div className="mt-2.5 flex gap-2">
+            {importText ? (
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={() => setImportText("")}
+                className="h-11 shrink-0 rounded-xl bg-raised px-4 text-[13px] font-medium text-dim hover:bg-raised hover:text-fg active:opacity-80"
+              >
+                Clear
+              </Button>
+            ) : null}
+            <Button
+              variant="ghost"
+              type="button"
+              disabled={!importText.trim()}
+              onClick={() => runImport(importText, true)}
+              className={cn(
+                "flex h-11 flex-1 items-center justify-center rounded-xl text-[14px] font-semibold disabled:opacity-100",
+                importText.trim()
+                  ? "bg-accent text-black hover:bg-accent hover:text-black active:opacity-80"
+                  : "bg-raised font-normal text-dim hover:bg-raised hover:text-dim",
+              )}
+            >
+              Import
+            </Button>
+          </div>
+        </section>
+      ) : null}
+
       <div className="divide-y divide-line/60 overflow-hidden rounded-2xl bg-raised">
-        <LinkRow label="IMDb" value={info?.imdbId ?? null} href={imdbUrl(info?.imdbId)} />
-        <LinkRow label="Trakt" href={traktUrl(ctx)} />
-        <LinkRow label="TMDB" href={tmdbUrl(ctx)} />
-        {customLinks.map(({ link, url }) => {
+        {!isReordering ? (
+          <>
+            <LinkRow label="IMDb" value={info?.imdbId ?? null} href={imdbUrl(info?.imdbId)} />
+            <LinkRow label="Trakt" href={traktUrl(ctx)} />
+            <LinkRow label="TMDB" href={tmdbUrl(ctx)} />
+          </>
+        ) : null}
+        {customLinks.map(({ link, url }, index) => {
           const rowLabel = link.name || (url ? linkHost(url) : link.template);
           return (
             <LinkRow
@@ -428,6 +707,11 @@ function LinksPage({
               value={url ?? link.template}
               href={url}
               editing={editingId === link.id}
+              reordering={isReordering}
+              isFirst={index === 0}
+              isLast={index === customLinks.length - 1}
+              onMoveUp={() => onMoveLink(link.id, -1)}
+              onMoveDown={() => onMoveLink(link.id, 1)}
               onEdit={() => handleStartEdit(link)}
               onRemove={() => onRemoveLink(link)}
             />
@@ -638,7 +922,20 @@ export default function InfoDrawer({
 
   const copyText = async (text: string, success: string, failure: string) => {
     try {
-      await navigator.clipboard.writeText(text);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        ta.remove();
+        if (!ok) throw new Error("copy failed");
+      }
       showToast(success);
       haptic(8);
     } catch {
@@ -649,6 +946,11 @@ export default function InfoDrawer({
     if (customUrl) void copyText(customUrl, "Link copied", "Could not copy link");
   };
   const copyTitle = () => void copyText(item.title, "Title copied", "Could not copy title");
+
+  const moveLink = (id: string, dir: -1 | 1) => {
+    haptic(8);
+    moveCustomLink(id, dir);
+  };
 
   // Rows keep the template, not the expanded URL: every render re-expands it
   // with the title's current up-next season/episode.
@@ -748,6 +1050,7 @@ export default function InfoDrawer({
           ) : null}
           {id === "links" ? (
             <LinksPage
+              key={open ? "links-open" : "links-closed"}
               ctx={ctx}
               info={info}
               name={linkName}
@@ -759,7 +1062,9 @@ export default function InfoDrawer({
               onSubmit={submitLink}
               onStartEdit={startEdit}
               onCancelEdit={cancelEdit}
+              onMoveLink={moveLink}
               onRemoveLink={removeLink}
+              onCopyText={copyText}
               customUrl={customUrl}
               onCopy={copyUrl}
             />

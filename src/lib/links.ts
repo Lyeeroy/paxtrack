@@ -253,6 +253,140 @@ export function restoreCustomLink(link: CustomLink, index: number): void {
   commit(next, { touch: true });
 }
 
+export function moveCustomLink(id: string, dir: -1 | 1): void {
+  const current = getCustomLinks();
+  const index = current.findIndex((l) => l.id === id);
+  if (index < 0) return;
+  const target = index + dir;
+  if (target < 0 || target >= current.length) return;
+  const next = [...current];
+  const [moved] = next.splice(index, 1);
+  next.splice(target, 0, moved);
+  commit(next, { touch: true });
+}
+
+export type CustomLinkExportFormat = "json" | "base64";
+
+const MAX_IMPORT_CHARS = 512 * 1024;
+
+function encodeUtf8Base64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin);
+}
+
+function decodeUtf8Base64(b64: string): string {
+  const cleaned = b64.trim().replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
+  if (!cleaned || cleaned.length % 4 === 1) {
+    throw new Error("Invalid Base64 string.");
+  }
+  const padded = cleaned + "=".repeat((4 - (cleaned.length % 4)) % 4);
+  const bin = atob(padded);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+}
+
+export function exportCustomLinks(format: CustomLinkExportFormat, links: readonly CustomLink[] = getCustomLinks()): string {
+  const payload = links.map(({ name, template }) => (name ? { name, template } : { template }));
+  if (format === "json") {
+    return JSON.stringify(payload, null, 2);
+  }
+  return encodeUtf8Base64(JSON.stringify(payload));
+}
+
+export function parseCustomLinksImport(rawText: string): CustomLink[] {
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    throw new Error("Paste Base64 or JSON links, or choose a file.");
+  }
+  if (trimmed.length > MAX_IMPORT_CHARS) {
+    throw new Error("That import is too large.");
+  }
+
+  let parsed: unknown;
+  const looksLikeJson = trimmed.startsWith("[") || trimmed.startsWith("{");
+  if (looksLikeJson) {
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      throw new Error("Invalid JSON format.");
+    }
+  } else {
+    try {
+      const decoded = decodeUtf8Base64(trimmed);
+      parsed = JSON.parse(decoded);
+    } catch {
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch {
+        throw new Error("Invalid Base64 or JSON links.");
+      }
+    }
+  }
+
+  let rawList: unknown;
+  if (Array.isArray(parsed)) {
+    rawList = parsed;
+  } else if (parsed && typeof parsed === "object") {
+    const obj = parsed as { links?: unknown; customLinks?: unknown };
+    if (Array.isArray(obj.links)) rawList = obj.links;
+    else if (Array.isArray(obj.customLinks)) rawList = obj.customLinks;
+    else throw new Error("Expected a JSON array of custom links.");
+  } else {
+    throw new Error("Expected a JSON array of custom links.");
+  }
+
+  if (!Array.isArray(rawList) || rawList.length === 0) {
+    throw new Error("No links found in that import.");
+  }
+
+  const normalized = normalizeCustomLinks(rawList);
+  if (normalized.length === 0) {
+    throw new Error("No valid http(s) URL templates found.");
+  }
+  return normalized;
+}
+
+export function importCustomLinks(incoming: readonly CustomLink[]): { added: number; skipped: number } {
+  if (!incoming.length) return { added: 0, skipped: 0 };
+  const current = getCustomLinks();
+  const ids = new Set(current.map((l) => l.id));
+  const templates = new Set(current.map((l) => l.template));
+  const additions: CustomLink[] = [];
+  let skipped = 0;
+
+  for (const entry of incoming) {
+    if (current.length + additions.length >= MAX_CUSTOM_LINKS) {
+      skipped++;
+      continue;
+    }
+    const template = entry.template.trim();
+    if (!isValidLinkTemplate(template) || templates.has(template)) {
+      skipped++;
+      continue;
+    }
+    let id = entry.id;
+    while (!id || ids.has(id)) {
+      id = makeLinkId();
+    }
+    const name = normalizeLinkName(entry.name);
+    ids.add(id);
+    templates.add(template);
+    additions.push(name ? { id, template, name } : { id, template });
+  }
+
+  if (additions.length) {
+    commit([...current, ...additions], { touch: true });
+  }
+  return { added: additions.length, skipped };
+}
+
 /** Apply custom link templates pulled from the cloud (last-write-wins). Returns true if applied. */
 export function applyRemoteCustomLinks(raw: unknown, updatedAt: number): boolean {
   if (!Array.isArray(raw) || !Number.isFinite(updatedAt) || updatedAt <= 0) return false;
