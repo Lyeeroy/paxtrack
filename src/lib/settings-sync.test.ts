@@ -20,13 +20,19 @@ test("folders, custom links, and settings sync with LWW and zero remote-apply ec
     // 1. Local edits bump timestamps and notify change listeners.
     const f = createFolder("Sci-Fi");
     assert.equal(f.ok, true);
-    saveCustomLinks(["{tmdburl}", "javascript:alert(1)", "https://example.com/{name}"]);
+    saveCustomLinks(["{tmdburl}", "javascript:alert(1)", { id: "lnk_ex", template: "https://example.com/{name}", name: "Example" }]);
     setLibrarySort("recent");
     setLibraryEpisodeDisplay("last");
     savePreferredWatchRegion("gb");
 
     assert.equal(changeCount, 5);
-    assert.deepEqual(getCustomLinks(), ["{tmdburl}", "https://example.com/{name}"]);
+    assert.deepEqual(
+      getCustomLinks().map((l) => ({ template: l.template, name: l.name })),
+      [
+        { template: "{tmdburl}", name: undefined },
+        { template: "https://example.com/{name}", name: "Example" },
+      ],
+    );
     assert.equal(getPreferredWatchRegion(), "GB");
 
     const outgoing1 = collectOutgoingSettingRows("user-1", {}, {});
@@ -65,12 +71,18 @@ test("folders, custom links, and settings sync with LWW and zero remote-apply ec
     assert.equal(
       applyRemoteSettingRow(
         "custom_links",
-        ["https://valid.example/{tmdbid}", "data:text/html,hi"],
+        ["https://valid.example/{tmdbid}", { id: "lnk_named", template: "https://named.example/{media(series:film)}/{tmdbid}", name: "Named" }, "data:text/html,hi"],
         linksTs + 1000,
       ),
       true,
     );
-    assert.deepEqual(getCustomLinks(), ["https://valid.example/{tmdbid}"]);
+    assert.deepEqual(
+      getCustomLinks().map((l) => ({ template: l.template, name: l.name })),
+      [
+        { template: "https://valid.example/{tmdbid}", name: undefined },
+        { template: "https://named.example/{media(series:film)}/{tmdbid}", name: "Named" },
+      ],
+    );
 
     const settingsTs = getPrefUpdatedAt("settings");
     assert.equal(

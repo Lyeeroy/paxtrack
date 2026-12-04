@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Empty, SectionHeading, SkeletonRows } from "@/components/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,14 +8,18 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import {
   DEFAULT_TEMPLATE,
+  MAX_LINK_NAME_LEN,
   TEMPLATE_TOKENS,
+  addCustomLink,
   expandTemplate,
-  getCustomLinks,
   imdbUrl,
-  saveCustomLinks,
+  removeCustomLink,
+  restoreCustomLink,
   tmdbUrl,
   traktUrl,
+  updateCustomLink,
   useCustomLinks,
+  type CustomLink,
   type LinkContext,
 } from "@/lib/links";
 import type { TitleInfo } from "@/lib/refresh";
@@ -33,6 +37,7 @@ import {
   IconGallery,
   IconInfo,
   IconLink,
+  IconPencil,
   IconSimilar,
   posterUrl,
 } from "./ui";
@@ -246,51 +251,83 @@ function SimilarPage({
   );
 }
 
-function LinkRow({ label, value, href, onRemove }: { label: string; value?: string | null; href: string | null; onRemove?: () => void }) {
+function LinkRow({
+  label,
+  value,
+  href,
+  editing,
+  onEdit,
+  onRemove,
+}: {
+  label: string;
+  value?: string | null;
+  href: string | null;
+  editing?: boolean;
+  onEdit?: () => void;
+  onRemove?: () => void;
+}) {
   const body = (
     <>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[15px] text-fg">{label}</span>
         {value ? <span className="block truncate text-[11px] text-faint">{value}</span> : null}
       </span>
-      {href ? <IconExternal className="size-4 shrink-0 text-faint" /> : <span className="text-xs text-faint">Unavailable</span>}
+      {href ? (
+        <IconExternal className="size-4 shrink-0 text-faint" />
+      ) : (
+        <span className="shrink-0 text-xs text-faint">Unavailable</span>
+      )}
     </>
   );
-  if (!href) {
-    return <div className="flex min-h-[52px] items-center gap-3 border-b border-line/60 px-4 py-2.5">{body}</div>;
+
+  const main = href ? (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 px-4 py-2.5 active:bg-surface"
+    >
+      {body}
+    </a>
+  ) : (
+    <div className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 px-4 py-2.5">{body}</div>
+  );
+
+  if (!onEdit && !onRemove) {
+    return main;
   }
-  if (!onRemove) {
-    return (
-      <a
-        href={href}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="flex min-h-[52px] items-center gap-3 border-b border-line/60 px-4 py-2.5 active:bg-surface"
-      >
-        {body}
-      </a>
-    );
-  }
+
   return (
-    <div className="flex items-center gap-1 border-b border-line/60">
-      <a
-        href={href}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 px-4 py-2.5 active:bg-surface"
-      >
-        {body}
-      </a>
-      <Button
-        variant="ghost"
-        size="icon"
-        type="button"
-        onClick={onRemove}
-        aria-label={`Remove ${label} link`}
-        className="mr-2 size-11 shrink-0 rounded-full text-faint hover:bg-transparent hover:text-faint active:bg-raised active:text-danger"
-      >
-        <IconClose className="size-4" />
-      </Button>
+    <div className={cn("flex items-center gap-0.5", editing && "bg-accent/10")}>
+      {main}
+      {onEdit ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          type="button"
+          onClick={onEdit}
+          aria-label={`Edit ${label} link`}
+          aria-pressed={editing}
+          className={cn(
+            "size-11 shrink-0 rounded-full hover:bg-transparent active:bg-raised",
+            editing ? "text-accent hover:text-accent" : "text-dim hover:text-fg",
+          )}
+        >
+          <IconPencil className="size-4" />
+        </Button>
+      ) : null}
+      {onRemove ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          type="button"
+          onClick={onRemove}
+          aria-label={`Remove ${label} link`}
+          className="mr-1.5 size-11 shrink-0 rounded-full text-faint hover:bg-transparent hover:text-danger active:bg-raised active:text-danger"
+        >
+          <IconClose className="size-4" />
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -298,56 +335,189 @@ function LinkRow({ label, value, href, onRemove }: { label: string; value?: stri
 function LinksPage({
   ctx,
   info,
+  name,
+  onNameChange,
   template,
   onTemplateChange,
+  editingId,
   customLinks,
-  onAdd,
+  onSubmit,
+  onStartEdit,
+  onCancelEdit,
   onRemoveLink,
   customUrl,
   onCopy,
 }: {
   ctx: LinkContext;
   info: TitleInfo | null;
+  name: string;
+  onNameChange: (value: string) => void;
   template: string;
   onTemplateChange: (value: string) => void;
-  customLinks: { template: string; url: string | null }[];
-  onAdd: () => void;
-  onRemoveLink: (template: string) => void;
+  editingId: string | null;
+  customLinks: { link: CustomLink; url: string | null }[];
+  onSubmit: () => void;
+  onStartEdit: (link: CustomLink) => void;
+  onCancelEdit: () => void;
+  onRemoveLink: (link: CustomLink) => void;
   customUrl: string | null;
   onCopy: () => void;
 }) {
+  const builderRef = useRef<HTMLDivElement | null>(null);
+  const templateRef = useRef<HTMLTextAreaElement | null>(null);
+  const selectionRef = useRef<{ start: number; end: number } | null>(null);
+  const pendingCursorRef = useRef<number | null>(null);
+  const isEditing = editingId !== null;
+
+  useLayoutEffect(() => {
+    const el = templateRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 88), 176)}px`;
+    if (pendingCursorRef.current !== null) {
+      const pos = pendingCursorRef.current;
+      pendingCursorRef.current = null;
+      if (document.activeElement === el) {
+        el.setSelectionRange(pos, pos);
+      }
+    }
+  }, [template]);
+
+  const syncSelection = (el: HTMLTextAreaElement) => {
+    if (el.selectionStart !== null && el.selectionEnd !== null) {
+      selectionRef.current = { start: el.selectionStart, end: el.selectionEnd };
+    }
+  };
+
+  const insertToken = (token: string) => {
+    const el = templateRef.current;
+    const isFocused = typeof document !== "undefined" && el !== null && document.activeElement === el;
+    const fallback = selectionRef.current ?? { start: template.length, end: template.length };
+    const start = isFocused && el.selectionStart !== null ? el.selectionStart : fallback.start;
+    const end = isFocused && el.selectionEnd !== null ? el.selectionEnd : fallback.end;
+    const clampedStart = Math.max(0, Math.min(start, template.length));
+    const clampedEnd = Math.max(clampedStart, Math.min(end, template.length));
+    const nextValue = template.slice(0, clampedStart) + token + template.slice(clampedEnd);
+    const nextCursor = clampedStart + token.length;
+    selectionRef.current = { start: nextCursor, end: nextCursor };
+    pendingCursorRef.current = nextCursor;
+    onTemplateChange(nextValue);
+    haptic(8);
+  };
+
+  const handleStartEdit = (link: CustomLink) => {
+    selectionRef.current = { start: link.template.length, end: link.template.length };
+    onStartEdit(link);
+    requestAnimationFrame(() => {
+      builderRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  };
+
   return (
     <>
-      <div className="overflow-hidden rounded-2xl bg-raised">
+      <div className="divide-y divide-line/60 overflow-hidden rounded-2xl bg-raised">
         <LinkRow label="IMDb" value={info?.imdbId ?? null} href={imdbUrl(info?.imdbId)} />
         <LinkRow label="Trakt" href={traktUrl(ctx)} />
         <LinkRow label="TMDB" href={tmdbUrl(ctx)} />
-        {customLinks.map(({ template, url }) => (
-          <LinkRow
-            key={template}
-            label={url ? linkHost(url) : template}
-            value={url ?? template}
-            href={url}
-            onRemove={() => onRemoveLink(template)}
-          />
-        ))}
+        {customLinks.map(({ link, url }) => {
+          const rowLabel = link.name || (url ? linkHost(url) : link.template);
+          return (
+            <LinkRow
+              key={link.id}
+              label={rowLabel}
+              value={url ?? link.template}
+              href={url}
+              editing={editingId === link.id}
+              onEdit={() => handleStartEdit(link)}
+              onRemove={() => onRemoveLink(link)}
+            />
+          );
+        })}
       </div>
 
-      <div className="mt-6">
-        <p className="text-[11px] uppercase tracking-wider text-faint">Your link</p>
-        <FieldGroup className="mt-3 gap-4">
+      <div ref={builderRef} className="mt-6">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] uppercase tracking-wider text-faint">
+            {isEditing ? "Edit link" : "Your link"}
+          </p>
+          {isEditing ? (
+            <span className="text-[11px] font-medium text-accent">Editing saved link</span>
+          ) : null}
+        </div>
+
+        <FieldGroup className="mt-3 gap-3.5">
           <Field>
-            <FieldLabel htmlFor="link-template" className="text-[13px] text-dim">URL template</FieldLabel>
-            <Input
+            <FieldLabel htmlFor="link-name" className="text-[13px] text-dim">
+              Name <span className="font-normal text-faint">(optional)</span>
+            </FieldLabel>
+            <div className="flex h-11 items-center gap-1 overflow-hidden rounded-xl border border-line bg-raised px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+              <Input
+                id="link-name"
+                value={name}
+                maxLength={MAX_LINK_NAME_LEN}
+                onChange={(e) => onNameChange(e.target.value)}
+                placeholder="e.g. JustWatch, Letterboxd"
+                className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 py-0 text-[16px] text-fg outline-none placeholder:text-faint focus-visible:border-transparent focus-visible:ring-0 md:text-[16px] dark:bg-transparent"
+              />
+              {name ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  type="button"
+                  onClick={() => onNameChange("")}
+                  aria-label="Clear link name"
+                  className="-mr-2 size-9 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-surface"
+                >
+                  <IconClose className="size-4" />
+                </Button>
+              ) : null}
+            </div>
+          </Field>
+
+          <Field>
+            <div className="flex items-center justify-between gap-2">
+              <FieldLabel htmlFor="link-template" className="text-[13px] text-dim">
+                URL template
+              </FieldLabel>
+              {template ? (
+                <Button
+                  variant="ghost"
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    selectionRef.current = { start: 0, end: 0 };
+                    pendingCursorRef.current = 0;
+                    onTemplateChange("");
+                  }}
+                  className="h-8 rounded-full px-2.5 text-xs font-normal text-faint hover:bg-raised hover:text-dim active:bg-line"
+                >
+                  Clear
+                </Button>
+              ) : null}
+            </div>
+            <textarea
+              ref={templateRef}
               id="link-template"
+              rows={3}
               value={template}
-              onChange={(e) => onTemplateChange(e.target.value)}
+              onChange={(e) => {
+                syncSelection(e.currentTarget);
+                onTemplateChange(e.target.value);
+              }}
+              onSelect={(e) => syncSelection(e.currentTarget)}
+              onClick={(e) => syncSelection(e.currentTarget)}
+              onKeyUp={(e) => syncSelection(e.currentTarget)}
+              onBlur={(e) => syncSelection(e.currentTarget)}
               placeholder={DEFAULT_TEMPLATE}
               spellCheck={false}
               autoCapitalize="off"
-              className="h-11 rounded-xl border-line bg-raised text-[16px]"
+              autoCorrect="off"
+              style={{ touchAction: "pan-y" }}
+              className="min-h-[88px] max-h-44 w-full resize-none overflow-y-auto rounded-xl border border-line bg-raised px-3 py-2.5 text-[16px] leading-relaxed text-fg break-all outline-none placeholder:text-faint focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             />
-            <FieldDescription className="text-xs text-faint">Tap a token to add it to the template.</FieldDescription>
+            <FieldDescription className="text-xs text-faint">
+              Tap a token to insert at cursor. Use {"{media(tv:movie)}"} for custom type prefixes.
+            </FieldDescription>
           </Field>
         </FieldGroup>
 
@@ -357,22 +527,40 @@ function LinksPage({
               key={token}
               variant="ghost"
               type="button"
-              onClick={() => onTemplateChange(template + token)}
-              className="h-9 rounded-full bg-raised px-3 text-[13px] font-normal text-dim hover:bg-raised hover:text-dim active:bg-line"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => insertToken(token)}
+              className="h-9 rounded-full bg-raised px-3 text-[13px] font-normal text-dim hover:bg-raised hover:text-fg active:scale-95 active:bg-line"
             >
               {token}
             </Button>
           ))}
         </div>
 
-        <p className="mt-3 max-h-20 overflow-y-auto break-all rounded-xl bg-raised p-3 text-xs text-dim">
-          {customUrl ?? "Enter a valid http(s) URL above."}
-        </p>
+        <div className="mt-3 rounded-xl bg-raised p-3">
+          <p className="text-[11px] uppercase tracking-wider text-faint">Preview</p>
+          <p className="mt-1 max-h-24 overflow-y-auto break-all text-xs text-dim">
+            {customUrl ?? "Enter a valid http(s) URL above."}
+          </p>
+        </div>
+
         <div className="mt-3 flex gap-2">
+          {isEditing ? (
+            <Button
+              variant="ghost"
+              type="button"
+              onClick={() => {
+                selectionRef.current = null;
+                onCancelEdit();
+              }}
+              className="h-12 shrink-0 rounded-xl bg-raised px-4 text-[15px] font-medium text-dim hover:bg-raised hover:text-fg active:opacity-80"
+            >
+              Cancel
+            </Button>
+          ) : null}
           <Button
             variant="ghost"
             type="button"
-            onClick={onAdd}
+            onClick={onSubmit}
             disabled={!customUrl}
             className={cn(
               "flex h-12 flex-1 items-center justify-center rounded-xl text-[15px] font-semibold disabled:opacity-100",
@@ -381,7 +569,7 @@ function LinksPage({
                 : "bg-surface font-normal text-dim hover:bg-surface hover:text-dim",
             )}
           >
-            Add
+            {isEditing ? "Save" : "Add"}
           </Button>
           <Button
             variant="ghost"
@@ -422,13 +610,20 @@ export default function InfoDrawer({
   episode: number;
 }) {
   const [page, setPage] = useState<Page>("info");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [linkName, setLinkName] = useState("");
+  const [template, setTemplate] = useState(DEFAULT_TEMPLATE);
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
     setPrevOpen(open);
-    if (open) setPage("info");
+    if (open) {
+      setPage("info");
+      setEditingId(null);
+      setLinkName("");
+      setTemplate(DEFAULT_TEMPLATE);
+    }
   }
   const tracked = useMemo(() => byId(items), [items]);
-  const [template, setTemplate] = useState(DEFAULT_TEMPLATE);
   const customLinks = useCustomLinks();
 
   const ctx: LinkContext = {
@@ -441,7 +636,6 @@ export default function InfoDrawer({
   };
   const customUrl = expandTemplate(template, ctx);
 
-  const changeTemplate = (value: string) => setTemplate(value);
   const copyText = async (text: string, success: string, failure: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -458,28 +652,59 @@ export default function InfoDrawer({
 
   // Rows keep the template, not the expanded URL: every render re-expands it
   // with the title's current up-next season/episode.
-  const savedLinks = customLinks.map((template) => ({ template, url: expandTemplate(template, ctx) }));
-  const addLink = () => {
-    if (!customUrl || !template) return;
-    if (customLinks.includes(template)) {
-      showToast("Link already added");
+  const savedLinks = customLinks.map((link) => ({ link, url: expandTemplate(link.template, ctx) }));
+
+  const startEdit = (link: CustomLink) => {
+    haptic(8);
+    setEditingId(link.id);
+    setLinkName(link.name ?? "");
+    setTemplate(link.template);
+  };
+
+  const cancelEdit = () => {
+    haptic(8);
+    setEditingId(null);
+    setLinkName("");
+    setTemplate(DEFAULT_TEMPLATE);
+  };
+
+  const submitLink = () => {
+    if (!customUrl || !template.trim()) return;
+    if (editingId) {
+      const res = updateCustomLink(editingId, template, linkName);
+      if (!res.ok) {
+        if (res.reason === "duplicate") showToast("Link already exists");
+        else if (res.reason === "not_found") cancelEdit();
+        return;
+      }
+      showToast("Link updated");
+      haptic(8);
+      setEditingId(null);
+      setLinkName("");
+      setTemplate(DEFAULT_TEMPLATE);
       return;
     }
-    saveCustomLinks([...customLinks, template]);
+    const res = addCustomLink(template, linkName);
+    if (!res.ok) {
+      if (res.reason === "duplicate") showToast("Link already added");
+      return;
+    }
     showToast("Link added");
     haptic(8);
+    setLinkName("");
+    setTemplate(DEFAULT_TEMPLATE);
   };
-  const removeLink = (template: string) => {
-    const index = customLinks.indexOf(template);
-    if (index < 0) return;
-    saveCustomLinks(customLinks.filter((link) => link !== template));
+
+  const removeLink = (link: CustomLink) => {
+    const removed = removeCustomLink(link.id);
+    if (!removed) return;
+    if (editingId === link.id) {
+      setEditingId(null);
+      setLinkName("");
+      setTemplate(DEFAULT_TEMPLATE);
+    }
     showToast("Link removed", () => {
-      // Read the stored list on undo so an Add in the meantime is kept.
-      const current = getCustomLinks();
-      if (current.includes(template)) return;
-      const restored = [...current];
-      restored.splice(Math.min(index, restored.length), 0, template);
-      saveCustomLinks(restored);
+      restoreCustomLink(removed.link, removed.index);
     });
     haptic(8);
   };
@@ -525,10 +750,15 @@ export default function InfoDrawer({
             <LinksPage
               ctx={ctx}
               info={info}
+              name={linkName}
+              onNameChange={setLinkName}
               template={template}
-              onTemplateChange={changeTemplate}
+              onTemplateChange={setTemplate}
+              editingId={editingId}
               customLinks={savedLinks}
-              onAdd={addLink}
+              onSubmit={submitLink}
+              onStartEdit={startEdit}
+              onCancelEdit={cancelEdit}
               onRemoveLink={removeLink}
               customUrl={customUrl}
               onCopy={copyUrl}

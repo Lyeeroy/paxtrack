@@ -63,7 +63,7 @@ Important behaviours:
 | `tracker:synced-at:<uid>` | Last successful sync time, displayed in Settings. |
 | `tracker:prefs-updated` | JSON map of local edit timestamps (`updated_at` ms) for `folders`, `custom_links`, and `settings` (`src/lib/prefs-sync.ts`). |
 | `tracker:notif` | `"1"` when release notifications are enabled by the user (synced via `settings.notif`, still gated locally by browser `Notification.permission`). |
-| `tracker:customLinks` | JSON array of validated `http(s)` URL **templates** added from the info drawer's Links page (synced via `custom_links`; not part of JSON file backups). Each is expanded on use so `{season}`/`{episode}` follow current library progress (see `src/lib/links.ts`). |
+| `tracker:customLinks` | JSON array of `CustomLink` entries (`{ id, template, name? }`, migrating legacy `string[]` templates) added from the info drawer's Links page (synced via `custom_links`; not part of JSON file backups). Each is expanded on use so `{season}`/`{episode}` and `{media(tvVal:movieVal)}` follow current library progress and media type (see `src/lib/links.ts`). |
 | `tracker:discover-filter-history` | Recent and starred Discover filter sets (`src/lib/filter-history.ts`). |
 | `tracker:watch-region` | Last selected ISO 3166-1 alpha-2 watch region for Discover streaming filters (synced via `settings.watchRegion`). |
 | `tracker:provider-names` | Cached TMDB watch provider id → name lookup so filter history labels stay readable across sessions. |
@@ -98,7 +98,7 @@ Defined in `supabase/schema.sql` (idempotent; safe to re-run).
 | --- | --- | --- |
 | `user_id` | `uuid` FK → `auth.users` | Part of primary key; set from `auth.uid()` via RLS. |
 | `key` | `text` | Synced domain key: `"folders"`, `"custom_links"`, or `"settings"`. |
-| `data` | `jsonb` | Normalized domain JSON (`Folder[]`, URL template `string[]`, or `{ sort, episodeDisplay, watchRegion, notif }`). |
+| `data` | `jsonb` | Normalized domain JSON (`Folder[]`, `CustomLink[]`, or `{ sort, episodeDisplay, watchRegion, notif }`). |
 | `updated_at` | `bigint` | Client domain timestamp (ms). Independent per-key LWW conflict token. |
 | `server_ts` | `bigint` | Server-assigned microseconds, set by `user_settings_server_ts` trigger. |
 

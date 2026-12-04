@@ -4,15 +4,31 @@ import { readStoredArray } from "./storage";
 import type { MediaType } from "./types";
 
 const CUSTOM_LINKS_KEY = "tracker:customLinks";
-const EMPTY_TEMPLATES: string[] = [];
+const EMPTY_LINKS: CustomLink[] = [];
 const MAX_CUSTOM_LINKS = 100;
 const MAX_TEMPLATE_LEN = 500;
+export const MAX_LINK_NAME_LEN = 60;
 
 /** A bare TMDB URL is valid on its own and shows that `{…}` tokens are supported. */
 export const DEFAULT_TEMPLATE = "{tmdburl}";
 
 /** Tokens offered in the Links page and substituted by expandTemplate(). */
-export const TEMPLATE_TOKENS = ["{tmdburl}", "{tmdbid}", "{media}", "{season}", "{episode}", "{name}", "{imdbid}"] as const;
+export const TEMPLATE_TOKENS = [
+  "{tmdburl}",
+  "{tmdbid}",
+  "{media}",
+  "{media(tv:movie)}",
+  "{season}",
+  "{episode}",
+  "{name}",
+  "{imdbid}",
+] as const;
+
+export interface CustomLink {
+  id: string;
+  template: string;
+  name?: string;
+}
 
 export interface LinkContext {
   type: MediaType;
@@ -23,7 +39,7 @@ export interface LinkContext {
   imdbId?: string | null;
 }
 
-const VALIDATION_CONTEXT: LinkContext = {
+const TV_VALIDATION_CONTEXT: LinkContext = {
   type: "tv",
   tmdbId: 1,
   title: "test",
@@ -32,36 +48,94 @@ const VALIDATION_CONTEXT: LinkContext = {
   imdbId: "tt0000001",
 };
 
-let customLinks: string[] | null = null;
+const MOVIE_VALIDATION_CONTEXT: LinkContext = {
+  ...TV_VALIDATION_CONTEXT,
+  type: "movie",
+};
+
+let customLinks: CustomLink[] | null = null;
 const listeners = new Set<() => void>();
 
-export function normalizeCustomLinks(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return EMPTY_TEMPLATES;
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const entry of raw) {
-    if (out.length >= MAX_CUSTOM_LINKS) break;
-    if (typeof entry !== "string") continue;
-    if (!entry.trim() || entry.length > MAX_TEMPLATE_LEN) continue;
-    if (seen.has(entry)) continue;
-    if (!expandTemplate(entry, VALIDATION_CONTEXT)) continue;
-    seen.add(entry);
-    out.push(entry);
-  }
-  return out.length ? out : EMPTY_TEMPLATES;
+export function normalizeLinkName(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim().replace(/\s+/g, " ").slice(0, MAX_LINK_NAME_LEN);
+  return trimmed || undefined;
 }
 
-function load(): string[] {
-  const seen = new Set<string>();
-  const found = readStoredArray<string>(
+function legacyLinkId(template: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < template.length; i++) {
+    h ^= template.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `lnk_${(h >>> 0).toString(36)}`;
+}
+
+function makeLinkId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `lnk_${crypto.randomUUID().slice(0, 8)}`;
+  }
+  return `lnk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function isValidLinkTemplate(template: string): boolean {
+  const trimmed = template.trim();
+  if (!trimmed || trimmed.length > MAX_TEMPLATE_LEN) return false;
+  return Boolean(
+    expandTemplate(trimmed, TV_VALIDATION_CONTEXT) || expandTemplate(trimmed, MOVIE_VALIDATION_CONTEXT),
+  );
+}
+
+function validateLinkEntry(entry: unknown): CustomLink | null {
+  if (typeof entry === "string") {
+    const template = entry.trim();
+    if (!isValidLinkTemplate(template)) return null;
+    return { id: legacyLinkId(template), template };
+  }
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+  const candidate = entry as Partial<CustomLink>;
+  if (typeof candidate.template !== "string") return null;
+  const template = candidate.template.trim();
+  if (!isValidLinkTemplate(template)) return null;
+  const id =
+    typeof candidate.id === "string" && candidate.id.trim() && candidate.id.length <= 64
+      ? candidate.id.trim()
+      : legacyLinkId(template);
+  const name = normalizeLinkName(candidate.name);
+  return name ? { id, template, name } : { id, template };
+}
+
+export function normalizeCustomLinks(raw: unknown): CustomLink[] {
+  if (!Array.isArray(raw)) return EMPTY_LINKS;
+  const seenIds = new Set<string>();
+  const seenTemplates = new Set<string>();
+  const out: CustomLink[] = [];
+  for (const entry of raw) {
+    if (out.length >= MAX_CUSTOM_LINKS) break;
+    const valid = validateLinkEntry(entry);
+    if (!valid) continue;
+    if (seenIds.has(valid.id) || seenTemplates.has(valid.template)) continue;
+    seenIds.add(valid.id);
+    seenTemplates.add(valid.template);
+    out.push(valid);
+  }
+  return out.length ? out : EMPTY_LINKS;
+}
+
+function load(): CustomLink[] {
+  const seenIds = new Set<string>();
+  const seenTemplates = new Set<string>();
+  const found = readStoredArray<CustomLink>(
     CUSTOM_LINKS_KEY,
-    (link) => {
-      if (typeof link !== "string" || !link.trim() || link.length > MAX_TEMPLATE_LEN) return null;
-      if (seen.has(link) || !expandTemplate(link, VALIDATION_CONTEXT)) return null;
-      seen.add(link);
-      return link;
+    (entry) => {
+      const valid = validateLinkEntry(entry);
+      if (!valid) return null;
+      if (seenIds.has(valid.id) || seenTemplates.has(valid.template)) return null;
+      seenIds.add(valid.id);
+      seenTemplates.add(valid.template);
+      return valid;
     },
-    EMPTY_TEMPLATES,
+    EMPTY_LINKS,
   ).slice(0, MAX_CUSTOM_LINKS);
   if (found.length && getPrefUpdatedAt("custom_links") === 0) {
     seedPrefUpdatedAtIfMissing("custom_links");
@@ -69,14 +143,14 @@ function load(): string[] {
   return found;
 }
 
-/** Saved custom links are templates, not frozen URLs: expandTemplate() runs
+/** Saved custom links store templates, not frozen URLs: expandTemplate() runs
  * on use so {season}/{episode} follow the library's current progress. */
-export function getCustomLinks(): string[] {
+export function getCustomLinks(): CustomLink[] {
   if (customLinks === null) customLinks = load();
   return customLinks;
 }
 
-export function useCustomLinks(): string[] {
+export function useCustomLinks(): CustomLink[] {
   return useExternalStore(
     (cb) => {
       listeners.add(cb);
@@ -85,15 +159,18 @@ export function useCustomLinks(): string[] {
       };
     },
     getCustomLinks,
-    () => EMPTY_TEMPLATES,
+    () => EMPTY_LINKS,
   );
 }
 
-function listsEqual(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((v, i) => v === b[i]);
+function listsEqual(a: readonly CustomLink[], b: readonly CustomLink[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((v, i) => v.id === b[i].id && v.template === b[i].template && v.name === b[i].name)
+  );
 }
 
-function commit(next: string[], options: { touch?: boolean; remoteUpdatedAt?: number } = {}) {
+function commit(next: CustomLink[], options: { touch?: boolean; remoteUpdatedAt?: number } = {}) {
   const { touch = true, remoteUpdatedAt } = options;
   customLinks = next;
   if (typeof window !== "undefined") {
@@ -112,9 +189,67 @@ function commit(next: string[], options: { touch?: boolean; remoteUpdatedAt?: nu
   listeners.forEach((l) => l());
 }
 
-export function saveCustomLinks(templates: string[]) {
-  const next = normalizeCustomLinks(templates);
+export function saveCustomLinks(entries: readonly (CustomLink | string)[]) {
+  const next = normalizeCustomLinks(entries);
   if (listsEqual(getCustomLinks(), next)) return;
+  commit(next, { touch: true });
+}
+
+export type CustomLinkMutationResult =
+  | { ok: true; link: CustomLink }
+  | { ok: false; reason: "invalid" | "duplicate" | "not_found" | "limit" };
+
+export function addCustomLink(rawTemplate: string, rawName?: string): CustomLinkMutationResult {
+  const template = rawTemplate.trim();
+  if (!isValidLinkTemplate(template)) return { ok: false, reason: "invalid" };
+  const current = getCustomLinks();
+  if (current.length >= MAX_CUSTOM_LINKS) return { ok: false, reason: "limit" };
+  if (current.some((l) => l.template === template)) return { ok: false, reason: "duplicate" };
+  const name = normalizeLinkName(rawName);
+  const link: CustomLink = name ? { id: makeLinkId(), template, name } : { id: makeLinkId(), template };
+  commit([...current, link], { touch: true });
+  return { ok: true, link };
+}
+
+export function updateCustomLink(id: string, rawTemplate: string, rawName?: string): CustomLinkMutationResult {
+  const template = rawTemplate.trim();
+  if (!isValidLinkTemplate(template)) return { ok: false, reason: "invalid" };
+  const current = getCustomLinks();
+  const existing = current.find((l) => l.id === id);
+  if (!existing) return { ok: false, reason: "not_found" };
+  if (current.some((l) => l.id !== id && l.template === template)) {
+    return { ok: false, reason: "duplicate" };
+  }
+  const name = normalizeLinkName(rawName);
+  const updated: CustomLink = name ? { id, template, name } : { id, template };
+  if (existing.template === updated.template && existing.name === updated.name) {
+    return { ok: true, link: existing };
+  }
+  commit(
+    current.map((l) => (l.id === id ? updated : l)),
+    { touch: true },
+  );
+  return { ok: true, link: updated };
+}
+
+export function removeCustomLink(id: string): { link: CustomLink; index: number } | null {
+  const current = getCustomLinks();
+  const index = current.findIndex((l) => l.id === id);
+  if (index < 0) return null;
+  const link = current[index];
+  commit(
+    current.filter((l) => l.id !== id),
+    { touch: true },
+  );
+  return { link, index };
+}
+
+export function restoreCustomLink(link: CustomLink, index: number): void {
+  const current = getCustomLinks();
+  if (current.length >= MAX_CUSTOM_LINKS) return;
+  if (current.some((l) => l.id === link.id || l.template === link.template)) return;
+  const next = [...current];
+  next.splice(Math.min(Math.max(0, index), next.length), 0, link);
   commit(next, { touch: true });
 }
 
@@ -128,7 +263,7 @@ export function applyRemoteCustomLinks(raw: unknown, updatedAt: number): boolean
 }
 
 export function resetCustomLinks(): void {
-  commit(EMPTY_TEMPLATES, { touch: false });
+  commit(EMPTY_LINKS, { touch: false });
 }
 
 export function tmdbUrl(ctx: LinkContext) {
@@ -146,6 +281,51 @@ export function traktUrl(ctx: LinkContext) {
     : `https://trakt.tv/search?query=${encodeURIComponent(ctx.title)}`;
 }
 
+/** Expand `{media(tvVal:movieVal)}` blocks before token substitution so nested tokens work too. */
+function expandMediaPrefixes(template: string, type: MediaType): string {
+  let out = "";
+  let i = 0;
+  while (i < template.length) {
+    if (template.slice(i, i + 7).toLowerCase() === "{media(") {
+      let j = i + 7;
+      let braceDepth = 1;
+      let parenDepth = 1;
+      let colonIndex = -1;
+      let matched = false;
+      while (j < template.length) {
+        const ch = template[j];
+        if (ch === "{") {
+          braceDepth++;
+        } else if (ch === "}") {
+          braceDepth--;
+          if (braceDepth <= 0) break;
+        } else if (ch === "(") {
+          parenDepth++;
+        } else if (ch === ")") {
+          parenDepth--;
+          if (parenDepth === 0) {
+            if (braceDepth === 1 && template[j + 1] === "}" && colonIndex !== -1) {
+              const tvVal = template.slice(i + 7, colonIndex);
+              const movieVal = template.slice(colonIndex + 1, j);
+              out += type === "tv" ? tvVal : movieVal;
+              i = j + 2;
+              matched = true;
+            }
+            break;
+          }
+        } else if (ch === ":" && parenDepth === 1 && braceDepth === 1 && colonIndex === -1) {
+          colonIndex = j;
+        }
+        j++;
+      }
+      if (matched) continue;
+    }
+    out += template[i];
+    i++;
+  }
+  return out;
+}
+
 /** Expand a user template and reject anything that is not an http(s) URL. */
 export function expandTemplate(template: string, ctx: LinkContext): string | null {
   const values: Record<string, string> = {
@@ -157,7 +337,8 @@ export function expandTemplate(template: string, ctx: LinkContext): string | nul
     name: encodeURIComponent(ctx.title),
     imdbid: ctx.imdbId ?? "",
   };
-  const raw = template.replace(/\{([a-z0-9]+)\}/gi, (match, key: string) => {
+  const withMedia = expandMediaPrefixes(template, ctx.type);
+  const raw = withMedia.replace(/\{([a-z0-9]+)\}/gi, (match, key: string) => {
     const value = values[key.toLowerCase()];
     return value === undefined ? match : value;
   });
