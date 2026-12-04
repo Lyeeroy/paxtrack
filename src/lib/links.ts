@@ -4,10 +4,17 @@ import { readStoredArray } from "./storage";
 import type { MediaType } from "./types";
 
 const CUSTOM_LINKS_KEY = "tracker:customLinks";
+const CUSTOM_LINKS_V2_KEY = "tracker:customLinksV2";
 const EMPTY_LINKS: CustomLink[] = [];
 const MAX_CUSTOM_LINKS = 100;
 const MAX_TEMPLATE_LEN = 500;
 export const MAX_LINK_NAME_LEN = 60;
+
+/** Default editable/removable links seeded for new browsers and upgraded v1 lists. */
+export const DEFAULT_CUSTOM_LINKS: readonly CustomLink[] = [
+  { id: "lnk_imdb", name: "IMDb", template: "https://www.imdb.com/title/{imdbid}/" },
+  { id: "lnk_tmdb", name: "TMDB", template: "https://www.themoviedb.org/{media}/{tmdbid}" },
+];
 
 /** A bare TMDB URL is valid on its own and shows that `{…}` tokens are supported. */
 export const DEFAULT_TEMPLATE = "{tmdburl}";
@@ -21,6 +28,7 @@ export const TEMPLATE_TOKENS = [
   "{season}",
   "{episode}",
   "{name}",
+  "{name(+)}",
   "{imdbid}",
 ] as const;
 
@@ -123,6 +131,25 @@ export function normalizeCustomLinks(raw: unknown): CustomLink[] {
 }
 
 function load(): CustomLink[] {
+  if (typeof window === "undefined") return EMPTY_LINKS;
+  let raw: string | null = null;
+  let migratedV2 = false;
+  try {
+    raw = localStorage.getItem(CUSTOM_LINKS_KEY);
+    migratedV2 = localStorage.getItem(CUSTOM_LINKS_V2_KEY) === "1";
+  } catch {
+    return [...DEFAULT_CUSTOM_LINKS];
+  }
+
+  if (raw === null) {
+    try {
+      localStorage.setItem(CUSTOM_LINKS_V2_KEY, "1");
+    } catch {
+      // Private mode / storage disabled: defaults stay active for this session.
+    }
+    return [...DEFAULT_CUSTOM_LINKS];
+  }
+
   const seenIds = new Set<string>();
   const seenTemplates = new Set<string>();
   const found = readStoredArray<CustomLink>(
@@ -137,6 +164,26 @@ function load(): CustomLink[] {
     },
     EMPTY_LINKS,
   ).slice(0, MAX_CUSTOM_LINKS);
+
+  if (!migratedV2) {
+    const defaultsToPrepend = DEFAULT_CUSTOM_LINKS.filter(
+      (d) => !seenIds.has(d.id) && !seenTemplates.has(d.template),
+    );
+    const merged = [...defaultsToPrepend, ...found].slice(0, MAX_CUSTOM_LINKS);
+    try {
+      localStorage.setItem(CUSTOM_LINKS_V2_KEY, "1");
+      if (defaultsToPrepend.length) {
+        localStorage.setItem(CUSTOM_LINKS_KEY, JSON.stringify(merged));
+      }
+    } catch {
+      // Private mode / storage disabled: merged links stay active for this session.
+    }
+    if (merged.length && getPrefUpdatedAt("custom_links") === 0) {
+      seedPrefUpdatedAtIfMissing("custom_links");
+    }
+    return merged;
+  }
+
   if (found.length && getPrefUpdatedAt("custom_links") === 0) {
     seedPrefUpdatedAtIfMissing("custom_links");
   }
@@ -170,13 +217,21 @@ function listsEqual(a: readonly CustomLink[], b: readonly CustomLink[]): boolean
   );
 }
 
-function commit(next: CustomLink[], options: { touch?: boolean; remoteUpdatedAt?: number } = {}) {
-  const { touch = true, remoteUpdatedAt } = options;
+function commit(
+  next: CustomLink[],
+  options: { touch?: boolean; remoteUpdatedAt?: number; clearStorage?: boolean } = {},
+) {
+  const { touch = true, remoteUpdatedAt, clearStorage = false } = options;
   customLinks = next;
   if (typeof window !== "undefined") {
     try {
-      if (next.length) localStorage.setItem(CUSTOM_LINKS_KEY, JSON.stringify(next));
-      else localStorage.removeItem(CUSTOM_LINKS_KEY);
+      if (clearStorage) {
+        localStorage.removeItem(CUSTOM_LINKS_KEY);
+        localStorage.removeItem(CUSTOM_LINKS_V2_KEY);
+      } else {
+        localStorage.setItem(CUSTOM_LINKS_KEY, JSON.stringify(next));
+        localStorage.setItem(CUSTOM_LINKS_V2_KEY, "1");
+      }
     } catch {
       // Private mode / storage disabled: the links still work for this session.
     }
@@ -397,22 +452,11 @@ export function applyRemoteCustomLinks(raw: unknown, updatedAt: number): boolean
 }
 
 export function resetCustomLinks(): void {
-  commit(EMPTY_LINKS, { touch: false });
+  commit(EMPTY_LINKS, { touch: false, clearStorage: true });
 }
 
 export function tmdbUrl(ctx: LinkContext) {
   return `https://www.themoviedb.org/${ctx.type}/${ctx.tmdbId}`;
-}
-
-export function imdbUrl(imdbId: string | null | undefined) {
-  return imdbId ? `https://www.imdb.com/title/${encodeURIComponent(imdbId)}/` : null;
-}
-
-/** Trakt resolves IMDb ids through /search/imdb; fall back to a title search. */
-export function traktUrl(ctx: LinkContext) {
-  return ctx.imdbId
-    ? `https://trakt.tv/search/imdb/${encodeURIComponent(ctx.imdbId)}`
-    : `https://trakt.tv/search?query=${encodeURIComponent(ctx.title)}`;
 }
 
 /** Expand `{media(tvVal:movieVal)}` blocks before token substitution so nested tokens work too. */
@@ -460,8 +504,191 @@ function expandMediaPrefixes(template: string, type: MediaType): string {
   return out;
 }
 
+function formatNameToken(title: string, spaceReplacement?: string): string {
+  if (spaceReplacement === undefined) {
+    return encodeURIComponent(title);
+  }
+  return title
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => encodeURIComponent(part))
+    .join(spaceReplacement);
+}
+
+const SEASON_OR_EPISODE_RE = /\{(?:season|episode)\}/i;
+const SEASON_ONLY_LABEL_RE = /^(?:seasons?|s)$/i;
+const EPISODE_ONLY_LABEL_RE = /^(?:episodes?|eps?|e)$/i;
+
+/** Split `text` at the first `delimiter` outside `{...}` token braces. */
+function splitOnceOutsideBraces(text: string, delimiter: string): [string, string | null] {
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "{") depth++;
+    else if (ch === "}" && depth > 0) depth--;
+    else if (depth === 0 && ch === delimiter) {
+      return [text.slice(0, i), text.slice(i + 1)];
+    }
+  }
+  return [text, null];
+}
+
+/** Split `text` on every `delimiter` outside `{...}` token braces. */
+function splitAllOutsideBraces(text: string, delimiter: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === "{") depth++;
+    else if (ch === "}" && depth > 0) depth--;
+    else if (depth === 0 && ch === delimiter) {
+      parts.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
+function stripSeasonEpisodeInline(text: string): string {
+  if (!SEASON_OR_EPISODE_RE.test(text)) return text;
+  const marked = text
+    .replace(
+      /(?:\b(?:seasons?|s)(?:[\s\-_.:+]|%20)*)?\{season\}(?:[\s\-_.:+/xX]|%20)*(?:\b(?:episodes?|eps?|e)(?:[\s\-_.:+]|%20)*)?\{episode\}/gi,
+      "\0",
+    )
+    .replace(/(?:\b(?:seasons?|s)(?:[\s\-_.:+]|%20)*)?\{season\}/gi, "\0")
+    .replace(/(?:\b(?:episodes?|eps?|e)(?:[\s\-_.:+]|%20)*)?\{episode\}/gi, "\0");
+
+  const sepUnit = "(?:[\\s\\-_.:+]|%20)";
+  const oneSep = `${sepUnit}+`;
+  const optSep = `${sepUnit}*`;
+  return marked
+    .replace(new RegExp(`\\0(?:${optSep}\\0)+`, "g"), "\0")
+    .replace(new RegExp(`${oneSep}\\0${oneSep}`, "g"), (match) => {
+      const first = match.match(new RegExp(`^${oneSep}`));
+      return first ? first[0] : "";
+    })
+    .replace(new RegExp(`^${optSep}\\0+${optSep}`, "g"), "")
+    .replace(new RegExp(`${optSep}\\0+${optSep}$`, "g"), "")
+    .replace(/\0+/g, "");
+}
+
+function cleanPathSegments(path: string, keepRootSlashWhenEmpty = true): string {
+  if (!path || !SEASON_OR_EPISODE_RE.test(path)) return path;
+  const hadLeadingSlash = path.startsWith("/");
+  const hadTrailingSlash = path.length > 1 && path.endsWith("/");
+  const rawSegments = splitAllOutsideBraces(
+    path.slice(hadLeadingSlash ? 1 : 0, hadTrailingSlash ? -1 : path.length),
+    "/",
+  );
+  const kept: string[] = [];
+
+  for (const seg of rawSegments) {
+    if (!SEASON_OR_EPISODE_RE.test(seg)) {
+      kept.push(seg);
+      continue;
+    }
+    const hadSeason = /\{season\}/i.test(seg);
+    const hadEpisode = /\{episode\}/i.test(seg);
+    const cleaned = stripSeasonEpisodeInline(seg);
+    if (cleaned) {
+      kept.push(cleaned);
+    } else if (kept.length > 0) {
+      const prev = kept[kept.length - 1];
+      if ((hadSeason && SEASON_ONLY_LABEL_RE.test(prev)) || (hadEpisode && EPISODE_ONLY_LABEL_RE.test(prev))) {
+        kept.pop();
+      }
+    }
+  }
+
+  if (kept.length === 0) {
+    return hadLeadingSlash && keepRootSlashWhenEmpty ? "/" : "";
+  }
+  return `${hadLeadingSlash ? "/" : ""}${kept.join("/")}${hadTrailingSlash ? "/" : ""}`;
+}
+
+function cleanQueryString(query: string): string {
+  if (!query || !SEASON_OR_EPISODE_RE.test(query)) return query;
+  const params = splitAllOutsideBraces(query, "&");
+  const kept: string[] = [];
+
+  for (const param of params) {
+    if (!param) continue;
+    if (!SEASON_OR_EPISODE_RE.test(param)) {
+      kept.push(param);
+      continue;
+    }
+    const eqIndex = param.indexOf("=");
+    if (eqIndex < 0) {
+      const cleaned = stripSeasonEpisodeInline(param);
+      if (cleaned) kept.push(cleaned);
+      continue;
+    }
+    const key = param.slice(0, eqIndex);
+    const val = param.slice(eqIndex + 1);
+    const cleanedVal = val.includes("/") ? cleanPathSegments(val, false) : stripSeasonEpisodeInline(val);
+    if (!cleanedVal) continue;
+    kept.push(`${key}=${cleanedVal}`);
+  }
+
+  return kept.join("&");
+}
+
+function cleanRouteAndQuery(part: string): string {
+  const [pathPart, queryPart] = splitOnceOutsideBraces(part, "?");
+  let originPrefix = "";
+  let restPath = pathPart;
+
+  const schemeMatch = pathPart.match(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i);
+  if (schemeMatch) {
+    originPrefix = schemeMatch[0];
+    restPath = pathPart.slice(originPrefix.length);
+  } else if (pathPart.toLowerCase().startsWith("{tmdburl}")) {
+    originPrefix = pathPart.slice(0, 9);
+    restPath = pathPart.slice(9);
+  }
+
+  const cleanedPath = originPrefix + cleanPathSegments(restPath, false);
+  if (queryPart === null) return cleanedPath;
+  const cleanedQuery = cleanQueryString(queryPart);
+  return cleanedQuery ? `${cleanedPath}?${cleanedQuery}` : cleanedPath;
+}
+
+function cleanHashFragment(hash: string): string {
+  if (!hash || !SEASON_OR_EPISODE_RE.test(hash)) return hash;
+  if (hash.startsWith("/") || hash.startsWith("!/") || hash.includes("/") || hash.includes("?")) {
+    const prefix = hash.startsWith("!/") ? "!" : "";
+    const body = prefix ? hash.slice(1) : hash;
+    const [hashPath, hashQuery] = splitOnceOutsideBraces(body, "?");
+    const cleanedPath = cleanPathSegments(hashPath, false);
+    if (hashQuery === null) return cleanedPath ? prefix + cleanedPath : "";
+    const cleanedQuery = cleanQueryString(hashQuery);
+    const routePath = cleanedPath || (hashPath.startsWith("/") ? "/" : "");
+    return cleanedQuery ? `${prefix}${routePath}?${cleanedQuery}` : cleanedPath ? `${prefix}${cleanedPath}` : "";
+  }
+  return stripSeasonEpisodeInline(hash);
+}
+
+/** Remove `{season}` and `{episode}` (plus empty wrapper params/segments) when targeting a movie. */
+export function stripMovieSeasonEpisode(template: string): string {
+  if (!SEASON_OR_EPISODE_RE.test(template)) return template;
+  const [beforeHash, hashPart] = splitOnceOutsideBraces(template, "#");
+  const cleanedMain = cleanRouteAndQuery(beforeHash);
+  if (hashPart === null) return cleanedMain;
+  const cleanedHash = cleanHashFragment(hashPart);
+  return cleanedHash ? `${cleanedMain}#${cleanedHash}` : cleanedMain;
+}
+
 /** Expand a user template and reject anything that is not an http(s) URL. */
 export function expandTemplate(template: string, ctx: LinkContext): string | null {
+  const withMedia = expandMediaPrefixes(template, ctx.type);
+  const prepared = ctx.type === "movie" ? stripMovieSeasonEpisode(withMedia) : withMedia;
+  if (!ctx.imdbId && /\{imdbid\}/i.test(prepared)) {
+    return null;
+  }
   const values: Record<string, string> = {
     tmdburl: tmdbUrl(ctx),
     tmdbid: String(ctx.tmdbId),
@@ -469,10 +696,13 @@ export function expandTemplate(template: string, ctx: LinkContext): string | nul
     season: String(ctx.season),
     episode: String(ctx.episode),
     name: encodeURIComponent(ctx.title),
-    imdbid: ctx.imdbId ?? "",
+    imdbid: ctx.imdbId ? encodeURIComponent(ctx.imdbId) : "",
   };
-  const withMedia = expandMediaPrefixes(template, ctx.type);
-  const raw = withMedia.replace(/\{([a-z0-9]+)\}/gi, (match, key: string) => {
+  const raw = prepared.replace(/\{name\(([^}]*)\)\}|\{([a-z0-9]+)\}/gi, (match, sep: string | undefined, key: string | undefined) => {
+    if (sep !== undefined) {
+      return formatNameToken(ctx.title, sep);
+    }
+    if (!key) return match;
     const value = values[key.toLowerCase()];
     return value === undefined ? match : value;
   });

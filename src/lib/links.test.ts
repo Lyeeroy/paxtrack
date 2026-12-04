@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  DEFAULT_CUSTOM_LINKS,
   addCustomLink,
   expandTemplate,
   exportCustomLinks,
@@ -12,6 +13,7 @@ import {
   removeCustomLink,
   resetCustomLinks,
   restoreCustomLink,
+  stripMovieSeasonEpisode,
   updateCustomLink,
   type LinkContext,
 } from "./links";
@@ -61,10 +63,133 @@ test("expandTemplate supports {media} and {media(tvVal:movieVal)} prefixes", () 
     expandTemplate("https://example.com/{media(tv/:)}{tmdbid}", MOVIE_CTX),
     "https://example.com/550",
   );
+  // Default IMDb & TMDB templates work in custom link syntax and return null when imdbId is missing
+  assert.equal(
+    expandTemplate(DEFAULT_CUSTOM_LINKS[0].template, TV_CTX),
+    "https://www.imdb.com/title/tt0903747/",
+  );
+  assert.equal(
+    expandTemplate(DEFAULT_CUSTOM_LINKS[0].template, { ...TV_CTX, imdbId: null }),
+    null,
+  );
+  assert.equal(
+    expandTemplate(DEFAULT_CUSTOM_LINKS[1].template, MOVIE_CTX),
+    "https://www.themoviedb.org/movie/550",
+  );
+  // Custom space replacement in {name(sep)}
+  assert.equal(
+    expandTemplate("https://example.com/search?q={name(+)}", { ...MOVIE_CTX, title: "Hunger games" }),
+    "https://example.com/search?q=Hunger+games",
+  );
+  assert.equal(
+    expandTemplate("https://example.com/{name(-)}", { ...MOVIE_CTX, title: "Tom &   Jerry" }),
+    "https://example.com/Tom-%26-Jerry",
+  );
+  assert.equal(
+    expandTemplate("https://example.com/{name()}", { ...MOVIE_CTX, title: "Hunger games" }),
+    "https://example.com/Hungergames",
+  );
+  assert.equal(
+    expandTemplate("https://example.com/{media(s/{name(_)}:m/{name(+)})}", TV_CTX),
+    "https://example.com/s/Breaking_Bad",
+  );
   // Rejects non-http(s) and invalid expanded URLs
   assert.equal(expandTemplate("javascript:alert(1)", TV_CTX), null);
   assert.equal(expandTemplate("{media(https://tv.example.com:)}/watch", MOVIE_CTX), null);
   assert.equal(expandTemplate("{media(tv.example.com:movie.example.com)}", TV_CTX), null);
+});
+
+test("expandTemplate smartly removes {season} and {episode} for movies across URL structures", () => {
+  // User-reported complicated URLs
+  assert.equal(
+    expandTemplate(
+      "https://example.com/#/watch/series/{tmdbid}?type={media}&season={season}&episode={episode}",
+      TV_CTX,
+    ),
+    "https://example.com/#/watch/series/1396?type=tv&season=2&episode=5",
+  );
+  assert.equal(
+    expandTemplate(
+      "https://example.com/#/watch/series/{tmdbid}?type={media}&season={season}&episode={episode}",
+      MOVIE_CTX,
+    ),
+    "https://example.com/#/watch/series/550?type=movie",
+  );
+
+  assert.equal(
+    expandTemplate("https://example.com/{media(s:m)}/{tmdbid}?w=1&s={season}&e={episode}", TV_CTX),
+    "https://example.com/s/1396?w=1&s=2&e=5",
+  );
+  assert.equal(
+    expandTemplate("https://example.com/{media(s:m)}/{tmdbid}?w=1&s={season}&e={episode}", MOVIE_CTX),
+    "https://example.com/m/550?w=1",
+  );
+
+  assert.equal(
+    expandTemplate("https://example.com/{media}/{tmdbid}/{season}/{episode}?play=true", TV_CTX),
+    "https://example.com/tv/1396/2/5?play=true",
+  );
+  assert.equal(
+    expandTemplate("https://example.com/{media}/{tmdbid}/{season}/{episode}?play=true", MOVIE_CTX),
+    "https://example.com/movie/550?play=true",
+  );
+
+  // Leading/only query parameters & trailing slash handling
+  assert.equal(
+    expandTemplate("https://example.com/watch?season={season}&episode={episode}&id={tmdbid}", MOVIE_CTX),
+    "https://example.com/watch?id=550",
+  );
+  assert.equal(
+    expandTemplate("https://example.com/watch/{tmdbid}?season={season}&episode={episode}", MOVIE_CTX),
+    "https://example.com/watch/550",
+  );
+  assert.equal(
+    expandTemplate("https://example.com/{media}/{tmdbid}/{season}/{episode}/?play=true", MOVIE_CTX),
+    "https://example.com/movie/550/?play=true",
+  );
+
+  // Explicit label path segments (/season/{season}/episode/{episode}) & prefixed forms
+  assert.equal(
+    expandTemplate("https://example.com/watch/{tmdbid}/season/{season}/episode/{episode}", MOVIE_CTX),
+    "https://example.com/watch/550",
+  );
+  assert.equal(
+    expandTemplate("https://example.com/watch/{tmdbid}/s/{season}/e/{episode}", MOVIE_CTX),
+    "https://example.com/watch/550",
+  );
+  assert.equal(
+    expandTemplate("https://example.com/watch/{tmdbid}/s{season}e{episode}", MOVIE_CTX),
+    "https://example.com/watch/550",
+  );
+  assert.equal(
+    expandTemplate("https://example.com/watch/{tmdbid}/{season}x{episode}", MOVIE_CTX),
+    "https://example.com/watch/550",
+  );
+
+  // Preceding non-adjacent `/s/` or search queries keep surviving words/tokens
+  assert.equal(
+    expandTemplate("https://example.com/s/{tmdbid}/{season}/{episode}", MOVIE_CTX),
+    "https://example.com/s/550",
+  );
+  assert.equal(
+    expandTemplate("https://example.com/search?q={name(+)}+s{season}e{episode}", MOVIE_CTX),
+    "https://example.com/search?q=Fight+Club",
+  );
+  assert.equal(
+    expandTemplate("https://example.com/series/{tmdbid}-s{season}e{episode}", MOVIE_CTX),
+    "https://example.com/series/550",
+  );
+
+  // Works alongside {tmdburl} and hashes without paths
+  assert.equal(stripMovieSeasonEpisode("{tmdburl}/{season}/{episode}"), "{tmdburl}");
+  assert.equal(
+    expandTemplate("https://example.com/watch/{tmdbid}?s={season}&e={episode}#player", MOVIE_CTX),
+    "https://example.com/watch/550#player",
+  );
+  assert.equal(
+    expandTemplate("https://example.com/watch/{tmdbid}#s{season}e{episode}", MOVIE_CTX),
+    "https://example.com/watch/550",
+  );
 });
 
 test("custom links can be added, named, edited, reordered, removed, and restored", () => {

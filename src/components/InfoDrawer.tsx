@@ -15,15 +15,12 @@ import {
   expandTemplate,
   exportCustomLinks,
   getCustomLinks,
-  imdbUrl,
   importCustomLinks,
   moveCustomLink,
   parseCustomLinksImport,
   removeCustomLink,
   restoreCustomLink,
   saveCustomLinks,
-  tmdbUrl,
-  traktUrl,
   updateCustomLink,
   useCustomLinks,
   type CustomLink,
@@ -394,8 +391,6 @@ function LinkRow({
 }
 
 function LinksPage({
-  ctx,
-  info,
   name,
   onNameChange,
   template,
@@ -411,8 +406,6 @@ function LinksPage({
   customUrl,
   onCopy,
 }: {
-  ctx: LinkContext;
-  info: TitleInfo | null;
   name: string;
   onNameChange: (value: string) => void;
   template: string;
@@ -690,34 +683,35 @@ function LinksPage({
         </section>
       ) : null}
 
-      <div className="divide-y divide-line/60 overflow-hidden rounded-2xl bg-raised">
-        {!isReordering ? (
-          <>
-            <LinkRow label="IMDb" value={info?.imdbId ?? null} href={imdbUrl(info?.imdbId)} />
-            <LinkRow label="Trakt" href={traktUrl(ctx)} />
-            <LinkRow label="TMDB" href={tmdbUrl(ctx)} />
-          </>
-        ) : null}
-        {customLinks.map(({ link, url }, index) => {
-          const rowLabel = link.name || (url ? linkHost(url) : link.template);
-          return (
-            <LinkRow
-              key={link.id}
-              label={rowLabel}
-              value={url ?? link.template}
-              href={url}
-              editing={editingId === link.id}
-              reordering={isReordering}
-              isFirst={index === 0}
-              isLast={index === customLinks.length - 1}
-              onMoveUp={() => onMoveLink(link.id, -1)}
-              onMoveDown={() => onMoveLink(link.id, 1)}
-              onEdit={() => handleStartEdit(link)}
-              onRemove={() => onRemoveLink(link)}
-            />
-          );
-        })}
-      </div>
+      {customLinks.length ? (
+        <div className="divide-y divide-line/60 overflow-hidden rounded-2xl bg-raised">
+          {customLinks.map(({ link, url }, index) => {
+            const rowLabel = link.name || (url ? linkHost(url) : link.template);
+            return (
+              <LinkRow
+                key={link.id}
+                label={rowLabel}
+                value={url ?? link.template}
+                href={url}
+                editing={editingId === link.id}
+                reordering={isReordering}
+                isFirst={index === 0}
+                isLast={index === customLinks.length - 1}
+                onMoveUp={() => onMoveLink(link.id, -1)}
+                onMoveDown={() => onMoveLink(link.id, 1)}
+                onEdit={() => handleStartEdit(link)}
+                onRemove={() => onRemoveLink(link)}
+              />
+            );
+          })}
+        </div>
+      ) : (
+        <Empty
+          className="rounded-2xl bg-raised px-4 py-6"
+          title="No links saved"
+          hint="Add a custom URL template below or import a saved list."
+        />
+      )}
 
       <div ref={builderRef} className="mt-6">
         <div className="flex items-center justify-between gap-2">
@@ -800,7 +794,8 @@ function LinksPage({
               className="min-h-[88px] max-h-44 w-full resize-none overflow-y-auto rounded-xl border border-line bg-raised px-3 py-2.5 text-[16px] leading-relaxed text-fg break-all outline-none placeholder:text-faint focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
             />
             <FieldDescription className="text-xs text-faint">
-              Tap a token to insert at cursor. Use {"{media(tv:movie)}"} for custom type prefixes.
+              Tap a token to insert at cursor. Movies automatically omit {"{season}"} and {"{episode}"}; use{" "}
+              {"{media(tv:movie)}"} and {"{name(+)}"} to customize prefixes.
             </FieldDescription>
           </Field>
         </FieldGroup>
@@ -1051,8 +1046,6 @@ export default function InfoDrawer({
           {id === "links" ? (
             <LinksPage
               key={open ? "links-open" : "links-closed"}
-              ctx={ctx}
-              info={info}
               name={linkName}
               onNameChange={setLinkName}
               template={template}
