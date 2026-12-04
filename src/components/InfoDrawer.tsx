@@ -343,7 +343,7 @@ function LinkRow({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 px-4 py-2.5 active:bg-surface"
+      className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 px-4 py-2.5"
     >
       {body}
     </a>
