@@ -15,6 +15,7 @@ import {
   RATINGS,
   registerProviderNames,
   savePreferredWatchRegion,
+  subscribePreferredWatchRegion,
   type DiscoverFilters,
   type WatchProvider,
 } from "@/lib/discover";
@@ -90,26 +91,6 @@ const DEFAULT_REGION_OPTIONS: FilterOption<string>[] = FALLBACK_REGIONS.map((r) 
 const providerCache = new Map<string, WatchProvider[]>();
 const providerInflight = new Map<string, Promise<void>>();
 let cachedRegions: FilterOption<string>[] | null = null;
-
-const regionListeners = new Set<() => void>();
-
-function usePreferredRegion(): string {
-  return useExternalStore(
-    (cb) => {
-      regionListeners.add(cb);
-      return () => {
-        regionListeners.delete(cb);
-      };
-    },
-    detectWatchRegion,
-    () => "US",
-  );
-}
-
-function updatePreferredRegion(region: string) {
-  savePreferredWatchRegion(region);
-  regionListeners.forEach((cb) => cb());
-}
 
 function formatRegionFallback(code: string): string {
   try {
@@ -383,7 +364,7 @@ export function DiscoverFilterSheet({
   const [, bump] = useReducer((n: number) => n + 1, 0);
   const history = useDiscoverFilterHistory();
   const isEditingHistory = editingHistory && history.length > 0;
-  const preferredRegion = usePreferredRegion();
+  const preferredRegion = useExternalStore(subscribePreferredWatchRegion, detectWatchRegion, () => "US");
   const activeRegion = filters.watchRegion || preferredRegion;
   const activeType: MediaType = filters.type || "tv";
   const providerScope: ProviderScope = filters.type || "all";
@@ -411,7 +392,7 @@ export function DiscoverFilterSheet({
   };
 
   const applyHistory = (f: DiscoverFilters) => {
-    if (f.watchRegion) updatePreferredRegion(f.watchRegion);
+    if (f.watchRegion) savePreferredWatchRegion(f.watchRegion);
     onChange(f);
     recordDiscoverFilters(f);
     onClose();
@@ -419,7 +400,7 @@ export function DiscoverFilterSheet({
 
   const editHistoryFilters = (f: DiscoverFilters) => {
     haptic(8);
-    if (f.watchRegion) updatePreferredRegion(f.watchRegion);
+    if (f.watchRegion) savePreferredWatchRegion(f.watchRegion);
     onChange(f);
     setEditingHistory(false);
     setPage("filters");
@@ -599,7 +580,7 @@ export function DiscoverFilterSheet({
                   value={activeRegion}
                   options={regionOptions}
                   onChange={(watchRegion) => {
-                    updatePreferredRegion(watchRegion);
+                    savePreferredWatchRegion(watchRegion);
                     if (filters.providers.length) set({ watchRegion });
                   }}
                 />

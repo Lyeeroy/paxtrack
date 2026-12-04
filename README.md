@@ -50,9 +50,10 @@ Create a project at [database.new](https://database.new/) and wait for it to fin
 The script creates:
 
 - `public.tracked_items`, one row per title per user
-- a trigger that assigns the server-side sync cursor (`server_ts`)
-- a trigger that rejects stale writes, so two devices syncing at once still resolve last-write-wins
-- an index for incremental pulls
+- `public.user_settings`, one row per synced domain per user (`folders`, `custom_links`, `settings`)
+- triggers that assign the server-side sync cursor (`server_ts`)
+- triggers that reject stale writes, so two devices syncing at once still resolve last-write-wins
+- indexes for incremental pulls
 - Row Level Security policies that restrict every operation to the signed-in user
 
 You do **not** need a database password or connection string in the app. The browser talks to Supabase through the public API, and RLS enforces access. Never put the service role key in a `NEXT_PUBLIC_*` variable.

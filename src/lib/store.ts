@@ -1,7 +1,12 @@
+import { resetPreferredWatchRegion } from "./discover";
 import { useExternalStore } from "./external-store";
 import { idbClear, idbFlush, idbGetAll, idbPut, idbPutIfNewer, idbPutMany } from "./idb";
 import { flatEps, statsFor, todayStr } from "./episodes";
 import { getFolders, resetFolders } from "./folders";
+import { resetLibraryPrefs } from "./library-prefs";
+import { resetCustomLinks } from "./links";
+import { resetNotificationPref } from "./notify";
+import { resetPrefsUpdatedAt } from "./prefs-sync";
 import { itemId, type Backup, type EpData, type Item, type SearchResult, type Status, type TitlePayload } from "./types";
 
 export interface Snapshot {
@@ -103,6 +108,11 @@ export async function resetLocalData() {
   items.clear();
   epsObj = {};
   resetFolders();
+  resetCustomLinks();
+  resetLibraryPrefs();
+  resetPreferredWatchRegion();
+  resetNotificationPref();
+  resetPrefsUpdatedAt();
   snap = { items: [], eps: {}, ready: true };
   listeners.forEach((l) => l());
 }

@@ -7,7 +7,7 @@
         │  reads via hooks, calls exported functions
         ▼
   External-store modules (src/lib/*)
-  store.ts     auth.ts     sync.ts     toast.ts     notify.ts
+  store.ts     auth.ts     sync.ts     toast.ts     notify.ts     folders.ts     links.ts     library-prefs.ts
         │  useSyncExternalStore + module-level state + listener sets
         ▼
   Persistence / IO
@@ -51,14 +51,15 @@ Status can change automatically: watching a first episode moves `planned → wat
 Each `runOnce()`:
 
 1. **Preconditions** — configured? online? signed in? Otherwise sets status `unconfigured` / `offline` / `signed-out`.
-2. **Claim the cache** — `claimLocalData(userId)` compares `tracker:owner` with the current user id. First sign-in adopts the local library; a different account calls `resetLocalData()` (bumps `epoch`, flushes in-flight IndexedDB writes, clears stores, resets memory) before pulling its own data. This is what prevents one user's library being uploaded to another account.
-3. **Pull first** — pages through `tracked_items` with `.gt("server_ts", pageCursor)`, ordered ascending, 500 rows at a time, starting at `since − 5_000_000` µs (a small overlap for clock/commit races). Rows are collected into a `Map<itemId, Item>` keyed by the `data` JSON.
+2. **Claim the cache** — `claimLocalData(userId)` compares `tracker:owner` with the current user id. First sign-in adopts the local library, folders, links, and preferences; a different account calls `resetLocalData()` (bumps `epoch`, flushes in-flight IndexedDB writes, clears stores, resets memory and preference stores) before pulling its own data. This is what prevents one user's data from being uploaded to another account.
+3. **Pull items first** — pages through `tracked_items` with `.gt("server_ts", pageCursor)`, ordered ascending, 500 rows at a time, starting at `since − 5_000_000` µs (a small overlap for clock/commit races). Rows are collected into a `Map<itemId, Item>` keyed by the `data` JSON.
 4. **Re-check the account** after the request; if it changed mid-flight, abort without applying.
-5. **Apply remote** — `applyRemote()` keeps rows whose `updatedAt` is newer than the local copy, writes them to IndexedDB **before** advancing the `since` cursor, then updates memory and emits. A failed write therefore retries instead of silently dropping rows.
-6. **Push** — upload only local items with `updatedAt > pushed` **and** newer than the cloud copy just read, in batches of 500, using `upsert(..., { onConflict: "user_id,item_id" })`. The `pushed` cursor is set to `pushStarted - 1` so edits made during the upload are picked up next time.
-7. **Finish** — set `tracker:synced-at:<uid>` and status `idle` with a timestamp. Any error becomes `error` (or `offline`).
+5. **Apply remote items** — `applyRemote()` keeps rows whose `updatedAt` is newer than the local copy, writes them to IndexedDB **before** advancing the `since` cursor, then updates memory and emits. A failed write therefore retries instead of silently dropping rows.
+6. **Push items** — upload only local items with `updatedAt > pushed` **and** newer than the cloud copy just read, in batches of 500, using `upsert(..., { onConflict: "user_id,item_id" })`. The `pushed` cursor is set to `pushStarted - 1` so edits made during the upload are picked up next time.
+7. **Sync `user_settings`** — pulls `public.user_settings` rows (`folders`, `custom_links`, `settings`) via `tracker:settings-since:<uid>`, re-verifies the signed-in account, applies valid newer rows locally without firing local-change listeners (via `src/lib/settings-sync.ts` and `src/lib/prefs-sync.ts`), records `tracker:settings-pushed:<uid>`, and upserts only domains whose local edit timestamp is newer than cloud.
+8. **Finish** — set `tracker:synced-at:<uid>` and status `idle` with a timestamp. Any error becomes `error` (or `offline`).
 
-Why pull before push: pushing first could overwrite a newer cloud copy with stale local data. The database reinforces this with its own last-write-wins trigger.
+Why pull before push: pushing first could overwrite a newer cloud copy with stale local data. The database reinforces this with its own last-write-wins trigger on both `tracked_items` and `user_settings`.
 
 ## Auth (`src/lib/auth.ts`, `src/lib/supabase/*`)
 

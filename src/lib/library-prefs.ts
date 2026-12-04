@@ -1,4 +1,5 @@
 import { useExternalStore } from "./external-store";
+import { touchPrefUpdatedAt } from "./prefs-sync";
 
 export type LibrarySort = "smart" | "recent" | "added" | "title";
 export type LibraryEpisodeDisplay = "next" | "last";
@@ -21,8 +22,8 @@ const VALID_EPISODE_DISPLAYS = new Set<LibraryEpisodeDisplay>(["next", "last"]);
 let prefs: LibraryPrefs | null = null;
 const listeners = new Set<() => void>();
 
-function normalizePrefs(raw: unknown): LibraryPrefs {
-  if (!raw || typeof raw !== "object") return DEFAULT_LIBRARY_PREFS;
+export function normalizeLibraryPrefs(raw: unknown): LibraryPrefs {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return DEFAULT_LIBRARY_PREFS;
   const candidate = raw as Partial<LibraryPrefs>;
   const sort = VALID_SORTS.has(candidate.sort as LibrarySort) ? (candidate.sort as LibrarySort) : DEFAULT_LIBRARY_PREFS.sort;
   const episodeDisplay = VALID_EPISODE_DISPLAYS.has(candidate.episodeDisplay as LibraryEpisodeDisplay)
@@ -36,7 +37,7 @@ function load(): LibraryPrefs {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return DEFAULT_LIBRARY_PREFS;
-    return normalizePrefs(JSON.parse(raw));
+    return normalizeLibraryPrefs(JSON.parse(raw));
   } catch {
     return DEFAULT_LIBRARY_PREFS;
   }
@@ -47,7 +48,7 @@ export function getLibraryPrefs(): LibraryPrefs {
   return prefs;
 }
 
-function commit(next: LibraryPrefs) {
+function commit(next: LibraryPrefs, touch = true) {
   prefs = next;
   if (typeof window !== "undefined") {
     try {
@@ -60,6 +61,7 @@ function commit(next: LibraryPrefs) {
       // Private mode / quota: the in-memory preference still applies this session.
     }
   }
+  if (touch) touchPrefUpdatedAt("settings");
   listeners.forEach((l) => l());
 }
 
@@ -73,6 +75,17 @@ export function setLibraryEpisodeDisplay(episodeDisplay: LibraryEpisodeDisplay):
   const current = getLibraryPrefs();
   if (current.episodeDisplay === episodeDisplay) return;
   commit({ ...current, episodeDisplay });
+}
+
+export function applyRemoteLibraryPrefs(raw: unknown): void {
+  const next = normalizeLibraryPrefs(raw);
+  const current = getLibraryPrefs();
+  if (current.sort === next.sort && current.episodeDisplay === next.episodeDisplay) return;
+  commit(next, false);
+}
+
+export function resetLibraryPrefs(): void {
+  commit(DEFAULT_LIBRARY_PREFS, false);
 }
 
 export function useLibraryPrefs(): LibraryPrefs {

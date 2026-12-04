@@ -100,6 +100,94 @@ create policy "Users can delete their own tracked items"
 revoke all on table public.tracked_items from anon;
 grant select, insert, update, delete on table public.tracked_items to authenticated;
 
--- PostgREST caches the schema. Force it to see the table immediately so the
+-- Synced library folders, custom link templates, and app preferences.
+create table if not exists public.user_settings (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  key text not null check (char_length(key) between 1 and 64),
+  data jsonb not null,
+  updated_at bigint not null,
+  server_ts bigint not null default 0,
+  primary key (user_id, key)
+);
+
+comment on table public.user_settings is
+  'Per-user synced folders, custom links, and preferences keyed by domain (folders, custom_links, settings).';
+
+create index if not exists user_settings_user_server_ts_idx
+  on public.user_settings (user_id, server_ts);
+
+create or replace function public.set_user_settings_server_ts()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  new.server_ts := (extract(epoch from clock_timestamp()) * 1000000)::bigint;
+  return new;
+end;
+$$;
+
+drop trigger if exists user_settings_server_ts on public.user_settings;
+create trigger user_settings_server_ts
+  before insert or update on public.user_settings
+  for each row
+  execute function public.set_user_settings_server_ts();
+
+create or replace function public.ignore_stale_user_settings()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new.updated_at <= old.updated_at then
+    return null;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists user_settings_lww on public.user_settings;
+create trigger user_settings_lww
+  before update on public.user_settings
+  for each row
+  execute function public.ignore_stale_user_settings();
+
+alter table public.user_settings enable row level security;
+
+drop policy if exists "Users can read their own settings" on public.user_settings;
+create policy "Users can read their own settings"
+  on public.user_settings
+  for select
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can insert their own settings" on public.user_settings;
+create policy "Users can insert their own settings"
+  on public.user_settings
+  for insert
+  to authenticated
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can update their own settings" on public.user_settings;
+create policy "Users can update their own settings"
+  on public.user_settings
+  for update
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+drop policy if exists "Users can delete their own settings" on public.user_settings;
+create policy "Users can delete their own settings"
+  on public.user_settings
+  for delete
+  to authenticated
+  using ((select auth.uid()) = user_id);
+
+revoke all on table public.user_settings from anon;
+grant select, insert, update, delete on table public.user_settings to authenticated;
+
+-- PostgREST caches the schema. Force it to see the tables immediately so the
 -- app doesn't fail with PGRST205 after this script is run.
 notify pgrst, 'reload schema';

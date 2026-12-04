@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Empty, SectionHeading, SkeletonRows } from "@/components/ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
   saveCustomLinks,
   tmdbUrl,
   traktUrl,
+  useCustomLinks,
   type LinkContext,
 } from "@/lib/links";
 import type { TitleInfo } from "@/lib/refresh";
@@ -428,11 +429,7 @@ export default function InfoDrawer({
   }
   const tracked = useMemo(() => byId(items), [items]);
   const [template, setTemplate] = useState(DEFAULT_TEMPLATE);
-  const [customLinks, setCustomLinks] = useState<string[]>([]);
-
-  // localStorage is client-only; SSR and first paint use the stable default.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => setCustomLinks(getCustomLinks()), []);
+  const customLinks = useCustomLinks();
 
   const ctx: LinkContext = {
     type: item.type,
@@ -468,25 +465,20 @@ export default function InfoDrawer({
       showToast("Link already added");
       return;
     }
-    const next = [...customLinks, template];
-    setCustomLinks(next);
-    saveCustomLinks(next);
+    saveCustomLinks([...customLinks, template]);
     showToast("Link added");
     haptic(8);
   };
   const removeLink = (template: string) => {
     const index = customLinks.indexOf(template);
     if (index < 0) return;
-    const next = customLinks.filter((link) => link !== template);
-    setCustomLinks(next);
-    saveCustomLinks(next);
+    saveCustomLinks(customLinks.filter((link) => link !== template));
     showToast("Link removed", () => {
       // Read the stored list on undo so an Add in the meantime is kept.
       const current = getCustomLinks();
       if (current.includes(template)) return;
       const restored = [...current];
       restored.splice(Math.min(index, restored.length), 0, template);
-      setCustomLinks(restored);
       saveCustomLinks(restored);
     });
     haptic(8);

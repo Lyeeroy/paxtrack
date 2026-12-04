@@ -1,3 +1,4 @@
+import { touchPrefUpdatedAt } from "./prefs-sync";
 import type { MediaType } from "./types";
 
 export interface DiscoverFilters {
@@ -222,15 +223,27 @@ export function regionFromTag(tag: string): string {
   }
 }
 
-export function detectWatchRegion(): string {
-  if (typeof localStorage !== "undefined") {
-    try {
-      const saved = (localStorage.getItem(WATCH_REGION_KEY) ?? "").trim().toUpperCase();
-      if (isValidRegionCode(saved)) return saved;
-    } catch {
-      // Storage disabled.
-    }
+let preferredWatchRegion: string | null | undefined = undefined;
+const watchRegionListeners = new Set<() => void>();
+
+function loadPreferredWatchRegion(): string | null {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    const saved = (localStorage.getItem(WATCH_REGION_KEY) ?? "").trim().toUpperCase();
+    return isValidRegionCode(saved) ? saved : null;
+  } catch {
+    return null;
   }
+}
+
+export function getPreferredWatchRegion(): string | null {
+  if (preferredWatchRegion === undefined) preferredWatchRegion = loadPreferredWatchRegion();
+  return preferredWatchRegion;
+}
+
+export function detectWatchRegion(): string {
+  const saved = getPreferredWatchRegion();
+  if (saved) return saved;
   if (typeof navigator !== "undefined") {
     const tag = navigator.languages?.[0] || navigator.language || "";
     if (tag) return regionFromTag(tag);
@@ -238,14 +251,43 @@ export function detectWatchRegion(): string {
   return "US";
 }
 
+export function subscribePreferredWatchRegion(cb: () => void): () => void {
+  watchRegionListeners.add(cb);
+  return () => {
+    watchRegionListeners.delete(cb);
+  };
+}
+
+function commitWatchRegion(next: string | null, touch: boolean) {
+  preferredWatchRegion = next;
+  if (typeof localStorage !== "undefined") {
+    try {
+      if (next) localStorage.setItem(WATCH_REGION_KEY, next);
+      else localStorage.removeItem(WATCH_REGION_KEY);
+    } catch {
+      // Private mode / quota exceeded.
+    }
+  }
+  if (touch) touchPrefUpdatedAt("settings");
+  watchRegionListeners.forEach((cb) => cb());
+}
+
 export function savePreferredWatchRegion(region: string) {
   const clean = region.trim().toUpperCase();
-  if (!isValidRegionCode(clean) || typeof localStorage === "undefined") return;
-  try {
-    localStorage.setItem(WATCH_REGION_KEY, clean);
-  } catch {
-    // Private mode / quota exceeded.
-  }
+  if (!isValidRegionCode(clean)) return;
+  if (getPreferredWatchRegion() === clean) return;
+  commitWatchRegion(clean, true);
+}
+
+export function applyRemoteWatchRegion(region: string | null): void {
+  const clean = typeof region === "string" ? region.trim().toUpperCase() : "";
+  const next = isValidRegionCode(clean) ? clean : null;
+  if (getPreferredWatchRegion() === next) return;
+  commitWatchRegion(next, false);
+}
+
+export function resetPreferredWatchRegion(): void {
+  commitWatchRegion(null, false);
 }
 
 /** Only allow values we can validate; the same normalizer runs on client and server. */

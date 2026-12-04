@@ -1,6 +1,8 @@
 import { getCurrentUser, onAuthChange } from "./auth";
 import { useExternalStore } from "./external-store";
+import { onPrefLocalChange, SYNCED_PREF_KEYS, type SyncedPrefKey } from "./prefs-sync";
 import { refreshStale } from "./refresh";
+import { applyRemoteSettingRow, collectOutgoingSettingRows } from "./settings-sync";
 import { allItemsRaw, applyRemote, onLocalChange, resetLocalData } from "./store";
 import { getSupabase, isSupabaseConfigured } from "./supabase/client";
 import type { Item } from "./types";
@@ -15,6 +17,8 @@ const OWNER_KEY = "tracker:owner";
 const PUSHED_PREFIX = "tracker:pushed:";
 const SINCE_PREFIX = "tracker:since:";
 const AT_PREFIX = "tracker:synced-at:";
+const SETTINGS_PUSHED_PREFIX = "tracker:settings-pushed:";
+const SETTINGS_SINCE_PREFIX = "tracker:settings-since:";
 
 export type SyncStatus = "idle" | "syncing" | "error" | "offline" | "signed-out" | "unconfigured";
 
@@ -25,6 +29,13 @@ export interface SyncState {
 
 interface TrackedRow {
   data: Item;
+  server_ts: number;
+}
+
+interface SettingRow {
+  key: string;
+  data: unknown;
+  updated_at: number;
   server_ts: number;
 }
 
@@ -47,6 +58,43 @@ export function useSyncState(): SyncState {
   );
 }
 
+const VALID_SETTING_KEYS = new Set<string>(SYNCED_PREF_KEYS);
+
+function readSettingsPushedMap(storageKey: string): Partial<Record<SyncedPrefKey, number>> {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Partial<Record<SyncedPrefKey, number>> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (VALID_SETTING_KEYS.has(k) && typeof v === "number" && Number.isFinite(v) && v > 0) {
+        out[k as SyncedPrefKey] = v;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeSettingsPushedMap(storageKey: string, map: Partial<Record<SyncedPrefKey, number>>) {
+  try {
+    if (Object.keys(map).length) localStorage.setItem(storageKey, JSON.stringify(map));
+    else localStorage.removeItem(storageKey);
+  } catch {
+    // Private mode / quota exceeded.
+  }
+}
+
+function clearUserCursors(userId: string, clearAt = true) {
+  localStorage.removeItem(PUSHED_PREFIX + userId);
+  localStorage.removeItem(SINCE_PREFIX + userId);
+  localStorage.removeItem(SETTINGS_PUSHED_PREFIX + userId);
+  localStorage.removeItem(SETTINGS_SINCE_PREFIX + userId);
+  if (clearAt) localStorage.removeItem(AT_PREFIX + userId);
+}
+
 /**
  * A browser can only hold one account's cache at a time. The first account to
  * sign in adopts any existing local library; a different account clears it
@@ -59,25 +107,87 @@ async function claimLocalData(userId: string) {
     // cursor survived, force a full pull instead of resuming from the cursor.
     const since = Number(localStorage.getItem(SINCE_PREFIX + userId) ?? 0);
     if (allItemsRaw().length === 0 && Number.isFinite(since) && since > 0) {
-      localStorage.removeItem(PUSHED_PREFIX + userId);
-      localStorage.removeItem(SINCE_PREFIX + userId);
+      clearUserCursors(userId, false);
     }
     return;
   }
 
   if (owner) {
     await resetLocalData();
-    localStorage.removeItem(PUSHED_PREFIX + userId);
-    localStorage.removeItem(SINCE_PREFIX + userId);
-    localStorage.removeItem(AT_PREFIX + userId);
-  } else {
-    // First sign-in on this browser: adopt the local library and do a full sync.
-    localStorage.removeItem(PUSHED_PREFIX + userId);
-    localStorage.removeItem(SINCE_PREFIX + userId);
-    localStorage.removeItem(AT_PREFIX + userId);
   }
+  // Clear cursors for both account switches and first sign-in so local data is
+  // adopted cleanly and synced in full.
+  clearUserCursors(userId, true);
 
   localStorage.setItem(OWNER_KEY, userId);
+}
+
+async function syncUserSettings(userId: string): Promise<boolean> {
+  const settingsPushedKey = SETTINGS_PUSHED_PREFIX + userId;
+  const settingsSinceKey = SETTINGS_SINCE_PREFIX + userId;
+  const pushedMap = readSettingsPushedMap(settingsPushedKey);
+  const sinceRaw = Number(localStorage.getItem(settingsSinceKey) ?? 0);
+  const since = Number.isFinite(sinceRaw) ? sinceRaw : 0;
+
+  let pageCursor = Math.max(0, since - PULL_OVERLAP_US);
+  let cursor = since;
+  const pulled: SettingRow[] = [];
+
+  for (;;) {
+    const { data, error } = await getSupabase()
+      .from("user_settings")
+      .select("key, data, updated_at, server_ts")
+      .eq("user_id", userId)
+      .gt("server_ts", pageCursor)
+      .order("server_ts", { ascending: true })
+      .limit(PULL_PAGE);
+    if (error) throw error;
+
+    const rows = (data ?? []) as SettingRow[];
+    if (!rows.length) break;
+
+    for (const row of rows) {
+      const ts = Number(row.server_ts);
+      if (Number.isFinite(ts)) {
+        pageCursor = Math.max(pageCursor, ts);
+        cursor = Math.max(cursor, ts);
+      }
+      pulled.push(row);
+    }
+    if (rows.length < PULL_PAGE) break;
+  }
+
+  // Re-verify account before mutating local preferences/folders/links.
+  const current = await getCurrentUser();
+  if (current?.id !== userId) return false;
+
+  const cloudUpdatedAt: Partial<Record<SyncedPrefKey, number>> = {};
+  for (const row of pulled) {
+    if (!VALID_SETTING_KEYS.has(row.key)) continue;
+    const key = row.key as SyncedPrefKey;
+    const rowUpdated = Number(row.updated_at);
+    if (!Number.isFinite(rowUpdated) || rowUpdated <= 0) continue;
+    cloudUpdatedAt[key] = Math.max(cloudUpdatedAt[key] ?? 0, rowUpdated);
+    pushedMap[key] = Math.max(pushedMap[key] ?? 0, rowUpdated);
+    applyRemoteSettingRow(key, row.data, rowUpdated);
+  }
+
+  localStorage.setItem(settingsSinceKey, String(cursor));
+  writeSettingsPushedMap(settingsPushedKey, pushedMap);
+
+  const outgoing = collectOutgoingSettingRows(userId, pushedMap, cloudUpdatedAt);
+  if (outgoing.length) {
+    const { error } = await getSupabase()
+      .from("user_settings")
+      .upsert(outgoing, { onConflict: "user_id,key" });
+    if (error) throw error;
+    for (const row of outgoing) {
+      pushedMap[row.key] = Math.max(pushedMap[row.key] ?? 0, row.updated_at);
+    }
+    writeSettingsPushedMap(settingsPushedKey, pushedMap);
+  }
+
+  return true;
 }
 
 async function runOnce() {
@@ -176,6 +286,9 @@ async function runOnce() {
       localStorage.setItem(pushedKey, String(Math.max(0, pushStarted - 1)));
     }
 
+    const sameAccount = await syncUserSettings(user.id);
+    if (!sameAccount) return;
+
     const at = Date.now();
     localStorage.setItem(atKey, String(at));
     setState({ status: "idle", at });
@@ -226,10 +339,12 @@ export function startAutoSync() {
   });
 
   let t: ReturnType<typeof setTimeout> | undefined;
-  onLocalChange(() => {
+  const scheduleSync = () => {
     clearTimeout(t);
     t = setTimeout(() => void syncNow(), 2500);
-  });
+  };
+  onLocalChange(scheduleSync);
+  onPrefLocalChange(scheduleSync);
   window.addEventListener("online", () => void syncNow());
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void syncNow();

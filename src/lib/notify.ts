@@ -1,9 +1,58 @@
 import { addDays, flatEps, formatEpKey, todayStr } from "./episodes";
 import { kvGet, kvSet } from "./idb";
+import { touchPrefUpdatedAt } from "./prefs-sync";
 import { getStoreEpoch } from "./store";
 import type { EpData, Item } from "./types";
 
 const K = "tracker:notif";
+
+let notifPref: boolean | null = null;
+const notifListeners = new Set<() => void>();
+
+function loadNotifPref(): boolean {
+  if (typeof localStorage === "undefined") return false;
+  try {
+    return localStorage.getItem(K) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function getNotificationPref(): boolean {
+  if (notifPref === null) notifPref = loadNotifPref();
+  return notifPref;
+}
+
+function commitNotifPref(on: boolean, touch: boolean, removeKey = false) {
+  const prev = getNotificationPref();
+  notifPref = on;
+  if (typeof localStorage !== "undefined") {
+    try {
+      if (removeKey) localStorage.removeItem(K);
+      else localStorage.setItem(K, on ? "1" : "0");
+    } catch {
+      // Private mode / quota exceeded.
+    }
+  }
+  if (touch && prev !== on) touchPrefUpdatedAt("settings");
+  notifListeners.forEach((cb) => cb());
+}
+
+export function subscribeNotificationSettings(cb: () => void): () => void {
+  notifListeners.add(cb);
+  return () => {
+    notifListeners.delete(cb);
+  };
+}
+
+export function applyRemoteNotificationPref(on: boolean): void {
+  if (getNotificationPref() === on) return;
+  commitNotifPref(on, false);
+}
+
+export function resetNotificationPref(): void {
+  commitNotifPref(false, false, true);
+}
 
 export function notificationsSupported() {
   return typeof Notification !== "undefined" && "serviceWorker" in navigator;
@@ -11,7 +60,7 @@ export function notificationsSupported() {
 
 export function notificationsEnabled() {
   try {
-    return notificationsSupported() && Notification.permission === "granted" && localStorage.getItem(K) === "1";
+    return notificationsSupported() && Notification.permission === "granted" && getNotificationPref();
   } catch {
     return false;
   }
@@ -20,15 +69,15 @@ export function notificationsEnabled() {
 export async function setNotificationsEnabled(on: boolean): Promise<boolean> {
   if (!notificationsSupported()) return false;
   if (!on) {
-    localStorage.setItem(K, "0");
+    commitNotifPref(false, true);
     return false;
   }
   const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
   if (perm !== "granted") {
-    localStorage.setItem(K, "0");
+    commitNotifPref(false, true);
     return false;
   }
-  localStorage.setItem(K, "1");
+  commitNotifPref(true, true);
   registerPeriodic();
   return true;
 }

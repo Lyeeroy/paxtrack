@@ -56,23 +56,28 @@ Important behaviours:
 | Key | Meaning |
 | --- | --- |
 | `tracker:owner` | User id whose library this browser currently holds. |
-| `tracker:pushed:<uid>` | Millisecond cursor: local edits up to this time have been uploaded. |
-| `tracker:since:<uid>` | Microsecond `server_ts` cursor: remote rows up to this point have been pulled. |
+| `tracker:pushed:<uid>` | Millisecond cursor: local item edits up to this time have been uploaded. |
+| `tracker:since:<uid>` | Microsecond `server_ts` cursor: remote item rows up to this point have been pulled. |
+| `tracker:settings-pushed:<uid>` | JSON map of `{ folders, custom_links, settings }` → last synced `updated_at` (ms). |
+| `tracker:settings-since:<uid>` | Microsecond `server_ts` cursor: remote `user_settings` rows up to this point have been pulled. |
 | `tracker:synced-at:<uid>` | Last successful sync time, displayed in Settings. |
-| `tracker:notif` | `"1"` when release notifications are enabled by the user. |
-| `tracker:customLinks` | JSON array of URL **templates** added from the info drawer's Links page (global; not part of backups). Each is expanded on use so `{season}`/`{episode}` follow current library progress (see `src/lib/links.ts`). |
+| `tracker:prefs-updated` | JSON map of local edit timestamps (`updated_at` ms) for `folders`, `custom_links`, and `settings` (`src/lib/prefs-sync.ts`). |
+| `tracker:notif` | `"1"` when release notifications are enabled by the user (synced via `settings.notif`, still gated locally by browser `Notification.permission`). |
+| `tracker:customLinks` | JSON array of validated `http(s)` URL **templates** added from the info drawer's Links page (synced via `custom_links`; not part of JSON file backups). Each is expanded on use so `{season}`/`{episode}` follow current library progress (see `src/lib/links.ts`). |
 | `tracker:discover-filter-history` | Recent and starred Discover filter sets (`src/lib/filter-history.ts`). |
-| `tracker:watch-region` | Last selected ISO 3166-1 alpha-2 watch region for Discover streaming filters. |
+| `tracker:watch-region` | Last selected ISO 3166-1 alpha-2 watch region for Discover streaming filters (synced via `settings.watchRegion`). |
 | `tracker:provider-names` | Cached TMDB watch provider id → name lookup so filter history labels stay readable across sessions. |
-| `tracker:folders` | JSON array of user-created library `Folder` entries (`src/lib/folders.ts`), optional and included in backups. |
-| `tracker:library-prefs` | JSON `{ sort, episodeDisplay }` for Library sort order (`smart` / `recent` / `added` / `title`) and card episode label (`next` / `last`), managed by `src/lib/library-prefs.ts`. |
+| `tracker:folders` | JSON array of user-created library `Folder` entries (`src/lib/folders.ts`), synced via `folders` and included in backups. |
+| `tracker:library-prefs` | JSON `{ sort, episodeDisplay }` for Library sort order (`smart` / `recent` / `added` / `title`) and card episode label (`next` / `last`), managed by `src/lib/library-prefs.ts` (synced via `settings`). |
 | legacy: `tracker:key`, `tracker:last`, `tracker:pushed`, `tracker:synced-at` | Removed at `startAutoSync()`; from the old custom sync-key backend. |
 
 Note the **unit mismatch**: `updatedAt`/`pushed`/`synced-at` are epoch **milliseconds** from JavaScript; `server_ts`/`since` are epoch **microseconds** from Postgres (`extract(epoch from clock_timestamp()) * 1000000`). Never compare them directly.
 
-## Supabase — `public.tracked_items`
+## Supabase — `public.tracked_items` & `public.user_settings`
 
 Defined in `supabase/schema.sql` (idempotent; safe to re-run).
+
+### `public.tracked_items`
 
 | Column | Type | Notes |
 | --- | --- | --- |
@@ -86,7 +91,20 @@ Defined in `supabase/schema.sql` (idempotent; safe to re-run).
 - Primary key `(user_id, item_id)`; index `(user_id, server_ts)` for incremental pulls.
 - Trigger `tracked_items_server_ts` refreshes `server_ts` on every write so other devices can see the row.
 - Trigger `tracked_items_lww` returns `null` when `new.updated_at <= old.updated_at`, i.e. a stale upsert is silently ignored instead of overwriting a newer edit.
-- RLS policies restrict select/insert/update/delete to `auth.uid() = user_id`; `anon` has no privileges at all. The script ends with `notify pgrst, 'reload schema'` to avoid PGRST205 after first run.
+
+### `public.user_settings`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `user_id` | `uuid` FK → `auth.users` | Part of primary key; set from `auth.uid()` via RLS. |
+| `key` | `text` | Synced domain key: `"folders"`, `"custom_links"`, or `"settings"`. |
+| `data` | `jsonb` | Normalized domain JSON (`Folder[]`, URL template `string[]`, or `{ sort, episodeDisplay, watchRegion, notif }`). |
+| `updated_at` | `bigint` | Client domain timestamp (ms). Independent per-key LWW conflict token. |
+| `server_ts` | `bigint` | Server-assigned microseconds, set by `user_settings_server_ts` trigger. |
+
+- Primary key `(user_id, key)`; index `(user_id, server_ts)` for incremental pulls.
+- Trigger `user_settings_lww` silently drops stale updates where `new.updated_at <= old.updated_at`.
+- RLS policies on both tables restrict select/insert/update/delete to `(select auth.uid()) = user_id` for `authenticated`; `anon` has no privileges at all. The script ends with `notify pgrst, 'reload schema'` to avoid PGRST205 after running.
 
 ## Backup format
 

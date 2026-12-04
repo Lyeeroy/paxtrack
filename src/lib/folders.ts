@@ -1,10 +1,12 @@
 import { useExternalStore } from "./external-store";
+import { getPrefUpdatedAt, seedPrefUpdatedAtIfMissing, setPrefUpdatedAt, touchPrefUpdatedAt } from "./prefs-sync";
 import { readStoredArray } from "./storage";
 import type { Folder } from "./types";
 
 const KEY = "tracker:folders";
 const EMPTY: Folder[] = [];
 const MAX_NAME_LEN = 40;
+const MAX_FOLDERS = 200;
 
 let folders: Folder[] | null = null;
 const listeners = new Set<() => void>();
@@ -14,25 +16,52 @@ export function normalizeFolderName(raw: unknown): string {
   return raw.trim().replace(/\s+/g, " ").slice(0, MAX_NAME_LEN);
 }
 
+function validateFolderEntry(entry: unknown): Folder | null {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+  const candidate = entry as Partial<Folder>;
+  const id = typeof candidate.id === "string" ? candidate.id.trim() : "";
+  const name = normalizeFolderName(candidate.name);
+  if (!id || id.length > 64 || !name) return null;
+  return { id, name };
+}
+
+export function normalizeFoldersList(raw: unknown): Folder[] {
+  if (!Array.isArray(raw)) return EMPTY;
+  const seenIds = new Set<string>();
+  const seenNames = new Set<string>();
+  const out: Folder[] = [];
+  for (const entry of raw) {
+    if (out.length >= MAX_FOLDERS) break;
+    const valid = validateFolderEntry(entry);
+    if (!valid) continue;
+    const lower = valid.name.toLowerCase();
+    if (seenIds.has(valid.id) || seenNames.has(lower)) continue;
+    seenIds.add(valid.id);
+    seenNames.add(lower);
+    out.push(valid);
+  }
+  return out.length ? out : EMPTY;
+}
+
 function load(): Folder[] {
   const seenIds = new Set<string>();
   const seenNames = new Set<string>();
   const found = readStoredArray<Folder>(
     KEY,
     (entry): Folder | null => {
-      if (!entry || typeof entry !== "object") return null;
-      const candidate = entry as Partial<Folder>;
-      const id = typeof candidate.id === "string" ? candidate.id.trim() : "";
-      const name = normalizeFolderName(candidate.name);
-      if (!id || !name) return null;
-      const lower = name.toLowerCase();
-      if (seenIds.has(id) || seenNames.has(lower)) return null;
-      seenIds.add(id);
+      const valid = validateFolderEntry(entry);
+      if (!valid) return null;
+      const lower = valid.name.toLowerCase();
+      if (seenIds.has(valid.id) || seenNames.has(lower)) return null;
+      seenIds.add(valid.id);
       seenNames.add(lower);
-      return { id, name };
+      return valid;
     },
     EMPTY,
-  );
+  ).slice(0, MAX_FOLDERS);
+  if (found.length && getPrefUpdatedAt("folders") === 0) {
+    seedPrefUpdatedAtIfMissing("folders");
+  }
   return found;
 }
 
@@ -41,7 +70,8 @@ export function getFolders(): Folder[] {
   return folders;
 }
 
-function commit(next: Folder[]) {
+function commit(next: Folder[], options: { touch?: boolean; remoteUpdatedAt?: number } = {}) {
+  const { touch = true, remoteUpdatedAt } = options;
   folders = next;
   if (typeof window !== "undefined") {
     try {
@@ -50,6 +80,11 @@ function commit(next: Folder[]) {
     } catch {
       // Private mode / quota: the in-memory list still works this session.
     }
+  }
+  if (remoteUpdatedAt !== undefined) {
+    setPrefUpdatedAt("folders", remoteUpdatedAt);
+  } else if (touch) {
+    touchPrefUpdatedAt("folders");
   }
   listeners.forEach((l) => l());
 }
@@ -146,6 +181,7 @@ export function importFolders(incoming: readonly Folder[]): number {
   const names = new Set(current.map((f) => f.name.toLowerCase()));
   const additions: Folder[] = [];
   for (const entry of incoming) {
+    if (current.length + additions.length >= MAX_FOLDERS) break;
     const name = normalizeFolderName(entry.name);
     if (!entry.id || !name) continue;
     const lower = name.toLowerCase();
@@ -158,6 +194,15 @@ export function importFolders(incoming: readonly Folder[]): number {
   return additions.length;
 }
 
+/** Apply folders pulled from the cloud (last-write-wins). Returns true if applied. */
+export function applyRemoteFolders(raw: unknown, updatedAt: number): boolean {
+  if (!Array.isArray(raw) || !Number.isFinite(updatedAt) || updatedAt <= 0) return false;
+  getFolders(); // Seed any legacy local folders before comparing timestamps.
+  if (updatedAt <= getPrefUpdatedAt("folders")) return false;
+  commit(normalizeFoldersList(raw), { touch: false, remoteUpdatedAt: updatedAt });
+  return true;
+}
+
 export function resetFolders(): void {
-  commit(EMPTY);
+  commit(EMPTY, { touch: false });
 }
