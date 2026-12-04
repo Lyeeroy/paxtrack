@@ -63,7 +63,7 @@ test("expandTemplate supports {media} and {media(tvVal:movieVal)} prefixes", () 
     expandTemplate("https://example.com/{media(tv/:)}{tmdbid}", MOVIE_CTX),
     "https://example.com/550",
   );
-  // Default IMDb & TMDB templates work in custom link syntax and return null when imdbId is missing
+  // Default IMDb, TMDB & Google templates work in custom link syntax
   assert.equal(
     expandTemplate(DEFAULT_CUSTOM_LINKS[0].template, TV_CTX),
     "https://www.imdb.com/title/tt0903747/",
@@ -75,6 +75,10 @@ test("expandTemplate supports {media} and {media(tvVal:movieVal)} prefixes", () 
   assert.equal(
     expandTemplate(DEFAULT_CUSTOM_LINKS[1].template, MOVIE_CTX),
     "https://www.themoviedb.org/movie/550",
+  );
+  assert.equal(
+    expandTemplate(DEFAULT_CUSTOM_LINKS[2].template, MOVIE_CTX),
+    "https://www.google.com/search?q=Fight%20Club",
   );
   // Custom space replacement in {name(sep)}
   assert.equal(

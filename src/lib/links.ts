@@ -5,15 +5,23 @@ import type { MediaType } from "./types";
 
 const CUSTOM_LINKS_KEY = "tracker:customLinks";
 const CUSTOM_LINKS_V2_KEY = "tracker:customLinksV2";
+const CUSTOM_LINKS_V3_KEY = "tracker:customLinksV3";
 const EMPTY_LINKS: CustomLink[] = [];
 const MAX_CUSTOM_LINKS = 100;
 const MAX_TEMPLATE_LEN = 500;
 export const MAX_LINK_NAME_LEN = 60;
 
-/** Default editable/removable links seeded for new browsers and upgraded v1 lists. */
+const GOOGLE_DEFAULT_LINK: CustomLink = {
+  id: "lnk_google",
+  name: "Google",
+  template: "https://www.google.com/search?q={name( )}",
+};
+
+/** Default editable/removable links seeded for new browsers and upgraded lists. */
 export const DEFAULT_CUSTOM_LINKS: readonly CustomLink[] = [
   { id: "lnk_imdb", name: "IMDb", template: "https://www.imdb.com/title/{imdbid}/" },
   { id: "lnk_tmdb", name: "TMDB", template: "https://www.themoviedb.org/{media}/{tmdbid}" },
+  GOOGLE_DEFAULT_LINK,
 ];
 
 /** A bare TMDB URL is valid on its own and shows that `{…}` tokens are supported. */
@@ -134,9 +142,11 @@ function load(): CustomLink[] {
   if (typeof window === "undefined") return EMPTY_LINKS;
   let raw: string | null = null;
   let migratedV2 = false;
+  let migratedV3 = false;
   try {
     raw = localStorage.getItem(CUSTOM_LINKS_KEY);
     migratedV2 = localStorage.getItem(CUSTOM_LINKS_V2_KEY) === "1";
+    migratedV3 = localStorage.getItem(CUSTOM_LINKS_V3_KEY) === "1";
   } catch {
     return [...DEFAULT_CUSTOM_LINKS];
   }
@@ -144,6 +154,7 @@ function load(): CustomLink[] {
   if (raw === null) {
     try {
       localStorage.setItem(CUSTOM_LINKS_V2_KEY, "1");
+      localStorage.setItem(CUSTOM_LINKS_V3_KEY, "1");
     } catch {
       // Private mode / storage disabled: defaults stay active for this session.
     }
@@ -165,29 +176,54 @@ function load(): CustomLink[] {
     EMPTY_LINKS,
   ).slice(0, MAX_CUSTOM_LINKS);
 
+  let merged = found;
+  let upgraded = false;
+
   if (!migratedV2) {
     const defaultsToPrepend = DEFAULT_CUSTOM_LINKS.filter(
       (d) => !seenIds.has(d.id) && !seenTemplates.has(d.template),
     );
-    const merged = [...defaultsToPrepend, ...found].slice(0, MAX_CUSTOM_LINKS);
+    if (defaultsToPrepend.length) {
+      merged = [...defaultsToPrepend, ...merged].slice(0, MAX_CUSTOM_LINKS);
+      upgraded = true;
+    }
+  } else if (!migratedV3) {
+    if (
+      !seenIds.has(GOOGLE_DEFAULT_LINK.id) &&
+      !seenTemplates.has(GOOGLE_DEFAULT_LINK.template) &&
+      merged.length < MAX_CUSTOM_LINKS
+    ) {
+      const next = [...merged];
+      let insertAt = -1;
+      for (let i = next.length - 1; i >= 0; i--) {
+        if (next[i].id === "lnk_imdb" || next[i].id === "lnk_tmdb") {
+          insertAt = i + 1;
+          break;
+        }
+      }
+      if (insertAt >= 0) next.splice(insertAt, 0, GOOGLE_DEFAULT_LINK);
+      else next.push(GOOGLE_DEFAULT_LINK);
+      merged = next;
+      upgraded = true;
+    }
+  }
+
+  if (!migratedV2 || !migratedV3) {
     try {
       localStorage.setItem(CUSTOM_LINKS_V2_KEY, "1");
-      if (defaultsToPrepend.length) {
+      localStorage.setItem(CUSTOM_LINKS_V3_KEY, "1");
+      if (upgraded) {
         localStorage.setItem(CUSTOM_LINKS_KEY, JSON.stringify(merged));
       }
     } catch {
       // Private mode / storage disabled: merged links stay active for this session.
     }
-    if (merged.length && getPrefUpdatedAt("custom_links") === 0) {
-      seedPrefUpdatedAtIfMissing("custom_links");
-    }
-    return merged;
   }
 
-  if (found.length && getPrefUpdatedAt("custom_links") === 0) {
+  if (merged.length && getPrefUpdatedAt("custom_links") === 0) {
     seedPrefUpdatedAtIfMissing("custom_links");
   }
-  return found;
+  return merged;
 }
 
 /** Saved custom links store templates, not frozen URLs: expandTemplate() runs
@@ -228,9 +264,11 @@ function commit(
       if (clearStorage) {
         localStorage.removeItem(CUSTOM_LINKS_KEY);
         localStorage.removeItem(CUSTOM_LINKS_V2_KEY);
+        localStorage.removeItem(CUSTOM_LINKS_V3_KEY);
       } else {
         localStorage.setItem(CUSTOM_LINKS_KEY, JSON.stringify(next));
         localStorage.setItem(CUSTOM_LINKS_V2_KEY, "1");
+        localStorage.setItem(CUSTOM_LINKS_V3_KEY, "1");
       }
     } catch {
       // Private mode / storage disabled: the links still work for this session.
