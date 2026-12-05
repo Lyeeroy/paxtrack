@@ -111,6 +111,35 @@ export function statsFor(item: Item, data: EpData | undefined, today = todayStr(
   };
 }
 
+export interface SeasonStats {
+  n: number;
+  watched: number;
+  aired: number;
+  total: number;
+  done: boolean;
+}
+
+export function seasonStatsFor(
+  item: Pick<Item, "watched">,
+  data: EpData | undefined,
+  today = todayStr(),
+): SeasonStats[] {
+  if (!data) return [];
+  const out: SeasonStats[] = [];
+  for (const s of [...data.seasons].sort((a, b) => a.n - b.n)) {
+    if (!s.eps.length) continue;
+    let watched = 0;
+    let aired = 0;
+    for (const ep of s.eps) {
+      if (item.watched[`${s.n}x${ep.e}`]) watched++;
+      if (ep.air && ep.air <= today) aired++;
+    }
+    const total = s.eps.length;
+    out.push({ n: s.n, watched, aired, total, done: total > 0 && watched === total });
+  }
+  return out;
+}
+
 export function relDay(date: string, today = todayStr()): string {
   if (date === today) return "Today";
   if (date === addDays(today, 1)) return "Tomorrow";

@@ -1,11 +1,11 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { quickWatch } from "@/lib/actions";
-import { flatEps, formatEp, relDay, statsFor, todayStr, type Ep } from "@/lib/episodes";
+import { flatEps, formatEp, relDay, seasonStatsFor, statsFor, todayStr, type Ep } from "@/lib/episodes";
 import { useFolders } from "@/lib/folders";
-import { cachedInfo, loadInfo, refreshItem, type TitleInfo } from "@/lib/refresh";
+import { cachedInfo, loadInfo, type TitleInfo, refreshItem } from "@/lib/refresh";
 import { STATUS_OPTIONS } from "@/lib/status";
 import { markUpTo, removeItem, setItemFolder, setSeason, setStatus, toggleEpisode, unmarkFrom } from "@/lib/store";
 import { haptic, showToast } from "@/lib/toast";
@@ -24,7 +24,21 @@ import { IconBack, IconCheck, Poster, Progress, SectionHeading, SwipeRow, TypeTa
 const flatButton =
   "border-0 bg-transparent p-0 text-inherit transition-none hover:bg-transparent hover:text-inherit active:not-aria-[haspopup]:translate-y-0";
 
-const EpRow = memo(function EpRow({ id, ep, watched, aired }: { id: string; ep: Ep; watched: boolean; aired: boolean }) {
+const EpRow = memo(function EpRow({
+  id,
+  ep,
+  watched,
+  aired,
+  isNext = false,
+  buttonRef,
+}: {
+  id: string;
+  ep: Ep;
+  watched: boolean;
+  aired: boolean;
+  isNext?: boolean;
+  buttonRef?: Ref<HTMLButtonElement>;
+}) {
   return (
     <li className="cv border-b border-line/60">
       <SwipeRow
@@ -40,18 +54,27 @@ const EpRow = memo(function EpRow({ id, ep, watched, aired }: { id: string; ep: 
         leftLabel="Clear from here"
       >
         <button
+          ref={buttonRef}
           onClick={() => {
             haptic(8);
             toggleEpisode(id, ep.key);
           }}
           aria-pressed={watched}
-          aria-label={`${formatEp(ep)} ${ep.name}${ep.air ? ", " + ep.air : ""}${watched ? ", watched" : ""}`}
+          aria-label={`${formatEp(ep)} ${ep.name}${ep.air ? ", " + ep.air : ""}${watched ? ", watched" : ""}${isNext ? ", up next" : ""}`}
           className={`flex min-h-[52px] w-full items-center gap-3 px-4 py-2 text-left active:bg-surface ${aired ? "" : "opacity-50"}`}
         >
-          <span className="w-8 shrink-0 text-center text-xs tabular-nums text-faint">{ep.e}</span>
+          <span className={cn("w-8 shrink-0 text-center text-xs tabular-nums", isNext ? "font-medium text-accent" : "text-faint")}>{ep.e}</span>
           <span className="min-w-0 flex-1">
             <span className={`block truncate text-[14px] ${watched ? "text-dim" : "text-fg"}`}>{ep.name}</span>
-            <span className="block text-[11px] text-faint">{ep.air ? (aired ? relDay(ep.air) : `Airs ${relDay(ep.air)}`) : "TBA"}</span>
+            <span className="block truncate text-[11px] text-faint">
+              {ep.air ? (aired ? relDay(ep.air) : `Airs ${relDay(ep.air)}`) : "TBA"}
+              {isNext ? (
+                <>
+                  {" · "}
+                  <span className="font-medium text-accent">Up next</span>
+                </>
+              ) : null}
+            </span>
           </span>
           <span
             className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
@@ -88,6 +111,7 @@ export default function Detail({
   onUntrack: (item: Item) => void;
 }) {
   const [season, setSeasonSel] = useState<number | null>(null);
+  const [hideWatched, setHideWatched] = useState(false);
   const { armed: confirm, arm: armRemove, disarm: disarmRemove } = useTapAgain<boolean>();
   const { armed: confirmUntrack, arm: armUntrack, disarm: disarmUntrack } = useTapAgain<boolean>();
   const [info, setInfo] = useState<TitleInfo | null>(() => cachedInfo(item.id));
@@ -95,6 +119,10 @@ export default function Detail({
   const edge = useRef<{ x: number; y: number } | null>(null);
   const suppressBackClick = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const seasonStripRef = useRef<HTMLDivElement | null>(null);
+  const seasonTabRefs = useRef(new Map<number, HTMLButtonElement | null>());
+  const didCenterSeasonRef = useRef(false);
+  const nextEpRef = useRef<HTMLButtonElement | null>(null);
   const today = todayStr();
   const reduce = useReducedMotion() ?? false;
   const folders = useFolders();
@@ -125,10 +153,38 @@ export default function Detail({
 
   const st = useMemo(() => statsFor(item, data, today), [item, data, today]);
   const eps = useMemo(() => flatEps(data), [data]);
-  const seasons = useMemo(() => [...new Set(eps.map((e) => e.s))], [eps]);
-  const current = season ?? st.next?.s ?? st.upcoming?.s ?? seasons[seasons.length - 1] ?? 1;
+  const seasonStats = useMemo(() => seasonStatsFor(item, data, today), [item, data, today]);
+  const current = season ?? st.next?.s ?? st.upcoming?.s ?? seasonStats[seasonStats.length - 1]?.n ?? 1;
+  const activeSeason = seasonStats.find((s) => s.n === current);
   const list = useMemo(() => eps.filter((e) => e.s === current), [eps, current]);
-  const seasonDone = list.length > 0 && list.every((e) => item.watched[e.key]);
+  const watchedInSeason = activeSeason?.watched ?? 0;
+  const unwatchedInSeason = list.length - watchedInSeason;
+  const seasonDone = activeSeason?.done ?? (list.length > 0 && watchedInSeason === list.length);
+  const nextInSeason = st.next && st.next.s === current ? st.next : null;
+  const nextIndex = nextInSeason ? list.findIndex((e) => e.key === nextInSeason.key) : -1;
+  const visibleList = useMemo(
+    () => (hideWatched ? list.filter((e) => !item.watched[e.key]) : list),
+    [hideWatched, list, item.watched],
+  );
+
+  useEffect(() => {
+    const strip = seasonStripRef.current;
+    const btn = seasonTabRefs.current.get(current);
+    if (!strip || !btn) return;
+    const target = btn.offsetLeft - (strip.clientWidth - btn.clientWidth) / 2;
+    const behavior: ScrollBehavior = !didCenterSeasonRef.current || reduce ? "instant" : "smooth";
+    didCenterSeasonRef.current = true;
+    strip.scrollTo({ left: Math.max(0, target), behavior });
+  }, [current, reduce, seasonStats.length]);
+
+  const jumpToNext = () => {
+    const el = nextEpRef.current;
+    if (!el) return;
+    haptic(8);
+    el.scrollIntoView({ behavior: reduce ? "instant" : "smooth", block: "center" });
+    el.focus({ preventScroll: true });
+  };
+
   // {season}/{episode} in the Links page track the library's up-next position.
   // When there is no next episode, stay in the displayed season at the first
   // unwatched entry (or the last one if the season is already complete).
@@ -239,9 +295,15 @@ export default function Detail({
               </div>
               <p className="mt-1 text-[11px] text-faint">Tap for details · drag up to expand</p>
               <div className="mt-4">
-                <div className="mb-1.5 flex justify-between text-xs text-dim">
-                  <span>{item.type === "movie" ? (item.watched.m ? "Watched" : "Not watched") : `${st.watched} / ${st.aired || st.total} watched`}</span>
-                  <span className="tabular-nums">{Math.round(st.progress * 100)}%</span>
+                <div className="mb-1.5 flex justify-between gap-2 text-xs text-dim">
+                  <span className="truncate tabular-nums">
+                    {item.type === "movie"
+                      ? item.watched.m
+                        ? "Watched"
+                        : "Not watched"
+                      : `${st.watched} / ${st.aired || st.total} watched${st.backlog > 0 ? ` · ${st.backlog} left` : ""}`}
+                  </span>
+                  <span className="shrink-0 tabular-nums">{Math.round(st.progress * 100)}%</span>
                 </div>
                 <Progress value={st.progress} label="Watch progress" />
               </div>
@@ -361,24 +423,36 @@ export default function Detail({
   
           {item.type === "tv" ? (
             <>
-              {seasons.length ? (
-                <div className="no-scrollbar mt-5 flex gap-1.5 overflow-x-auto px-4" role="tablist" aria-label="Seasons">
-                  {seasons.map((n) => (
+              {seasonStats.length ? (
+                <div ref={seasonStripRef} className="no-scrollbar mt-5 flex gap-1.5 overflow-x-auto px-4" role="tablist" aria-label="Seasons">
+                  {seasonStats.map((s) => (
                     <Button
-                      key={n}
+                      key={s.n}
+                      ref={(el) => {
+                        if (el) seasonTabRefs.current.set(s.n, el);
+                        else seasonTabRefs.current.delete(s.n);
+                      }}
                       variant="ghost"
                       role="tab"
-                      aria-selected={n === current}
-                      onClick={() => setSeasonSel(n)}
+                      aria-selected={s.n === current}
+                      onClick={() => setSeasonSel(s.n)}
                       className={cn(
                         flatButton,
-                        "h-9 shrink-0 rounded-full px-3.5 text-[13px]",
-                        n === current
+                        "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px]",
+                        s.n === current
                           ? "bg-raised text-fg hover:bg-raised hover:text-fg"
                           : "text-dim hover:text-dim active:bg-surface",
                       )}
                     >
-                      Season {n}
+                      <span>Season {s.n}</span>
+                      {s.done ? (
+                        <>
+                          <IconCheck className="ml-1.5 inline size-3.5 text-accent" />
+                          <span className="sr-only">, completed</span>
+                        </>
+                      ) : s.watched > 0 ? (
+                        <span className="ml-1.5 tabular-nums text-[11px] text-dim">{s.watched}/{s.total}</span>
+                      ) : null}
                     </Button>
                   ))}
                 </div>
@@ -386,24 +460,88 @@ export default function Detail({
   
               {list.length ? (
                 <div className="mt-2">
-                  <div className="flex items-center justify-between px-4 pb-1 pt-2">
-                    <SectionHeading className="font-normal">
-                      {list.filter((e) => item.watched[e.key]).length} / {list.length}
+                  <div className="flex items-center justify-between gap-2 px-4 pb-1.5 pt-2">
+                    <SectionHeading className="shrink-0 font-normal tabular-nums">
+                      {watchedInSeason} / {list.length}
                     </SectionHeading>
-                    <Button
-                      variant="ghost"
-                      onClick={() => setSeason(item.id, current, !seasonDone)}
-                      className={cn(flatButton, "h-9 rounded-full px-3 text-xs text-accent hover:text-accent active:bg-surface")}
-                    >
-                      {seasonDone ? "Clear season" : "Mark season watched"}
-                    </Button>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                      {!hideWatched && nextInSeason && nextIndex >= 4 ? (
+                        <Button
+                          variant="ghost"
+                          type="button"
+                          onClick={jumpToNext}
+                          aria-label={`Jump to next episode ${formatEp(nextInSeason)}`}
+                          className={cn(
+                            flatButton,
+                            "h-9 shrink-0 whitespace-nowrap rounded-full bg-surface px-3 text-xs text-accent hover:bg-surface hover:text-accent active:bg-raised",
+                          )}
+                        >
+                          Up next · E{nextInSeason.e}
+                        </Button>
+                      ) : null}
+                      {(watchedInSeason > 0 && unwatchedInSeason > 0) || hideWatched ? (
+                        <Button
+                          variant="ghost"
+                          type="button"
+                          aria-pressed={hideWatched}
+                          onClick={() => {
+                            haptic(8);
+                            setHideWatched((v) => !v);
+                          }}
+                          className={cn(
+                            flatButton,
+                            "h-9 shrink-0 whitespace-nowrap rounded-full px-3 text-xs active:scale-95",
+                            hideWatched
+                              ? "bg-fg font-medium text-black hover:bg-fg hover:text-black"
+                              : "bg-surface text-dim hover:bg-surface hover:text-fg active:bg-raised",
+                          )}
+                        >
+                          Hide watched
+                        </Button>
+                      ) : null}
+                      <Button
+                        variant="ghost"
+                        type="button"
+                        onClick={() => setSeason(item.id, current, !seasonDone)}
+                        className={cn(flatButton, "h-9 shrink-0 whitespace-nowrap rounded-full px-3 text-xs text-accent hover:text-accent active:bg-surface")}
+                      >
+                        {seasonDone ? "Clear season" : "Mark season"}
+                      </Button>
+                    </div>
                   </div>
-                  <ul>
-                    {list.map((e) => (
-                      <EpRow key={e.key} id={item.id} ep={e} watched={!!item.watched[e.key]} aired={!!e.air && e.air <= today} />
-                    ))}
-                  </ul>
-                  <p className="px-6 pt-4 text-center text-[11px] text-faint">Tap to toggle · swipe → mark up to here · ← clear from here</p>
+                  {visibleList.length ? (
+                    <>
+                      <ul>
+                        {visibleList.map((e) => {
+                          const isNext = nextInSeason?.key === e.key;
+                          return (
+                            <EpRow
+                              key={e.key}
+                              id={item.id}
+                              ep={e}
+                              watched={!!item.watched[e.key]}
+                              aired={!!e.air && e.air <= today}
+                              isNext={isNext}
+                              buttonRef={isNext ? nextEpRef : undefined}
+                            />
+                          );
+                        })}
+                      </ul>
+                      <p className="px-6 pt-4 text-center text-[11px] text-faint">Tap to toggle · swipe → mark up to here · ← clear from here</p>
+                    </>
+                  ) : (
+                    <div className="px-6 py-10 text-center">
+                      <p className="text-sm text-dim">All {list.length} episodes in Season {current} are watched.</p>
+                      <Button
+                        variant="ghost"
+                        type="button"
+                        onClick={() => setHideWatched(false)}
+                        className={cn(flatButton, "mt-3 h-10 rounded-full bg-surface px-4 text-[13px] text-fg hover:bg-surface active:bg-raised")}
+                      >
+                        Show watched episodes
+                      </Button>
+                    </div>
+                  )}
                 </div>
               ) : data ? (
                 <p className="px-6 py-10 text-center text-sm text-dim">No episode data yet.</p>

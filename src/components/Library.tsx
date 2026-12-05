@@ -34,6 +34,7 @@ import {
   Poster,
   Progress,
   ScreenHeader,
+  SectionHeading,
   SwipeRow,
   TypeTag,
 } from "./ui";
@@ -213,6 +214,20 @@ export default function Library({
     () => sortLibraryItems(folderItems.filter((i) => i.status === filter), eps, undefined, sort),
     [folderItems, eps, filter, sort],
   );
+
+  const { readyList, caughtUpList } = useMemo(() => {
+    if (filter !== "watching" || sort !== "smart" || !list.length) {
+      return { readyList: list, caughtUpList: [] as Item[] };
+    }
+    const ready: Item[] = [];
+    const caughtUp: Item[] = [];
+    for (const item of list) {
+      if (statsFor(item, eps[item.id]).backlog > 0) ready.push(item);
+      else caughtUp.push(item);
+    }
+    return { readyList: ready, caughtUpList: caughtUp };
+  }, [filter, sort, list, eps]);
+  const splitWatching = readyList.length > 0 && caughtUpList.length > 0;
 
   const activeStatusLabel = STATUS_OPTIONS.find((f) => f.id === filter)?.label ?? "";
   const otherMatches = filterActive
@@ -461,11 +476,36 @@ export default function Library({
 
         {list.length ? (
           <>
-            <ul>
-              {list.map((i) => (
-                <Card key={i.id} item={i} data={eps[i.id]} episodeDisplay={episodeDisplay} onOpen={onOpen} />
-              ))}
-            </ul>
+            {splitWatching ? (
+              <>
+                <section>
+                  <SectionHeading as="h2" tone="accent" className="px-4 pb-1 pt-2">
+                    Ready to watch · {readyList.length}
+                  </SectionHeading>
+                  <ul>
+                    {readyList.map((i) => (
+                      <Card key={i.id} item={i} data={eps[i.id]} episodeDisplay={episodeDisplay} onOpen={onOpen} />
+                    ))}
+                  </ul>
+                </section>
+                <section>
+                  <SectionHeading as="h2" className="px-4 pb-1 pt-4">
+                    Caught up · {caughtUpList.length}
+                  </SectionHeading>
+                  <ul>
+                    {caughtUpList.map((i) => (
+                      <Card key={i.id} item={i} data={eps[i.id]} episodeDisplay={episodeDisplay} onOpen={onOpen} />
+                    ))}
+                  </ul>
+                </section>
+              </>
+            ) : (
+              <ul>
+                {list.map((i) => (
+                  <Card key={i.id} item={i} data={eps[i.id]} episodeDisplay={episodeDisplay} onOpen={onOpen} />
+                ))}
+              </ul>
+            )}
             <p className="px-6 py-6 text-center text-[11px] text-faint">Swipe → to mark next episode · ← to undo</p>
           </>
         ) : (

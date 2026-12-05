@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -156,7 +156,7 @@ export default function Search({
     else setFilterOpen(true);
   }, [browsing]);
 
-  const tracked = byId(items);
+  const tracked = useMemo(() => byId(items), [items]);
   // Loading works on raw pages; if filters hide everything the list can still
   // request more, so this deliberately uses the unfiltered count.
   const visibleResults = results.filter((r) => matchesFilters(r, tracked.get(itemId(r.type, r.tmdbId)), filters));

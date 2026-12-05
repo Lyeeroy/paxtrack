@@ -281,16 +281,7 @@ export function SwipeRow({
   }, [onSwipeRight, onSwipeLeft]);
 
   useEffect(() => {
-    const el = content.current;
-    if (!el) return;
-    // Once a row commits to a horizontal swipe, block late vertical scroll
-    // takeover so the browser cannot fire pointercancel mid-swipe.
-    const onTouchMove = (e: TouchEvent) => {
-      if (st.current.lock === 1 && e.cancelable) e.preventDefault();
-    };
-    el.addEventListener("touchmove", onTouchMove, { passive: false });
     return () => {
-      el.removeEventListener("touchmove", onTouchMove);
       cleanupWindow.current?.();
       window.clearTimeout(dragTimer.current);
     };
@@ -407,10 +398,19 @@ export function SwipeRow({
 
           const onCancel = (ev: PointerEvent) => finish(ev.pointerId);
 
+          const el = content.current;
+          // Once a row commits to a horizontal swipe, block late vertical scroll
+          // takeover so the browser cannot fire pointercancel mid-swipe. Attaching
+          // on pointerdown avoids registering idle non-passive listeners on long lists.
+          const onTouchMove = (ev: TouchEvent) => {
+            if (st.current.lock === 1 && ev.cancelable) ev.preventDefault();
+          };
+          el?.addEventListener("touchmove", onTouchMove, { passive: false });
           window.addEventListener("pointermove", onMove, { passive: true });
           window.addEventListener("pointerup", onUp);
           window.addEventListener("pointercancel", onCancel);
           cleanupWindow.current = () => {
+            el?.removeEventListener("touchmove", onTouchMove);
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
             window.removeEventListener("pointercancel", onCancel);

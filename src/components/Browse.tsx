@@ -97,7 +97,7 @@ export default function Browse({
   const [mediaType, setMediaType] = useState<MediaType>("tv");
   const [timeFrames, setTimeFrames] = useState<DefaultTimeFrames>(DEFAULT_TIMEFRAMES);
   const pillRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const tracked = byId(items);
+  const tracked = useMemo(() => byId(items), [items]);
   const columns = useMemo(
     () => columnsFor(discoverFilters, timeFrames, mediaType),
     [discoverFilters, timeFrames, mediaType],
