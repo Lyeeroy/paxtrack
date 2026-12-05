@@ -440,16 +440,18 @@ export default function Detail({
                         flatButton,
                         "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px]",
                         s.n === current
-                          ? "bg-raised text-fg hover:bg-raised hover:text-fg"
-                          : "text-dim hover:text-dim active:bg-surface",
+                          ? "bg-raised hover:bg-raised"
+                          : "active:bg-surface",
+                        s.done
+                          ? "text-accent hover:text-accent"
+                          : s.n === current
+                            ? "text-fg hover:text-fg"
+                            : "text-dim hover:text-dim",
                       )}
                     >
                       <span>Season {s.n}</span>
                       {s.done ? (
-                        <>
-                          <IconCheck className="ml-1.5 inline size-3.5 text-accent" />
-                          <span className="sr-only">, completed</span>
-                        </>
+                        <span className="sr-only">, completed</span>
                       ) : s.watched > 0 ? (
                         <span className="ml-1.5 tabular-nums text-[11px] text-dim">{s.watched}/{s.total}</span>
                       ) : null}

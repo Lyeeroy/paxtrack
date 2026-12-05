@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { todayStr } from "./episodes";
-import { addItem, getSnapshot, saveTitle, setStatus, toggleEpisode } from "./store";
+import { addItem, getSnapshot, restoreWatched, saveTitle, setStatus, toggleEpisode, unwatchKeys } from "./store";
 import type { TitlePayload } from "./types";
 
 function tvPayload(tmdbId: number, seasons: TitlePayload["seasons"]): TitlePayload {
@@ -102,4 +102,47 @@ test("fully watched completed returning series picks back up to watching when a 
     "2099-05-02",
   );
   assert.equal(getSnapshot().items.find((i) => i.id === item.id)?.status, "watching");
+});
+
+test("unwatchKeys and restoreWatched preserve exact watch timestamps and prior status", () => {
+  const today = todayStr();
+  const item = addItem(
+    { tmdbId: 9005, type: "tv", title: "Severance", year: "2022", poster: null, anime: false },
+    "watching",
+  );
+  saveTitle(
+    item.id,
+    {
+      ...tvPayload(9005, [
+        {
+          n: 1,
+          eps: [
+            { e: 1, name: "Good News About Hell", air: "2022-02-18" },
+            { e: 2, name: "Half Loop", air: "2022-02-18" },
+          ],
+        },
+      ]),
+      status: "Ended",
+    },
+    today,
+  );
+  toggleEpisode(item.id, "1x1");
+  toggleEpisode(item.id, "1x2");
+  const afterMark = getSnapshot().items.find((i) => i.id === item.id)!;
+  assert.equal(afterMark.status, "completed");
+  const originalTs = afterMark.watched["1x2"];
+
+  const undo = unwatchKeys(item.id, ["1x2"]);
+  assert.ok(undo);
+  assert.equal(undo.status, "completed");
+  assert.equal(undo.removed["1x2"], originalTs);
+
+  const afterUnwatch = getSnapshot().items.find((i) => i.id === item.id)!;
+  assert.equal(afterUnwatch.watched["1x2"], undefined);
+  assert.equal(afterUnwatch.status, "watching");
+
+  restoreWatched(item.id, undo.removed, undo.status);
+  const restored = getSnapshot().items.find((i) => i.id === item.id)!;
+  assert.equal(restored.watched["1x2"], originalTs);
+  assert.equal(restored.status, "completed");
 });

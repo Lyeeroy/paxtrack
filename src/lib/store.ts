@@ -467,3 +467,39 @@ export function setSeason(id: string, season: number, on: boolean) {
     }
   });
 }
+
+export function unwatchKeys(
+  id: string,
+  keys: readonly string[],
+): { removed: Record<string, number>; status: Status } | null {
+  const item = items.get(id);
+  if (!item || !keys.length) return null;
+  const removed: Record<string, number> = {};
+  for (const key of keys) {
+    const ts = item.watched[key];
+    if (typeof ts === "number") removed[key] = ts;
+  }
+  if (!Object.keys(removed).length) return null;
+  const status = item.status;
+  setWatched(id, (w) => {
+    for (const key of Object.keys(removed)) delete w[key];
+  });
+  return { removed, status };
+}
+
+export function restoreWatched(
+  id: string,
+  entries: Record<string, number>,
+  prevStatus?: Status,
+) {
+  const item = items.get(id);
+  if (!item) return;
+  const valid = Object.entries(entries).filter(
+    ([, ts]) => typeof ts === "number" && Number.isFinite(ts),
+  );
+  if (!valid.length) return;
+  const watched = { ...item.watched };
+  for (const [key, ts] of valid) watched[key] = ts;
+  const next = withAutoStatus({ ...item, deleted: false, preview: undefined, watched });
+  commit(prevStatus && next.status !== prevStatus ? { ...next, status: prevStatus } : next);
+}

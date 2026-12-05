@@ -23,6 +23,7 @@ The visual style is a deliberate, restrained AMOLED dark theme. It is not a gene
 | Swipe left | Title row (Library, Upcoming "New to watch") | Undo last watched |
 | Swipe right | Episode row | Mark everything up to here |
 | Swipe left | Episode row | Clear from here |
+| Swipe left | History row (History tab) | Unwatch that episode / batch (with undo toast) |
 | Swipe left | History row (Discover filter drawer) | Remove that entry (with undo toast) |
 | Swipe right | History row (Discover filter drawer) | Star / unstar that entry |
 | Drag horizontally | Screen (outside swipe rows and chips), including Browse rows | Move between tabs on the full-width native pager; the page follows the finger |
