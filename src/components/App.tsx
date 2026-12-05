@@ -48,6 +48,7 @@ export default function App() {
   const [previewItem, setPreviewItem] = useState<Item | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const pager = useRef<HTMLDivElement | null>(null);
+  const shellRef = useRef<HTMLDivElement | null>(null);
   const libraryScroll = useRef<HTMLDivElement | null>(null);
   const upcomingScroll = useRef<HTMLDivElement | null>(null);
   const searchScroll = useRef<HTMLDivElement | null>(null);
@@ -99,24 +100,99 @@ export default function App() {
   // Mobile browsers (notably iOS Safari) can still pan/scroll window when an
   // input inside a fixed Drawer or portaled Combobox opens the keyboard and
   // leave the shell pushed upward after closing; snap window scroll back to 0.
+  // In iOS Safari WebClips (standalone mode), WebKit can also paint the initial
+  // frame before viewport-fit=cover settles, leaving the shell shorter than the
+  // screen; sync the shell height across init, pageshow, and resizes.
   useEffect(() => {
+    const isAppleStandalone =
+      (window.navigator as { standalone?: boolean }).standalone === true;
+    const isStandalone =
+      isAppleStandalone ||
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.matchMedia("(display-mode: fullscreen)").matches;
+
+    if (isStandalone) {
+      document.documentElement.dataset.standalone = "true";
+    }
+
     const resetWindowScroll = () => {
       if (window.scrollX !== 0 || window.scrollY !== 0) {
         window.scrollTo({ left: 0, top: 0, behavior: "instant" });
       }
     };
+
+    const syncStandaloneShell = () => {
+      resetWindowScroll();
+      if (!isStandalone) return;
+      const shell = shellRef.current;
+      if (!shell) return;
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLInputElement ||
+        active instanceof HTMLTextAreaElement ||
+        active instanceof HTMLSelectElement
+      ) {
+        return;
+      }
+
+      // Clear any previous pixel fallback first so CSS 100lvh/100vh can settle
+      // naturally (e.g. after rotation or resize).
+      if (shell.style.height) shell.style.height = "";
+      if (document.body.style.minHeight) document.body.style.minHeight = "";
+
+      const rect = shell.getBoundingClientRect();
+      const viewportHeight = Math.max(
+        window.innerHeight,
+        window.visualViewport?.height ?? 0,
+      );
+      const isFullWidthPortrait =
+        isAppleStandalone &&
+        Math.abs(window.innerWidth - window.screen.width) <= 2 &&
+        window.matchMedia("(orientation: portrait)").matches &&
+        window.screen.height > window.screen.width;
+      const targetHeight = isFullWidthPortrait
+        ? Math.max(viewportHeight, window.screen.height)
+        : viewportHeight;
+
+      if (rect.height < targetHeight - 1 || rect.top !== 0) {
+        // Trigger a synchronous reflow first so WebKit picks up settled cover
+        // safe-area insets without hiding the UI.
+        shell.style.minHeight = `${targetHeight}px`;
+        void shell.offsetHeight;
+        shell.style.minHeight = "";
+
+        const settledRect = shell.getBoundingClientRect();
+        if (isFullWidthPortrait && settledRect.height < targetHeight - 1) {
+          shell.style.height = `${targetHeight}px`;
+          document.body.style.minHeight = `${targetHeight}px`;
+        }
+      }
+    };
+
+    syncStandaloneShell();
+    const raf = window.requestAnimationFrame(syncStandaloneShell);
+    const t1 = window.setTimeout(syncStandaloneShell, 150);
+    const t2 = window.setTimeout(syncStandaloneShell, 450);
+
     const onFocusOut = () => {
-      window.requestAnimationFrame(resetWindowScroll);
+      window.requestAnimationFrame(syncStandaloneShell);
     };
     window.addEventListener("scroll", resetWindowScroll, { passive: true });
+    window.addEventListener("pageshow", syncStandaloneShell);
+    window.addEventListener("resize", syncStandaloneShell);
     document.addEventListener("focusout", onFocusOut, true);
     const vv = window.visualViewport;
-    vv?.addEventListener("resize", resetWindowScroll);
+    vv?.addEventListener("resize", syncStandaloneShell);
     vv?.addEventListener("scroll", resetWindowScroll);
     return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
       window.removeEventListener("scroll", resetWindowScroll);
+      window.removeEventListener("pageshow", syncStandaloneShell);
+      window.removeEventListener("resize", syncStandaloneShell);
       document.removeEventListener("focusout", onFocusOut, true);
-      vv?.removeEventListener("resize", resetWindowScroll);
+      vv?.removeEventListener("resize", syncStandaloneShell);
       vv?.removeEventListener("scroll", resetWindowScroll);
     };
   }, []);
@@ -325,7 +401,7 @@ export default function App() {
   };
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-black">
+    <div ref={shellRef} className="app-shell">
       <LoadingScreen ready={ready} />
       <main
         className="mx-auto h-full max-w-xl"
@@ -389,7 +465,7 @@ export default function App() {
         label="Main"
         aria-hidden={!!detail}
         inert={!!detail}
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[calc(env(safe-area-inset-bottom)+20px)]"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[calc(env(safe-area-inset-bottom)+20px)]"
       />
 
       {detail ? (

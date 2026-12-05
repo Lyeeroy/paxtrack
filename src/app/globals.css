@@ -23,6 +23,12 @@
   color-scheme: dark;
 }
 
+html {
+  width: 100%;
+  height: 100%;
+  overflow-x: clip;
+}
+
 html,
 body {
   background: #000;
@@ -37,10 +43,50 @@ body {
   /* Base UI's Drawer overlay is absolute on iOS 26 Safari; a positioned body
      keeps it covering the viewport after the page has scrolled. */
   position: relative;
+  width: 100%;
+  min-height: 100%;
   min-height: 100dvh;
+  overflow-x: clip;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+}
+
+.app-shell {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+}
+
+/* iOS Safari WebClips (standalone with black-translucent + viewport-fit=cover)
+   can miscalculate 100dvh and fixed inset-0 on cold init, leaving a blank gap
+   at the bottom and shifting/clipping the bottom nav. In standalone mode there is
+   no collapsible browser chrome, so 100vh / 100lvh is the full screen height. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html,
+  body {
+    min-height: 100vh;
+    min-height: 100lvh;
+  }
+
+  .app-shell {
+    bottom: auto;
+    height: 100vh;
+    height: 100lvh;
+  }
+}
+
+:root[data-standalone="true"],
+:root[data-standalone="true"] body {
+  min-height: 100vh;
+  min-height: 100lvh;
+}
+
+:root[data-standalone="true"] .app-shell {
+  bottom: auto;
+  height: 100vh;
+  height: 100lvh;
 }
 
 input,

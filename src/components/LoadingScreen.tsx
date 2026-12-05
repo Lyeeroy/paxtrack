@@ -36,7 +36,7 @@ export default function LoadingScreen({ ready }: { ready: boolean }) {
     <div
       role="status"
       aria-live="polite"
-      className={`splash fixed inset-0 z-[60] flex items-center justify-center bg-brand ${leaving ? "splash-leave" : ""}`}
+      className={`splash absolute inset-0 z-[60] flex items-center justify-center bg-brand ${leaving ? "splash-leave" : ""}`}
       onAnimationEnd={(e) => {
         if (e.target === e.currentTarget && leaving) setGone(true);
       }}
