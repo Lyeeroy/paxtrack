@@ -268,56 +268,163 @@ export function SwipeRow({
   const dragTimer = useRef(0);
   const cleanupWindow = useRef<(() => void) | null>(null);
   const st = useRef<{
+    mode: "idle" | "touch" | "pointer";
     x: number;
     y: number;
     id: number;
     lock: SwipeLock;
     dx: number;
     dragged: boolean;
-  }>({ x: 0, y: 0, id: -1, lock: 0, dx: 0, dragged: false });
+  }>({ mode: "idle", x: 0, y: 0, id: -1, lock: 0, dx: 0, dragged: false });
 
   useEffect(() => {
     callbacks.current = { onSwipeRight, onSwipeLeft };
   }, [onSwipeRight, onSwipeLeft]);
 
   useEffect(() => {
+    const el = content.current;
+    if (!el) return;
+
+    const reset = () => {
+      el.style.transition = "transform 180ms ease-out";
+      el.style.transform = "";
+      el.style.touchAction = "";
+      el.style.willChange = "";
+      if (bgR.current) bgR.current.style.opacity = "0";
+      if (bgL.current) bgL.current.style.opacity = "0";
+    };
+
+    const applyMove = (dx: number, prevLock: SwipeLock) => {
+      if (prevLock === 0) {
+        el.style.transition = "none";
+        el.style.touchAction = "none";
+        el.style.willChange = "transform";
+      }
+      const { onSwipeRight: canR, onSwipeLeft: canL } = callbacks.current;
+      const d = clampSwipeOffset(dx, !!canR, !!canL);
+      st.current.dx = d;
+      if (Math.abs(d) > 0) st.current.dragged = true;
+      const shown = swipeVisualTransform(d);
+      el.style.transform = `translate3d(${shown}px,0,0)`;
+      const o = String(swipeHintOpacity(d));
+      if (bgR.current) bgR.current.style.opacity = d > 0 ? o : "0";
+      if (bgL.current) bgL.current.style.opacity = d < 0 ? o : "0";
+    };
+
+    const finish = () => {
+      const s = st.current;
+      cleanupWindow.current?.();
+      const outcome = swipeOutcome(s.dx, s.lock);
+      if (s.lock === 1) {
+        if (outcome === "right") {
+          haptic();
+          callbacks.current.onSwipeRight?.();
+        } else if (outcome === "left") {
+          haptic();
+          callbacks.current.onSwipeLeft?.();
+        }
+        reset();
+        dragTimer.current = window.setTimeout(() => {
+          st.current.dragged = false;
+        }, 150);
+      }
+      s.mode = "idle";
+      s.id = -1;
+      s.lock = 0;
+    };
+
+    // Register non-passive touchmove on mount so iOS WebKit includes this row in
+    // its non-passive touch region before touchstart, and evaluate the lock
+    // synchronously inside touchmove so vertical scroll cannot fire pointercancel.
+    const onTouchStart = (ev: TouchEvent) => {
+      if (ev.touches.length !== 1) {
+        if (st.current.mode === "touch") finish();
+        return;
+      }
+      const t = ev.touches[0];
+      if (t.clientX < 24 && el.closest("[data-edge-back]")) return;
+      cleanupWindow.current?.();
+      window.clearTimeout(dragTimer.current);
+      st.current = {
+        mode: "touch",
+        x: t.clientX,
+        y: t.clientY,
+        id: t.identifier,
+        lock: 0,
+        dx: 0,
+        dragged: false,
+      };
+    };
+
+    const onTouchMove = (ev: TouchEvent) => {
+      const s = st.current;
+      if (s.mode !== "touch" || s.lock === 2) return;
+      if (ev.touches.length !== 1) {
+        finish();
+        return;
+      }
+      const t = ev.touches[0];
+      if (t.identifier !== s.id) return;
+      const dx = t.clientX - s.x;
+      const dy = t.clientY - s.y;
+      const prevLock = s.lock;
+      s.lock = nextSwipeLock(dx, dy, s.lock);
+      if (s.lock !== 1) return;
+      if (ev.cancelable) ev.preventDefault();
+      applyMove(dx, prevLock);
+    };
+
+    const findChangedTouch = (list: TouchList, id: number) => {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].identifier === id) return list[i];
+      }
+      return null;
+    };
+
+    const onTouchEnd = (ev: TouchEvent) => {
+      const s = st.current;
+      if (s.mode !== "touch") return;
+      const t = findChangedTouch(ev.changedTouches, s.id);
+      if (!t) return;
+      if (s.lock === 0) {
+        const dx = t.clientX - s.x;
+        const dy = t.clientY - s.y;
+        if (Math.abs(dx) >= SWIPE_THRESHOLD && Math.abs(dx) > Math.abs(dy)) {
+          const { onSwipeRight: canR, onSwipeLeft: canL } = callbacks.current;
+          s.lock = 1;
+          s.dx = clampSwipeOffset(dx, !!canR, !!canL);
+          s.dragged = Math.abs(s.dx) > 0;
+        } else if (Math.abs(dx) > SWIPE_SUPPRESS_CLICK) {
+          s.dragged = true;
+          dragTimer.current = window.setTimeout(() => {
+            st.current.dragged = false;
+          }, 150);
+        }
+      }
+      finish();
+    };
+
+    const onTouchCancel = (ev: TouchEvent) => {
+      const s = st.current;
+      if (s.mode !== "touch") return;
+      if (!findChangedTouch(ev.changedTouches, s.id)) return;
+      finish();
+    };
+
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchmove", onTouchMove, { passive: false });
+    el.addEventListener("touchend", onTouchEnd, { passive: true });
+    el.addEventListener("touchcancel", onTouchCancel, { passive: true });
+
     return () => {
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+      el.removeEventListener("touchend", onTouchEnd);
+      el.removeEventListener("touchcancel", onTouchCancel);
       cleanupWindow.current?.();
       window.clearTimeout(dragTimer.current);
     };
   }, []);
-
-  const reset = () => {
-    const c = content.current;
-    if (c) {
-      c.style.transition = "transform 180ms ease-out";
-      c.style.transform = "";
-    }
-    if (bgR.current) bgR.current.style.opacity = "0";
-    if (bgL.current) bgL.current.style.opacity = "0";
-  };
-
-  const finish = (pointerId: number) => {
-    const s = st.current;
-    if (s.id !== pointerId) return;
-    cleanupWindow.current?.();
-    const outcome = swipeOutcome(s.dx, s.lock);
-    if (s.lock === 1) {
-      if (outcome === "right") {
-        haptic();
-        callbacks.current.onSwipeRight?.();
-      } else if (outcome === "left") {
-        haptic();
-        callbacks.current.onSwipeLeft?.();
-      }
-      reset();
-      dragTimer.current = window.setTimeout(() => {
-        st.current.dragged = false;
-      }, 150);
-    }
-    st.current.id = -1;
-    st.current.lock = 0;
-  };
 
   return (
     <div data-swipe data-base-ui-swipe-ignore="x" className="relative overflow-hidden">
@@ -350,26 +457,73 @@ export function SwipeRow({
           }
         }}
         onPointerDown={(e) => {
+          if (e.pointerType === "touch") return;
           if (e.pointerType === "mouse" && e.button !== 0) return;
           cleanupWindow.current?.();
           window.clearTimeout(dragTimer.current);
-          st.current = { x: e.clientX, y: e.clientY, id: e.pointerId, lock: 0, dx: 0, dragged: false };
+          st.current = {
+            mode: "pointer",
+            x: e.clientX,
+            y: e.clientY,
+            id: e.pointerId,
+            lock: 0,
+            dx: 0,
+            dragged: false,
+          };
+
+          const el = content.current;
+          const reset = () => {
+            if (el) {
+              el.style.transition = "transform 180ms ease-out";
+              el.style.transform = "";
+              el.style.touchAction = "";
+              el.style.willChange = "";
+            }
+            if (bgR.current) bgR.current.style.opacity = "0";
+            if (bgL.current) bgL.current.style.opacity = "0";
+          };
+
+          const finish = (pointerId: number) => {
+            const s = st.current;
+            if (s.mode !== "pointer" || s.id !== pointerId) return;
+            cleanupWindow.current?.();
+            const outcome = swipeOutcome(s.dx, s.lock);
+            if (s.lock === 1) {
+              if (outcome === "right") {
+                haptic();
+                callbacks.current.onSwipeRight?.();
+              } else if (outcome === "left") {
+                haptic();
+                callbacks.current.onSwipeLeft?.();
+              }
+              reset();
+              dragTimer.current = window.setTimeout(() => {
+                st.current.dragged = false;
+              }, 150);
+            }
+            s.mode = "idle";
+            s.id = -1;
+            s.lock = 0;
+          };
 
           const onMove = (ev: PointerEvent) => {
             const s = st.current;
-            if (s.id !== ev.pointerId || s.lock === 2) return;
+            if (s.mode !== "pointer" || s.id !== ev.pointerId || s.lock === 2) return;
             const dx = ev.clientX - s.x;
             const dy = ev.clientY - s.y;
             const prevLock = s.lock;
             s.lock = nextSwipeLock(dx, dy, s.lock);
             if (s.lock !== 1) return;
-            if (prevLock === 0 && content.current) content.current.style.transition = "none";
+            if (prevLock === 0 && el) {
+              el.style.transition = "none";
+              el.style.willChange = "transform";
+            }
             const { onSwipeRight: canR, onSwipeLeft: canL } = callbacks.current;
             const d = clampSwipeOffset(dx, !!canR, !!canL);
             s.dx = d;
             if (Math.abs(d) > 0) s.dragged = true;
             const shown = swipeVisualTransform(d);
-            if (content.current) content.current.style.transform = `translate3d(${shown}px,0,0)`;
+            if (el) el.style.transform = `translate3d(${shown}px,0,0)`;
             const o = String(swipeHintOpacity(d));
             if (bgR.current) bgR.current.style.opacity = d > 0 ? o : "0";
             if (bgL.current) bgL.current.style.opacity = d < 0 ? o : "0";
@@ -377,7 +531,7 @@ export function SwipeRow({
 
           const onUp = (ev: PointerEvent) => {
             const s = st.current;
-            if (s.id !== ev.pointerId) return;
+            if (s.mode !== "pointer" || s.id !== ev.pointerId) return;
             if (s.lock === 0) {
               const dx = ev.clientX - s.x;
               const dy = ev.clientY - s.y;
@@ -398,19 +552,10 @@ export function SwipeRow({
 
           const onCancel = (ev: PointerEvent) => finish(ev.pointerId);
 
-          const el = content.current;
-          // Once a row commits to a horizontal swipe, block late vertical scroll
-          // takeover so the browser cannot fire pointercancel mid-swipe. Attaching
-          // on pointerdown avoids registering idle non-passive listeners on long lists.
-          const onTouchMove = (ev: TouchEvent) => {
-            if (st.current.lock === 1 && ev.cancelable) ev.preventDefault();
-          };
-          el?.addEventListener("touchmove", onTouchMove, { passive: false });
           window.addEventListener("pointermove", onMove, { passive: true });
           window.addEventListener("pointerup", onUp);
           window.addEventListener("pointercancel", onCancel);
           cleanupWindow.current = () => {
-            el?.removeEventListener("touchmove", onTouchMove);
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
             window.removeEventListener("pointercancel", onCancel);
