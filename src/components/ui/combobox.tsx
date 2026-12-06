@@ -68,6 +68,170 @@ function ComboboxInput({
   )
 }
 
+let cachedSafeTop: number | null = null
+
+function readSafeAreaTop(): number {
+  if (typeof document === "undefined") return 0
+  if (cachedSafeTop !== null) return cachedSafeTop
+  const probe = document.createElement("div")
+  probe.style.cssText =
+    "position:fixed;top:0;left:0;width:0;height:0;padding-top:env(safe-area-inset-top,0px);visibility:hidden;pointer-events:none"
+  document.body.appendChild(probe)
+  const top = Number.parseFloat(getComputedStyle(probe).paddingTop) || 0
+  probe.remove()
+  cachedSafeTop = top
+  return top
+}
+
+function subscribeOrientation(onStoreChange: () => void) {
+  if (typeof window === "undefined") return () => {}
+  const onOrientation = () => {
+    cachedSafeTop = null
+    onStoreChange()
+  }
+  window.addEventListener("orientationchange", onOrientation)
+  return () => window.removeEventListener("orientationchange", onOrientation)
+}
+
+function useSafeAreaTop(): number {
+  return React.useSyncExternalStore(subscribeOrientation, readSafeAreaTop, () => 0)
+}
+
+function isOverflowAncestor(el: Element): boolean {
+  const { overflow, overflowX, overflowY, display } = getComputedStyle(el)
+  return (
+    /auto|scroll|overlay|hidden|clip/.test(overflow + overflowY + overflowX) &&
+    display !== "inline" &&
+    display !== "contents"
+  )
+}
+
+function findAutoUpdateScrollTarget(anchorEl: Element): Element | null {
+  const drawerContent = anchorEl.closest('[data-slot="drawer-content"]')
+  if (drawerContent && isOverflowAncestor(drawerContent)) {
+    return drawerContent
+  }
+  let parent = anchorEl.parentElement
+  while (parent && parent !== document.body && parent !== document.documentElement) {
+    if (isOverflowAncestor(parent)) return parent
+    parent = parent.parentElement
+  }
+  return null
+}
+
+function resolveAnchorElement(
+  anchor: ComboboxPrimitive.Positioner.Props["anchor"],
+  popup: HTMLElement | null
+): Element | null {
+  if (anchor instanceof Element) return anchor
+  if (anchor && typeof anchor === "object" && "current" in anchor && anchor.current) {
+    return anchor.current
+  }
+  if (!popup) return null
+  const list = popup.querySelector('[role="listbox"], [role="grid"]')
+  const listId = list?.id
+  if (!listId) return null
+  return document.querySelector(`[aria-controls="${CSS.escape(listId)}"]`)
+}
+
+/**
+ * Re-triggers Floating UI's non-bubbling ancestor scroll check while a hosting
+ * Drawer transitions or iOS visualViewport / keyboard smooth-scroll adjusts,
+ * preventing fixed portaled popups from lagging behind and overlapping inputs.
+ */
+function ComboboxPositionSync({
+  anchor,
+  popupRef,
+}: {
+  anchor?: ComboboxPrimitive.Positioner.Props["anchor"]
+  popupRef: React.RefObject<HTMLDivElement | null>
+}) {
+  React.useEffect(() => {
+    const popup = popupRef.current
+    const anchorEl = resolveAnchorElement(anchor, popup)
+    if (!anchorEl) return
+
+    const scrollTarget = findAutoUpdateScrollTarget(anchorEl)
+    if (!scrollTarget) return
+
+    let rafId = 0
+    let activeUntil = performance.now() + 700
+    let lastRect = anchorEl.getBoundingClientRect()
+    let lastVvTop = window.visualViewport?.offsetTop ?? 0
+    let lastVvHeight = window.visualViewport?.height ?? window.innerHeight
+
+    const syncIfMoved = () => {
+      if (!anchorEl.isConnected || !scrollTarget.isConnected) return false
+      const rect = anchorEl.getBoundingClientRect()
+      const vv = window.visualViewport
+      const vvTop = vv?.offsetTop ?? 0
+      const vvHeight = vv?.height ?? window.innerHeight
+      const moved =
+        Math.abs(rect.left - lastRect.left) > 0.25 ||
+        Math.abs(rect.top - lastRect.top) > 0.25 ||
+        Math.abs(rect.width - lastRect.width) > 0.25 ||
+        Math.abs(rect.height - lastRect.height) > 0.25 ||
+        Math.abs(vvTop - lastVvTop) > 0.25 ||
+        Math.abs(vvHeight - lastVvHeight) > 0.25
+
+      if (moved) {
+        lastRect = rect
+        lastVvTop = vvTop
+        lastVvHeight = vvHeight
+        scrollTarget.dispatchEvent(new Event("scroll"))
+      }
+      return moved
+    }
+
+    const tick = () => {
+      rafId = 0
+      syncIfMoved()
+      if (performance.now() < activeUntil && anchorEl.isConnected) {
+        rafId = requestAnimationFrame(tick)
+      }
+    }
+
+    const bumpWindow = (ms: number) => {
+      activeUntil = Math.max(activeUntil, performance.now() + ms)
+      if (!rafId) {
+        rafId = requestAnimationFrame(tick)
+      }
+    }
+
+    rafId = requestAnimationFrame(tick)
+
+    const drawerPopup = anchorEl.closest('[data-slot="drawer-popup"]')
+    const focusScope = anchorEl.closest('[data-slot="drawer-content"]') ?? anchorEl
+    const onTransitionStart = () => bumpWindow(550)
+    const onTransitionEnd = () => bumpWindow(120)
+    const onFocusIn = () => bumpWindow(700)
+    const onViewportChange = () => bumpWindow(550)
+
+    drawerPopup?.addEventListener("transitionrun", onTransitionStart)
+    drawerPopup?.addEventListener("transitionstart", onTransitionStart)
+    drawerPopup?.addEventListener("transitionend", onTransitionEnd)
+    drawerPopup?.addEventListener("transitioncancel", onTransitionEnd)
+    focusScope.addEventListener("focusin", onFocusIn)
+    window.addEventListener("resize", onViewportChange)
+    window.visualViewport?.addEventListener("resize", onViewportChange)
+    window.visualViewport?.addEventListener("scroll", onViewportChange)
+
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId)
+      drawerPopup?.removeEventListener("transitionrun", onTransitionStart)
+      drawerPopup?.removeEventListener("transitionstart", onTransitionStart)
+      drawerPopup?.removeEventListener("transitionend", onTransitionEnd)
+      drawerPopup?.removeEventListener("transitioncancel", onTransitionEnd)
+      focusScope.removeEventListener("focusin", onFocusIn)
+      window.removeEventListener("resize", onViewportChange)
+      window.visualViewport?.removeEventListener("resize", onViewportChange)
+      window.visualViewport?.removeEventListener("scroll", onViewportChange)
+    }
+  }, [anchor, popupRef])
+
+  return null
+}
+
 function ComboboxContent({
   className,
   side = "bottom",
@@ -75,13 +239,34 @@ function ComboboxContent({
   align = "start",
   alignOffset = 0,
   positionMethod = "fixed",
+  collisionPadding,
   anchor,
+  ref,
   ...props
 }: ComboboxPrimitive.Popup.Props &
   Pick<
     ComboboxPrimitive.Positioner.Props,
-    "side" | "align" | "sideOffset" | "alignOffset" | "positionMethod" | "anchor"
+    "side" | "align" | "sideOffset" | "alignOffset" | "positionMethod" | "collisionPadding" | "anchor"
   >) {
+  const safeTop = useSafeAreaTop()
+  const resolvedCollisionPadding = collisionPadding ?? {
+    top: Math.max(8, safeTop + 4),
+    right: 8,
+    bottom: 8,
+    left: 8,
+  }
+  const popupRef = React.useRef<HTMLDivElement | null>(null)
+  const setPopupRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      popupRef.current = node
+      if (typeof ref === "function") ref(node)
+      else if (ref && "current" in ref) {
+        ;(ref as React.RefObject<HTMLDivElement | null>).current = node
+      }
+    },
+    [ref]
+  )
+
   return (
     <ComboboxPrimitive.Portal>
       <ComboboxPrimitive.Positioner
@@ -90,10 +275,13 @@ function ComboboxContent({
         align={align}
         alignOffset={alignOffset}
         positionMethod={positionMethod}
+        collisionPadding={resolvedCollisionPadding}
         anchor={anchor}
         className="isolate z-50"
       >
+        <ComboboxPositionSync anchor={anchor} popupRef={popupRef} />
         <ComboboxPrimitive.Popup
+          ref={setPopupRef}
           data-slot="combobox-content"
           data-chips={!!anchor}
           className={cn("group/combobox-content relative flex max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[calc(var(--anchor-width)+--spacing(7))] origin-(--transform-origin) flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-[chips=true]:min-w-(--anchor-width) data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:border-input/30 *:data-[slot=input-group]:bg-input/30 *:data-[slot=input-group]:shadow-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95", className )}

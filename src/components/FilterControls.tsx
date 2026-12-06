@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps, ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -222,7 +222,7 @@ export function ComboboxPopup({
   return (
     <ComboboxContent {...contentProps} className="rounded-xl border-line bg-raised text-fg shadow-xl">
       <ComboboxEmpty className="px-3 py-2 text-[13px] text-dim">{emptyLabel}</ComboboxEmpty>
-      <ComboboxList className="max-h-[min(50dvh,20rem)]">{children}</ComboboxList>
+      <ComboboxList className="min-h-0 max-h-[min(50dvh,20rem,var(--available-height))]">{children}</ComboboxList>
     </ComboboxContent>
   );
 }
@@ -240,11 +240,21 @@ export function FilterCombobox({
   disabled?: boolean;
   onChange: (value: string) => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const [prevDisabled, setPrevDisabled] = useState(disabled);
+  if (disabled !== prevDisabled) {
+    setPrevDisabled(disabled);
+    if (disabled) setOpen(false);
+  }
+  const isOpen = open && !disabled;
   const selected = options.find((option) => option.value === value) ?? null;
 
   return (
     <Combobox
       disabled={disabled}
+      modal={false}
+      open={isOpen}
+      onOpenChange={(next) => setOpen(!disabled && next)}
       items={options}
       value={selected}
       itemToStringValue={(option: FilterOption<string>) => option.label}
@@ -258,7 +268,10 @@ export function FilterCombobox({
         aria-label={label}
         disabled={disabled}
         onFocus={clearInputOnFocus}
-        onClick={clearInputOnFocus}
+        onClick={(event) => {
+          clearInputOnFocus(event);
+          if (!disabled && !isOpen) setOpen(true);
+        }}
         placeholder={options[0]?.label ?? label}
         className="h-11 w-full rounded-xl border-0 bg-raised px-1 has-[[data-slot=input-group-control]:focus-visible]:ring-1 has-[[data-slot=input-group-control]:focus-visible]:ring-accent/60 has-[:disabled]:opacity-50 [&_[data-slot=input-group-control]]:h-11 [&_[data-slot=input-group-control]]:px-2 [&_[data-slot=input-group-control]]:pr-9 [&_[data-slot=input-group-control]]:text-[16px] [&_[data-slot=input-group-control]]:text-fg [&_[data-slot=input-group-control]]:placeholder:text-dim"
       />
@@ -299,6 +312,13 @@ export function FilterMultiCombobox({
   onChange: (values: string[]) => void;
 }) {
   const anchor = useComboboxAnchor();
+  const [open, setOpen] = useState(false);
+  const [prevDisabled, setPrevDisabled] = useState(disabled);
+  if (disabled !== prevDisabled) {
+    setPrevDisabled(disabled);
+    if (disabled) setOpen(false);
+  }
+  const isOpen = open && !disabled;
   const selected = options.filter((option) => values.includes(option.value));
 
   return (
@@ -306,6 +326,9 @@ export function FilterMultiCombobox({
       multiple
       autoHighlight
       disabled={disabled}
+      modal={false}
+      open={isOpen}
+      onOpenChange={(next) => setOpen(!disabled && next)}
       items={options}
       value={selected}
       itemToStringValue={(option: FilterOption<string>) => option.label}
@@ -315,6 +338,12 @@ export function FilterMultiCombobox({
     >
       <ComboboxChips
         ref={anchor}
+        onClick={(event) => {
+          if (disabled || isOpen) return;
+          const target = event.target as HTMLElement | null;
+          if (target?.closest('button, [data-slot="combobox-chip-remove"]')) return;
+          setOpen(true);
+        }}
         className="min-h-11 w-full rounded-xl border-0 bg-raised px-1.5 py-1 focus-within:ring-1 focus-within:ring-accent/60 has-[:disabled]:opacity-50 dark:has-disabled:bg-input/80"
       >
         <ComboboxValue>

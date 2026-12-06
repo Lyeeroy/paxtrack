@@ -20,6 +20,25 @@ export interface PagedDrawerPage<T extends string> extends NavEntry<T> {
   panelLabel: string;
 }
 
+const NON_TEXT_INPUT_TYPES = new Set([
+  "range",
+  "checkbox",
+  "radio",
+  "button",
+  "submit",
+  "reset",
+  "file",
+  "color",
+  "hidden",
+]);
+
+function isEditableInput(target: EventTarget | null): boolean {
+  if (target instanceof HTMLTextAreaElement) return !target.disabled && !target.readOnly;
+  if (!(target instanceof HTMLInputElement)) return false;
+  if (target.disabled || target.readOnly) return false;
+  return !NON_TEXT_INPUT_TYPES.has(target.type);
+}
+
 /**
  * Shared expandable bottom drawer with a native horizontal scroll-snap pager
  * and a persistent floating NavCapsule tab bar. Used by both InfoDrawer and
@@ -57,6 +76,7 @@ export default function PagedDrawer<T extends string>({
   renderPage: (id: T) => ReactNode;
 }) {
   const pager = useRef<HTMLDivElement | null>(null);
+  const drawerPopupRef = useRef<HTMLDivElement | null>(null);
   const jumping = useRef(false);
   const jumpCleanup = useRef<(() => void) | null>(null);
   const closing = useRef(false);
@@ -80,6 +100,26 @@ export default function PagedDrawer<T extends string>({
       jumpCleanup.current = null;
       jumping.current = false;
     };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const vv = window.visualViewport;
+    if (!vv) return;
+    let wasKeyboardOpen = window.innerHeight - vv.height > 60;
+    const onViewportResize = () => {
+      const keyboardOpen = window.innerHeight - vv.height > 60;
+      const becameOpen = keyboardOpen && !wasKeyboardOpen;
+      wasKeyboardOpen = keyboardOpen;
+      if (!becameOpen || closing.current) return;
+      const popup = drawerPopupRef.current;
+      const active = document.activeElement;
+      if (popup && popup.contains(active) && isEditableInput(active)) {
+        setExpanded(true);
+      }
+    };
+    vv.addEventListener("resize", onViewportResize);
+    return () => vv.removeEventListener("resize", onViewportResize);
   }, [open]);
 
   useEffect(() => {
@@ -144,7 +184,20 @@ export default function PagedDrawer<T extends string>({
       }}
       showSwipeHandle
     >
-      <DrawerContent className="mx-auto max-w-xl rounded-t-2xl border-line bg-surface data-[swipe-axis=y]:[--drawer-content-max-height:calc(100dvh-max(env(safe-area-inset-top),1.5rem))]">
+      <DrawerContent
+        ref={drawerPopupRef}
+        onFocusCapture={(event) => {
+          if (closing.current || expanded) return;
+          if (!isEditableInput(event.target)) return;
+          const vv = window.visualViewport;
+          const isCoarsePointer = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+          const isKeyboardOpen = vv ? window.innerHeight - vv.height > 60 : false;
+          if (isCoarsePointer || isKeyboardOpen) {
+            setExpanded(true);
+          }
+        }}
+        className="mx-auto max-w-xl rounded-t-2xl border-line bg-surface data-[swipe-axis=y]:[--drawer-content-max-height:calc(100dvh-max(env(safe-area-inset-top),1.5rem))]"
+      >
         <DrawerHeader className="relative pb-0 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
           <div className="w-full min-w-0 flex-1 pr-24">
             <div className="flex min-w-0 items-center gap-2">
