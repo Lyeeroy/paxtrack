@@ -167,16 +167,10 @@ button {
   animation: slide-in 160ms ease-out;
 }
 /* Launch splash: the one deliberate inversion of the black-first palette —
-   a plain green field with the icon's cube drawing itself. */
-.splash {
-  animation: splash-in 160ms ease-out both;
-}
+   a plain green field with the icon's cube drawing itself. Starts immediately
+   opaque (no fade-in from black) so it covers initial load from first paint. */
 .splash-leave {
-  animation: splash-out 220ms ease-in forwards;
-}
-@keyframes splash-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  animation: splash-out 160ms ease-out forwards;
 }
 @keyframes splash-out {
   from { opacity: 1; }
@@ -184,14 +178,20 @@ button {
 }
 .splash-edge {
   stroke-dasharray: 100;
-  animation: splash-draw 480ms ease-out both;
+  animation:
+    splash-draw 480ms ease-out both,
+    splash-pulse 1.4s ease-in-out 640ms infinite;
 }
 .splash-edge-b {
-  animation-delay: 160ms;
+  animation-delay: 160ms, 800ms;
 }
 @keyframes splash-draw {
   from { stroke-dashoffset: 100; }
   to { stroke-dashoffset: 0; }
+}
+@keyframes splash-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
 }
 
 @media (prefers-reduced-motion: reduce) {
