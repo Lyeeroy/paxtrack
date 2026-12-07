@@ -54,14 +54,15 @@ interface PendingBackup {
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  // The Data section also contains a visually hidden file input: skip it so a
-  // separator is drawn only between rows that actually paint, exactly where
-  // divide-y put its borders.
-  const rows = Children.toArray(children).filter((child): child is React.ReactElement => {
-    if (!isValidElement(child)) return false;
+  // Keep visually hidden children (like the Data section's file input) mounted
+  // in the DOM, while drawing separators only between visible rows.
+  const all = Children.toArray(children).filter(isValidElement);
+  const isHidden = (child: React.ReactElement) => {
     const className = (child.props as { className?: unknown }).className;
-    return typeof className !== "string" || !className.split(/\s+/).includes("hidden");
-  });
+    return typeof className === "string" && className.split(/\s+/).includes("hidden");
+  };
+  const rows = all.filter((child) => !isHidden(child));
+  const hidden = all.filter(isHidden);
   return (
     <section className="px-4 pt-5">
       <SectionHeading as="h2" className="pb-2">{title}</SectionHeading>
@@ -72,6 +73,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
             {row}
           </Fragment>
         ))}
+        {hidden}
       </div>
     </section>
   );
