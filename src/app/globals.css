@@ -14,7 +14,6 @@
   --color-dim: #8a8a90;
   --color-faint: #55555b;
   --color-accent: #4ade80;
-  --color-brand: #1ed760; /* the icon green — launch splash only, never UI chrome */
   --color-warn: #fbbf24;
   --color-danger: #f87171;
 }
@@ -166,32 +165,6 @@ button {
 .anim-slide {
   animation: slide-in 160ms ease-out;
 }
-/* Launch splash: pure black field with the icon's cube drawing itself. Starts
-   immediately opaque so it covers initial load from first paint. */
-.splash-leave {
-  animation: splash-out 160ms ease-out forwards;
-}
-@keyframes splash-out {
-  from { opacity: 1; }
-  to { opacity: 0; }
-}
-.splash-edge {
-  stroke-dasharray: 100;
-  animation:
-    splash-draw 480ms ease-out both,
-    splash-pulse 1.4s ease-in-out 640ms infinite;
-}
-.splash-edge-b {
-  animation-delay: 160ms, 800ms;
-}
-@keyframes splash-draw {
-  from { stroke-dashoffset: 100; }
-  to { stroke-dashoffset: 0; }
-}
-@keyframes splash-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.45; }
-}
 
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -199,9 +172,6 @@ button {
   *::after {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
-  }
-  .splash-edge {
-    animation: none !important;
   }
   /* Infinite loops collapsed to 1 ms above read as a flicker, not reduced
      motion. Hold these indicators still instead of strobing them. */

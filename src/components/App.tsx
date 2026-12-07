@@ -13,7 +13,6 @@ import { Toaster } from "@/components/ui/toast";
 import Detail from "./Detail";
 import History from "./History";
 import Library from "./Library";
-import LoadingScreen from "./LoadingScreen";
 import NavCapsule from "./NavCapsule";
 import Search from "./Search";
 import Settings from "./Settings";
@@ -402,7 +401,6 @@ export default function App() {
 
   return (
     <div ref={shellRef} className="app-shell">
-      <LoadingScreen ready={ready} />
       <main
         className="mx-auto h-full max-w-xl"
         aria-hidden={!!detail}
