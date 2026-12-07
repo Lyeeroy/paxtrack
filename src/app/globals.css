@@ -14,12 +14,15 @@
   --color-dim: #8a8a90;
   --color-faint: #55555b;
   --color-accent: #4ade80;
+  --color-brand: #1ed760; /* the icon green — launch splash only, never UI chrome */
   --color-warn: #fbbf24;
   --color-danger: #f87171;
 }
 
 :root {
   color-scheme: dark;
+  --app-vh: 100dvh;
+  --app-bottom-inset: env(safe-area-inset-bottom);
 }
 
 html {
@@ -39,12 +42,12 @@ body {
 }
 
 body {
-  /* Base UI's Drawer overlay is absolute on iOS 26 Safari; a positioned body
-     keeps it covering the viewport after the page has scrolled. */
+  /* Base UI's Drawer parts are absolute on iOS 26 Safari; a positioned body
+     keeps them spanning behind the floating bottom bar down to the screen edge. */
   position: relative;
   width: 100%;
   min-height: 100%;
-  min-height: 100dvh;
+  min-height: var(--app-vh);
   overflow-x: clip;
   -webkit-user-select: none;
   user-select: none;
@@ -58,34 +61,66 @@ body {
   background: #000;
 }
 
-/* iOS Safari WebClips (standalone with black-translucent + viewport-fit=cover)
-   can miscalculate 100dvh and fixed inset-0 on cold init, leaving a blank gap
-   at the bottom and shifting/clipping the bottom nav. In standalone mode there is
-   no collapsible browser chrome, so 100vh / 100lvh is the full screen height. */
-@media (display-mode: standalone), (display-mode: fullscreen) {
+/* iOS 26 Safari clips position: fixed layers above the bottom floating chrome
+   (WebKit bug #300965) and resolves 100dvh above the bar, leaving a bottom gap.
+   Extend the shell and drawers to 100lvh inside a positioned body while keeping
+   interactive bottom bars above --app-bottom-inset. */
+@supports (-webkit-touch-callout: none) {
+  :root {
+    --app-vh: 100lvh;
+    --app-bottom-inset: max(env(safe-area-inset-bottom), calc(100lvh - 100dvh));
+  }
+
   html,
   body {
-    min-height: 100vh;
-    min-height: 100lvh;
+    height: auto;
+    min-height: var(--app-vh);
+  }
+
+  .app-shell {
+    position: absolute;
+    inset: 0;
+    bottom: auto;
+    height: var(--app-vh);
+  }
+}
+
+/* Standalone / WebClips have no collapsible browser chrome, so 100vh / 100lvh
+   is always the full screen height and bottom inset is just the safe area. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  :root {
+    --app-vh: 100vh;
+    --app-vh: 100lvh;
+    --app-bottom-inset: env(safe-area-inset-bottom);
+  }
+
+  html,
+  body {
+    height: auto;
+    min-height: var(--app-vh);
   }
 
   .app-shell {
     bottom: auto;
-    height: 100vh;
-    height: 100lvh;
+    height: var(--app-vh);
   }
+}
+
+:root[data-standalone="true"] {
+  --app-vh: 100vh;
+  --app-vh: 100lvh;
+  --app-bottom-inset: env(safe-area-inset-bottom);
 }
 
 :root[data-standalone="true"],
 :root[data-standalone="true"] body {
-  min-height: 100vh;
-  min-height: 100lvh;
+  height: auto;
+  min-height: var(--app-vh);
 }
 
 :root[data-standalone="true"] .app-shell {
   bottom: auto;
-  height: 100vh;
-  height: 100lvh;
+  height: var(--app-vh);
 }
 
 input,
@@ -165,6 +200,32 @@ button {
 .anim-slide {
   animation: slide-in 160ms ease-out;
 }
+/* Launch splash: pure black field with the icon's cube drawing itself. Starts
+   immediately opaque so it covers initial load from first paint. */
+.splash-leave {
+  animation: splash-out 160ms ease-out forwards;
+}
+@keyframes splash-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+.splash-edge {
+  stroke-dasharray: 100;
+  animation:
+    splash-draw 480ms ease-out both,
+    splash-pulse 1.4s ease-in-out 640ms infinite;
+}
+.splash-edge-b {
+  animation-delay: 160ms, 800ms;
+}
+@keyframes splash-draw {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes splash-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -172,6 +233,9 @@ button {
   *::after {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
+  }
+  .splash-edge {
+    animation: none !important;
   }
   /* Infinite loops collapsed to 1 ms above read as a flicker, not reduced
      motion. Hold these indicators still instead of strobing them. */

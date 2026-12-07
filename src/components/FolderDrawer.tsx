@@ -344,7 +344,7 @@ export default function FolderDrawer({
           </DrawerClose>
         </DrawerHeader>
 
-        <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)]">
+        <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-3 pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+24px)]">
           <form
             onSubmit={(e) => {
               e.preventDefault();

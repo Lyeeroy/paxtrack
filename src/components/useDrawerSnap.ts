@@ -25,7 +25,7 @@ function isEditableInput(target: EventTarget | null): boolean {
 export const SNAP_DRAWER_POINTS = [0.78, 1] as const;
 
 export const SNAP_DRAWER_CONTENT_CLASS =
-  "mx-auto max-w-xl rounded-t-2xl border-line bg-surface data-[swipe-axis=y]:[--drawer-content-max-height:calc(100dvh-max(env(safe-area-inset-top),1.5rem))]";
+  "mx-auto max-w-xl rounded-t-2xl border-line bg-surface data-[swipe-axis=y]:[--drawer-content-max-height:calc(var(--app-vh,100dvh)-max(env(safe-area-inset-top),1.5rem))]";
 
 /**
  * Shared `[0.78, 1]` snap-point state and mobile keyboard auto-expansion

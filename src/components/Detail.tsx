@@ -259,7 +259,7 @@ export default function Detail({
         actionLabel="open details"
         busyLabel="Opening details"
       >
-        <div className="mx-auto w-full min-w-0 max-w-xl pb-[calc(env(safe-area-inset-bottom)+32px)]">
+        <div className="mx-auto w-full min-w-0 max-w-xl pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+32px)]">
           <div className="sticky top-0 z-10 flex items-center bg-black/90 px-2 pt-[env(safe-area-inset-top)]">
             <Button
               variant="ghost"

@@ -81,7 +81,7 @@ export function FilterDrawer({
       }}
       showSwipeHandle
     >
-      <DrawerContent className="mx-auto max-w-xl rounded-t-2xl border-line bg-surface pb-[calc(env(safe-area-inset-bottom)+12px)] data-[swipe-axis=y]:[--drawer-content-max-height:calc(100dvh-1.5rem)]">
+      <DrawerContent className="mx-auto max-w-xl rounded-t-2xl border-line bg-surface pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+12px)] data-[swipe-axis=y]:[--drawer-content-max-height:calc(var(--app-vh,100dvh)-max(env(safe-area-inset-top),1.5rem))]">
         <DrawerHeader className="relative flex-row items-start gap-3 px-4 pt-2 pb-0 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">

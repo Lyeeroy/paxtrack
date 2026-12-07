@@ -115,7 +115,7 @@ function GalleryLightbox({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-[55] bg-black/95 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <Dialog.Backdrop className="fixed inset-0 z-[55] bg-black/95 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-[-webkit-touch-callout:none]:absolute supports-[-webkit-touch-callout:none]:bottom-auto supports-[-webkit-touch-callout:none]:h-(--app-vh)" />
         <Dialog.Popup
           onKeyDown={(e) => {
             if (e.key === "ArrowLeft") {
@@ -126,7 +126,7 @@ function GalleryLightbox({
               goNext();
             }
           }}
-          className="fixed inset-0 z-[55] flex flex-col justify-between bg-black outline-none select-none"
+          className="fixed inset-0 z-[55] flex flex-col justify-between bg-black outline-none select-none supports-[-webkit-touch-callout:none]:absolute supports-[-webkit-touch-callout:none]:bottom-auto supports-[-webkit-touch-callout:none]:h-(--app-vh)"
         >
           <div className="mx-auto flex w-full max-w-xl items-center justify-between gap-2 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+12px)]">
             <div className="min-w-0 flex-1">
@@ -198,7 +198,7 @@ function GalleryLightbox({
             ) : null}
           </div>
 
-          <div className="mx-auto flex w-full max-w-xl items-center justify-between gap-3 px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
+          <div className="mx-auto flex w-full max-w-xl items-center justify-between gap-3 px-4 pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+16px)] pt-3">
             <button
               type="button"
               onClick={goPrev}

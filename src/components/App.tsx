@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { initAuth } from "@/lib/auth";
 import { checkNotifications, notificationsEnabled, registerPeriodic } from "@/lib/notify";
 import { refreshStale } from "@/lib/refresh";
@@ -13,11 +13,14 @@ import { Toaster } from "@/components/ui/toast";
 import Detail from "./Detail";
 import History from "./History";
 import Library from "./Library";
+import LoadingScreen from "./LoadingScreen";
 import NavCapsule from "./NavCapsule";
 import Search from "./Search";
 import Settings from "./Settings";
 import Upcoming from "./Upcoming";
 import { IconCalendar, IconHistory, IconLibrary, IconSearch, IconSettings } from "./ui";
+
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 const MemoLibrary = memo(Library);
 const MemoUpcoming = memo(Upcoming);
@@ -99,10 +102,10 @@ export default function App() {
   // Mobile browsers (notably iOS Safari) can still pan/scroll window when an
   // input inside a fixed Drawer or portaled Combobox opens the keyboard and
   // leave the shell pushed upward after closing; snap window scroll back to 0.
-  // In iOS Safari WebClips (standalone mode), WebKit can also paint the initial
-  // frame before viewport-fit=cover settles, leaving the shell shorter than the
-  // screen; sync the shell height across init, pageshow, and resizes.
-  useEffect(() => {
+  // In iOS 26 Safari and WebClips (standalone mode), sync --app-vh and
+  // --app-bottom-inset across init, pageshow, and resizes so shells and drawers
+  // reach the physical bottom edge while bottom pills stay clear of Safari chrome.
+  useIsoLayoutEffect(() => {
     const isAppleStandalone =
       (window.navigator as { standalone?: boolean }).standalone === true;
     const isStandalone =
@@ -110,9 +113,14 @@ export default function App() {
       window.matchMedia("(display-mode: standalone)").matches ||
       window.matchMedia("(display-mode: fullscreen)").matches;
 
+    const root = document.documentElement;
     if (isStandalone) {
-      document.documentElement.dataset.standalone = "true";
+      root.dataset.standalone = "true";
     }
+
+    const isIOSWebKit =
+      typeof CSS !== "undefined" &&
+      CSS.supports?.("-webkit-touch-callout", "none");
 
     const resetWindowScroll = () => {
       if (window.scrollX !== 0 || window.scrollY !== 0) {
@@ -120,9 +128,26 @@ export default function App() {
       }
     };
 
-    const syncStandaloneShell = () => {
+    const measureIOSBottomChrome = () => {
+      const topProbe = document.createElement("div");
+      topProbe.style.cssText =
+        "position:fixed;top:0;left:0;width:0;height:100lvh;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none";
+      const fixedProbe = document.createElement("div");
+      fixedProbe.style.cssText =
+        "position:fixed;inset:0;visibility:hidden;pointer-events:none";
+      document.body.append(topProbe, fixedProbe);
+      const topStyle = getComputedStyle(topProbe);
+      const safeTop = Number.parseFloat(topStyle.paddingTop) || 0;
+      const safeBottom = Number.parseFloat(topStyle.paddingBottom) || 0;
+      const lvh = topProbe.offsetHeight;
+      const fixedBottom = fixedProbe.getBoundingClientRect().bottom;
+      topProbe.remove();
+      fixedProbe.remove();
+      return { safeTop, safeBottom, lvh, fixedBottom };
+    };
+
+    const syncShell = () => {
       resetWindowScroll();
-      if (!isStandalone) return;
       const shell = shellRef.current;
       if (!shell) return;
       const active = document.activeElement;
@@ -134,10 +159,32 @@ export default function App() {
         return;
       }
 
+      if (!isStandalone) {
+        if (!isIOSWebKit) return;
+        const { safeTop, safeBottom, lvh, fixedBottom } = measureIOSBottomChrome();
+        const bottomChrome = lvh > 0 ? Math.max(0, lvh - fixedBottom) : 0;
+        if (safeTop > 0 && bottomChrome > 1) {
+          root.style.setProperty("--app-vh", "100lvh");
+          root.style.setProperty(
+            "--app-bottom-inset",
+            `${Math.max(safeBottom, Math.ceil(bottomChrome))}px`,
+          );
+        } else if (safeTop <= 0) {
+          root.style.setProperty("--app-vh", "100dvh");
+          root.style.setProperty("--app-bottom-inset", "env(safe-area-inset-bottom)");
+        } else {
+          root.style.removeProperty("--app-vh");
+          root.style.removeProperty("--app-bottom-inset");
+        }
+        return;
+      }
+
       // Clear any previous pixel fallback first so CSS 100lvh/100vh can settle
       // naturally (e.g. after rotation or resize).
-      if (shell.style.height) shell.style.height = "";
-      if (document.body.style.minHeight) document.body.style.minHeight = "";
+      root.style.removeProperty("--app-bottom-inset");
+      if (root.style.getPropertyValue("--app-vh")) {
+        root.style.removeProperty("--app-vh");
+      }
 
       const rect = shell.getBoundingClientRect();
       const viewportHeight = Math.max(
@@ -162,36 +209,35 @@ export default function App() {
 
         const settledRect = shell.getBoundingClientRect();
         if (isFullWidthPortrait && settledRect.height < targetHeight - 1) {
-          shell.style.height = `${targetHeight}px`;
-          document.body.style.minHeight = `${targetHeight}px`;
+          root.style.setProperty("--app-vh", `${targetHeight}px`);
         }
       }
     };
 
-    syncStandaloneShell();
-    const raf = window.requestAnimationFrame(syncStandaloneShell);
-    const t1 = window.setTimeout(syncStandaloneShell, 150);
-    const t2 = window.setTimeout(syncStandaloneShell, 450);
+    syncShell();
+    const raf = window.requestAnimationFrame(syncShell);
+    const t1 = window.setTimeout(syncShell, 150);
+    const t2 = window.setTimeout(syncShell, 450);
 
     const onFocusOut = () => {
-      window.requestAnimationFrame(syncStandaloneShell);
+      window.requestAnimationFrame(syncShell);
     };
     window.addEventListener("scroll", resetWindowScroll, { passive: true });
-    window.addEventListener("pageshow", syncStandaloneShell);
-    window.addEventListener("resize", syncStandaloneShell);
+    window.addEventListener("pageshow", syncShell);
+    window.addEventListener("resize", syncShell);
     document.addEventListener("focusout", onFocusOut, true);
     const vv = window.visualViewport;
-    vv?.addEventListener("resize", syncStandaloneShell);
+    vv?.addEventListener("resize", syncShell);
     vv?.addEventListener("scroll", resetWindowScroll);
     return () => {
       window.cancelAnimationFrame(raf);
       window.clearTimeout(t1);
       window.clearTimeout(t2);
       window.removeEventListener("scroll", resetWindowScroll);
-      window.removeEventListener("pageshow", syncStandaloneShell);
-      window.removeEventListener("resize", syncStandaloneShell);
+      window.removeEventListener("pageshow", syncShell);
+      window.removeEventListener("resize", syncShell);
       document.removeEventListener("focusout", onFocusOut, true);
-      vv?.removeEventListener("resize", syncStandaloneShell);
+      vv?.removeEventListener("resize", syncShell);
       vv?.removeEventListener("scroll", resetWindowScroll);
     };
   }, []);
@@ -401,6 +447,7 @@ export default function App() {
 
   return (
     <div ref={shellRef} className="app-shell">
+      <LoadingScreen ready={ready} />
       <main
         className="mx-auto h-full max-w-xl"
         aria-hidden={!!detail}
@@ -427,7 +474,7 @@ export default function App() {
               >
                 <div
                   ref={id === "search" ? setSearchScroll : scrollRefs[id]}
-                  className="no-scrollbar h-full overflow-y-auto overscroll-y-contain pb-[calc(env(safe-area-inset-bottom)+114px)]"
+                  className="no-scrollbar h-full overflow-y-auto overscroll-y-contain pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+114px)]"
                   style={{ touchAction: "pan-x pan-y" }}
                 >
                   {mounted.includes(id) ? (
@@ -463,7 +510,7 @@ export default function App() {
         label="Main"
         aria-hidden={!!detail}
         inert={!!detail}
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[calc(env(safe-area-inset-bottom)+20px)]"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+20px)]"
       />
 
       {detail ? (

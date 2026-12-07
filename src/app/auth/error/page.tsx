@@ -10,7 +10,7 @@ export default async function AuthError({
   const { reason } = await searchParams;
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6 text-center">
+    <main className="mx-auto flex min-h-(--app-vh) max-w-md flex-col justify-center px-6 text-center">
       <h1 className="text-[26px] font-semibold tracking-tight">Sign-in link failed</h1>
       <p className="mt-3 text-sm leading-relaxed text-dim">
         The link may have expired, or it was opened in a different browser than the one you signed up in.

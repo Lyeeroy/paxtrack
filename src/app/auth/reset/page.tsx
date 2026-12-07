@@ -46,7 +46,7 @@ export default function ResetPassword() {
   };
 
   return (
-    <main className="mx-auto min-h-dvh max-w-xl pb-10">
+    <main className="mx-auto min-h-(--app-vh) max-w-xl pb-10">
       <ScreenHeader title="New password" sub={auth.user?.email ?? "Choose a new password for your account"} />
 
       {!auth.ready ? (
