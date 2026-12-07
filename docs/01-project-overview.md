@@ -67,7 +67,7 @@ public/sw.js                 Offline caching + background release checks
 4. `refreshStale()` re-fetches metadata for active titles older than ~6 hours (2-worker pool).
 5. `checkNotifications()` runs for releases in the last two days; `registerPeriodic()` asks for Chromium periodic sync if already enabled.
 
-Separately, on mount, `/sw.js` is registered in production only. `main` renders nothing until `store.ready` is true, so it never flashes an empty library. A full-screen `LoadingScreen` (`src/components/LoadingScreen.tsx`) renders opaque from the initial SSR paint (covering the nav and toasts at `z-[60]`) and fades out in 160 ms as soon as `store.ready` turns true, then nudges `theme-color` and root backgrounds so Safari does not retain the splash green along viewport edges.
+Separately, on mount, `/sw.js` is registered in production only. `main` renders nothing until `store.ready` is true, so it never flashes an empty library. A full-screen `LoadingScreen` (`src/components/LoadingScreen.tsx`) renders opaque on pure black from the initial SSR paint (covering the nav and toasts at `z-[60]`) and fades out in 160 ms as soon as `store.ready` turns true.
 
 ## Configuration surface
 

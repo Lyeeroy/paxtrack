@@ -116,7 +116,6 @@ export default function App() {
     }
 
     const resetWindowScroll = () => {
-      if (document.documentElement.dataset.scrollProbe === "1") return;
       if (window.scrollX !== 0 || window.scrollY !== 0) {
         window.scrollTo({ left: 0, top: 0, behavior: "instant" });
       }

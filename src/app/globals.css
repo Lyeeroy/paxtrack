@@ -166,9 +166,8 @@ button {
 .anim-slide {
   animation: slide-in 160ms ease-out;
 }
-/* Launch splash: the one deliberate inversion of the black-first palette —
-   a plain green field with the icon's cube drawing itself. Starts immediately
-   opaque (no fade-in from black) so it covers initial load from first paint. */
+/* Launch splash: pure black field with the icon's cube drawing itself. Starts
+   immediately opaque so it covers initial load from first paint. */
 .splash-leave {
   animation: splash-out 160ms ease-out forwards;
 }
