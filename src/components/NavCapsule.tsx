@@ -69,7 +69,7 @@ export default function NavCapsule<T extends string>({
       <ul
         ref={list}
         role={variant === "tab" ? "tablist" : undefined}
-        className="pointer-events-auto relative flex w-auto max-w-full items-center gap-0.5 rounded-full border border-line bg-raised/90 px-[18px] py-2 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-md"
+        className="pointer-events-auto relative flex w-auto max-w-full touch-none items-center gap-0.5 rounded-full border border-line bg-raised/90 px-[18px] py-2 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-md"
       >
         <span
           ref={pill}

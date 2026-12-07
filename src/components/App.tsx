@@ -201,9 +201,21 @@ export default function App() {
       if (!isStandalone) {
         if (!isIOSWebKit) return;
         const { safeTop, safeBottom, lvh, fixedBottom } = measureIOSBottomChrome();
-        const bottomChrome = lvh > 0 ? Math.max(0, lvh - fixedBottom) : 0;
+        const isPortraitFullWidth =
+          (window.visualViewport?.scale ?? 1) <= 1.02 &&
+          Math.abs(window.innerWidth - window.screen.width) <= 2 &&
+          window.matchMedia("(orientation: portrait)").matches &&
+          window.screen.height > window.screen.width;
+        const fullHeight = isPortraitFullWidth
+          ? Math.max(lvh, window.screen.height)
+          : lvh;
+        const bottomChrome =
+          fullHeight > 0 ? Math.max(0, fullHeight - fixedBottom) : 0;
         if (safeTop > 0 && bottomChrome > 1) {
-          root.style.setProperty("--app-vh", "100lvh");
+          root.style.setProperty(
+            "--app-vh",
+            lvh >= fullHeight - 1 ? "100lvh" : `${fullHeight}px`,
+          );
           root.style.setProperty(
             "--app-bottom-inset",
             `${Math.max(safeBottom, Math.ceil(bottomChrome))}px`,

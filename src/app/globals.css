@@ -75,12 +75,13 @@ body {
   body {
     height: auto;
     min-height: var(--app-vh);
+    overflow: visible;
   }
 
   .app-shell {
-    position: absolute;
-    inset: 0;
-    bottom: auto;
+    position: relative;
+    inset: auto;
+    width: 100%;
     height: var(--app-vh);
   }
 }
