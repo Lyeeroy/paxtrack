@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import InfoDrawer from "./InfoDrawer";
 import PullDownToOpen from "./PullDownToOpen";
 import { useTapAgain } from "./useTapAgain";
-import { IconBack, IconCheck, Poster, Progress, SectionHeading, SwipeRow, TypeTag } from "./ui";
+import { IconArrowDown, IconBack, IconCheck, Poster, Progress, SectionHeading, SwipeRow, TypeTag } from "./ui";
 
 // shadcn's Button base adds a border, padding, a font and a press translate.
 // Neutralise those so Detail keeps its existing flat, token-styled buttons;
@@ -476,10 +476,11 @@ export default function Detail({
                           aria-label={`Jump to next episode ${formatEp(nextInSeason)}`}
                           className={cn(
                             flatButton,
-                            "h-9 shrink-0 whitespace-nowrap rounded-full bg-surface px-3 text-xs text-accent hover:bg-surface hover:text-accent active:bg-raised",
+                            "h-9 shrink-0 gap-1 whitespace-nowrap rounded-full bg-surface px-3 text-xs text-accent hover:bg-surface hover:text-accent active:bg-raised",
                           )}
                         >
-                          Up next · E{nextInSeason.e}
+                          <span className="tabular-nums">E{nextInSeason.e}</span>
+                          <IconArrowDown className="size-3.5" />
                         </Button>
                       ) : null}
                       {(watchedInSeason > 0 && unwatchedInSeason > 0) || hideWatched ? (
