@@ -31,6 +31,7 @@ export interface Item {
   /** "1x5" -> watched timestamp (ms). Movies use the key "m". */
   watched: Record<string, number>;
   releaseDate?: string | null;
+  lastAirDate?: string | null;
   tvStatus?: string;
   addedAt: number;
   updatedAt: number;
@@ -86,6 +87,7 @@ export interface TitlePayload {
   anime: boolean;
   status?: string;
   releaseDate?: string | null;
+  lastAirDate?: string | null;
   /** Descriptive metadata for the info sheet; cached in memory, not persisted. */
   overview?: string | null;
   genres?: string[];

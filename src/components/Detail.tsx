@@ -50,7 +50,7 @@ const EpRow = memo(function EpRow({
           unmarkFrom(id, ep.key);
           showToast(`Cleared from ${formatEp(ep)}`);
         }}
-        rightLabel="Mark all up to here"
+        rightLabel="Mark up to here"
         leftLabel="Clear from here"
       >
         <button
@@ -129,8 +129,22 @@ export default function Detail({
   const showFolders = folders.length > 0 && !item.preview && !item.deleted;
 
   useEffect(() => {
-    const stale = !item.refreshedAt || Date.now() - item.refreshedAt > 3600_000;
-    if ((item.type === "tv" && !data) || stale) void refreshItem(item);
+    let alive = true;
+    const missingDates = item.releaseDate === undefined || (item.type === "tv" && item.lastAirDate === undefined);
+    const stale = !item.refreshedAt || Date.now() - item.refreshedAt > 3600_000 || missingDates || !item.tvStatus;
+    if ((item.type === "tv" && !data) || stale) {
+      void refreshItem(item).then(() => {
+        if (!alive) return;
+        const c = cachedInfo(item.id);
+        if (c) {
+          setInfo(c);
+          setInfoResolved(true);
+        }
+      });
+    }
+    return () => {
+      alive = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id]);
 
@@ -193,9 +207,11 @@ export default function Detail({
   const lastE = list.length ? list[list.length - 1].e : 0;
   const linkEpisode = st.next?.e ?? list.find((e) => !item.watched[e.key])?.e ?? Math.min(lastWatchedE + 1 || 1, lastE || 1);
 
+  const releaseDate = info?.releaseDate ?? item.releaseDate ?? null;
+  const tvStatus = info?.status ?? item.tvStatus ?? null;
   const meta = [
-    item.type === "movie" ? (item.releaseDate ? item.releaseDate.slice(0, 4) : "") : st.total ? `${st.total} episodes` : "",
-    item.tvStatus ?? "",
+    item.type === "movie" ? (releaseDate ? releaseDate.slice(0, 4) : "") : st.total ? `${st.total} episodes` : "",
+    tvStatus ?? "",
   ].filter(Boolean);
 
   return (

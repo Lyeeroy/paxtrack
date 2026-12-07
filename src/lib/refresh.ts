@@ -9,6 +9,9 @@ export interface TitleInfo {
   genres: string[];
   voteAverage: number | null;
   runtime: number | null;
+  status: string | null;
+  releaseDate: string | null;
+  lastAirDate: string | null;
   imdbId: string | null;
   cast: CastMember[];
   watch: WatchInfo | null;
@@ -27,6 +30,9 @@ function cacheInfo(id: string, p: TitlePayload) {
       genres: p.genres ?? [],
       voteAverage: p.voteAverage ?? null,
       runtime: p.runtime ?? null,
+      status: p.status ?? null,
+      releaseDate: p.releaseDate ?? null,
+      lastAirDate: p.lastAirDate ?? null,
       imdbId: p.imdbId ?? null,
       cast: p.cast ?? [],
       watch: p.watch ?? null,
@@ -86,6 +92,8 @@ function fetchTitle(
 export function loadInfo(item: Item): Promise<TitleInfo | null> {
   const cached = cachedInfo(item.id);
   if (cached) return Promise.resolve(cached);
+  const active = inflight.get(`${getStoreEpoch()}:${item.id}`);
+  if (active) return active.then(() => cachedInfo(item.id));
   if (typeof navigator !== "undefined" && !navigator.onLine) return Promise.resolve(null);
   return fetchTitle(item, infoInflight, item.id, null, false).then(() => cachedInfo(item.id));
 }
@@ -108,7 +116,14 @@ export async function refreshStale(maxAge = 6 * 3600_000) {
     if (i.status === "dropped") return false;
     const missing = i.type === "tv" && !eps[i.id];
     if (missing) return true;
-    if (i.status === "completed" && i.tvStatus !== "Returning Series" && i.releaseDate !== undefined) return false;
+    if (
+      i.status === "completed" &&
+      i.tvStatus !== "Returning Series" &&
+      i.releaseDate !== undefined &&
+      (i.type !== "tv" || i.lastAirDate !== undefined)
+    ) {
+      return false;
+    }
     return !i.refreshedAt || now - i.refreshedAt > maxAge;
   });
   // small concurrency pool: friendly to budget devices & rate limits

@@ -16,18 +16,16 @@ import { haptic, showToast } from "@/lib/toast";
 import type { Folder, Item } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   Drawer,
   DrawerClose,
   DrawerContent,
   DrawerDescription,
-  DrawerFooter,
   DrawerHeader,
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
 import {
   Empty,
   IconCheck,
@@ -39,6 +37,7 @@ import {
   SectionHeading,
   SwipeRow,
 } from "./ui";
+import { SNAP_DRAWER_CONTENT_CLASS, useDrawerSnap } from "./useDrawerSnap";
 
 const MAX_FOLDER_LEN = 40;
 
@@ -246,14 +245,22 @@ export default function FolderDrawer({
   const [reordering, setReordering] = useState(false);
   const [prevOpen, setPrevOpen] = useState(open);
 
+  const resetLocalState = () => {
+    setNewName("");
+    setEditingId(null);
+    setReordering(false);
+  };
+
   if (open !== prevOpen) {
     setPrevOpen(open);
-    if (open) {
-      setNewName("");
-      setEditingId(null);
-      setReordering(false);
-    }
+    if (open) resetLocalState();
   }
+
+  const { expanded, setExpanded, drawerPopupRef, onFocusCapture, drawerProps } = useDrawerSnap({
+    open,
+    onClose,
+    onReopen: resetLocalState,
+  });
 
   const folderCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -290,17 +297,15 @@ export default function FolderDrawer({
   };
 
   return (
-    <Drawer
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-      showSwipeHandle
-    >
-      <DrawerContent className="mx-auto max-w-xl rounded-t-2xl border-line bg-surface pb-[calc(env(safe-area-inset-bottom)+12px)] data-[swipe-axis=y]:[--drawer-content-max-height:calc(100dvh-1.5rem)]">
-        <DrawerHeader className="relative flex-row items-start gap-3 px-4 pt-2 pb-0 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
+    <Drawer {...drawerProps}>
+      <DrawerContent
+        ref={drawerPopupRef}
+        onFocusCapture={onFocusCapture}
+        className={SNAP_DRAWER_CONTENT_CLASS}
+      >
+        <DrawerHeader className="relative pb-0 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
+          <div className="w-full min-w-0 flex-1 pr-24">
+            <div className="flex min-w-0 items-center gap-2">
               <DrawerTitle className="truncate text-[16px] font-semibold leading-tight text-fg">
                 Folders
               </DrawerTitle>
@@ -321,15 +326,25 @@ export default function FolderDrawer({
                 : "Optional folders across Watching, Planned, Done & Dropped"}
             </DrawerDescription>
           </div>
+          <Button
+            variant="ghost"
+            size="icon"
+            type="button"
+            onClick={() => setExpanded(!expanded)}
+            aria-label={expanded ? "Collapse folders" : "Expand folders"}
+            className="absolute right-14 top-2 size-11 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
+          >
+            {expanded ? <IconExpandDown className="size-5" /> : <IconExpandUp className="size-5" />}
+          </Button>
           <DrawerClose
             aria-label="Close"
-            className="-mr-2 -mt-1 flex size-11 shrink-0 items-center justify-center rounded-full text-dim active:bg-raised hover:text-fg"
+            className="absolute right-2 top-2 flex size-11 items-center justify-center rounded-full text-dim active:bg-raised hover:text-fg"
           >
             <IconClose className="size-5" />
           </DrawerClose>
         </DrawerHeader>
 
-        <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-3 pb-3">
+        <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+24px)]">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -430,18 +445,6 @@ export default function FolderDrawer({
             />
           )}
         </div>
-
-        <Separator className="shrink-0 bg-line/70" />
-        <DrawerFooter className="px-4 pt-2.5 pb-1">
-          <DrawerClose
-            className={cn(
-              buttonVariants({ variant: "default" }),
-              "h-11 w-full rounded-xl bg-fg text-black hover:bg-fg/90",
-            )}
-          >
-            Done
-          </DrawerClose>
-        </DrawerFooter>
       </DrawerContent>
     </Drawer>
   );

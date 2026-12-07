@@ -253,11 +253,14 @@ export default function GalleryPage({
     }
     return (
       <div className="space-y-3">
-        <p role="status" className="text-[13px] text-faint">Loading gallery…</p>
-        <div className="grid grid-cols-2 gap-2" aria-hidden="true">
-          <Skeleton className="col-span-2 aspect-video w-full rounded-xl bg-raised" />
-          <Skeleton className="aspect-video w-full rounded-xl bg-raised" />
-          <Skeleton className="aspect-video w-full rounded-xl bg-raised" />
+        <p role="status" className="sr-only">Loading gallery…</p>
+        <div className="space-y-2" aria-hidden="true">
+          <Skeleton className="h-3 w-24 rounded bg-raised" />
+          <div className="grid grid-cols-2 gap-2">
+            <Skeleton className="col-span-2 aspect-video w-full rounded-xl bg-raised" />
+            <Skeleton className="aspect-video w-full rounded-xl bg-raised" />
+            <Skeleton className="aspect-video w-full rounded-xl bg-raised" />
+          </div>
         </div>
       </div>
     );

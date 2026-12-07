@@ -15,7 +15,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 function parseItem(v: unknown): Item | null {
   if (!isRecord(v)) return null;
-  const { id, tmdbId, type, title, poster, anime, status, folderId, watched, releaseDate, tvStatus, addedAt, updatedAt, refreshedAt } = v;
+  const { id, tmdbId, type, title, poster, anime, status, folderId, watched, releaseDate, lastAirDate, tvStatus, addedAt, updatedAt, refreshedAt } = v;
   if (typeof id !== "string" || !id) return null;
   if (typeof tmdbId !== "number" || !Number.isFinite(tmdbId)) return null;
   if (type !== "tv" && type !== "movie") return null;
@@ -37,6 +37,7 @@ function parseItem(v: unknown): Item | null {
   };
   if (typeof folderId === "string" && folderId) item.folderId = folderId;
   if (typeof releaseDate === "string" || releaseDate === null) item.releaseDate = releaseDate;
+  if (typeof lastAirDate === "string" || lastAirDate === null) item.lastAirDate = lastAirDate;
   if (typeof tvStatus === "string") item.tvStatus = tvStatus;
   if (typeof refreshedAt === "number") item.refreshedAt = refreshedAt;
   if (v.deleted === true) item.deleted = true;

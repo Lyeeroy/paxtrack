@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   DEFAULT_TEMPLATE,
   MAX_LINK_NAME_LEN,
@@ -75,11 +76,17 @@ const PAGE_LABEL: Record<Page, string> = {
   links: "Links",
 };
 
-function InfoRow({ label, value }: { label: string; value: string | null }) {
+function InfoRow({ label, value, loading = false }: { label: string; value: string | null; loading?: boolean }) {
   return (
     <div className="flex items-baseline justify-between gap-4 px-4 py-3.5">
       <dt className="shrink-0 text-xs text-faint">{label}</dt>
-      <dd className="text-right text-[15px] text-fg">{value || "—"}</dd>
+      {loading ? (
+        <dd aria-hidden="true" className="flex items-center py-0.5">
+          <Skeleton className="h-4 w-20 rounded bg-line" />
+        </dd>
+      ) : (
+        <dd className="text-right text-[15px] text-fg">{value || "—"}</dd>
+      )}
     </div>
   );
 }
@@ -145,7 +152,17 @@ function WatchSection({ info, infoResolved }: { info: TitleInfo | null; infoReso
         {infoResolved ? (
           <Empty className="px-0 py-3" title="No watch providers listed for your region." />
         ) : (
-          <p role="status" className="mt-2 text-[13px] text-faint">Loading watch providers…</p>
+          <div className="mt-3 space-y-2">
+            <p role="status" className="sr-only">Loading watch providers…</p>
+            <div aria-hidden="true" className="space-y-2">
+              <Skeleton className="h-3 w-14 rounded bg-raised" />
+              <div className="flex flex-wrap gap-1.5">
+                <Skeleton className="h-8 w-20 rounded-full bg-raised" />
+                <Skeleton className="h-8 w-24 rounded-full bg-raised" />
+                <Skeleton className="h-8 w-16 rounded-full bg-raised" />
+              </div>
+            </div>
+          </div>
         )}
       </div>
     );
@@ -175,13 +192,47 @@ function WatchSection({ info, infoResolved }: { info: TitleInfo | null; infoReso
   );
 }
 
+function formatReleaseValue(
+  type: Item["type"],
+  releaseDate: string | null,
+  lastAirDate: string | null,
+  status: string | null,
+): string | null {
+  if (type === "movie") {
+    return releaseDate?.slice(0, 10) || null;
+  }
+  const startYear = releaseDate?.slice(0, 4) || "";
+  const endYear = lastAirDate?.slice(0, 4) || "";
+  const closed = status === "Ended" || status === "Canceled" || status === "Cancelled";
+  if (startYear) {
+    if (closed && endYear && endYear !== startYear) return `${startYear}–${endYear}`;
+    return startYear;
+  }
+  if (closed && endYear) return endYear;
+  return null;
+}
+
 function InfoPage({ item, info, infoResolved }: { item: Item; info: TitleInfo | null; infoResolved: boolean }) {
+  const status = info?.status ?? item.tvStatus ?? null;
+  const releaseDate = info?.releaseDate ?? item.releaseDate ?? null;
+  const lastAirDate = info?.lastAirDate ?? item.lastAirDate ?? null;
+  const releaseValue = formatReleaseValue(item.type, releaseDate, lastAirDate, status);
+
+  const loading = !info && !infoResolved;
+
   return (
     <>
       {info?.overview ? (
         <p className="text-[14px] leading-relaxed text-dim">{info.overview}</p>
       ) : !infoResolved ? (
-        <p role="status" className="text-[13px] text-faint">Loading synopsis…</p>
+        <>
+          <p role="status" className="sr-only">Loading synopsis…</p>
+          <div aria-hidden="true" className="space-y-2 py-0.5">
+            <Skeleton className="h-3.5 w-full rounded bg-raised" />
+            <Skeleton className="h-3.5 w-11/12 rounded bg-raised" />
+            <Skeleton className="h-3.5 w-3/4 rounded bg-raised" />
+          </div>
+        </>
       ) : (
         <Empty className="px-0 py-3" title="No synopsis available." />
       )}
@@ -193,14 +244,19 @@ function InfoPage({ item, info, infoResolved }: { item: Item; info: TitleInfo | 
             </Badge>
           ))}
         </div>
+      ) : !infoResolved ? (
+        <div aria-hidden="true" className="mt-4 flex flex-wrap gap-1.5">
+          <Skeleton className="h-8 w-16 rounded-full bg-raised" />
+          <Skeleton className="h-8 w-20 rounded-full bg-raised" />
+          <Skeleton className="h-8 w-14 rounded-full bg-raised" />
+        </div>
       ) : null}
       <dl className="mt-5 divide-y divide-line/70 overflow-hidden rounded-2xl bg-raised">
-        <InfoRow label="Rating" value={info?.voteAverage ? `${info.voteAverage.toFixed(1)} / 10` : null} />
-        <InfoRow label={item.type === "movie" ? "Runtime" : "Episode length"} value={formatRuntime(info?.runtime ?? null)} />
-        <InfoRow label="Release date" value={item.releaseDate?.slice(0, 10) ?? null} />
+        <InfoRow label="Rating" value={info?.voteAverage ? `${info.voteAverage.toFixed(1)} / 10` : null} loading={loading} />
+        <InfoRow label={item.type === "movie" ? "Runtime" : "Episode length"} value={formatRuntime(info?.runtime ?? null)} loading={loading} />
+        <InfoRow label={item.type === "movie" ? "Release date" : "Released"} value={releaseValue} loading={!releaseValue && loading} />
         <InfoRow label="Type" value={item.anime ? "Anime" : item.type === "tv" ? "TV series" : "Movie"} />
-        <InfoRow label={item.type === "tv" ? "Series status" : "Release status"} value={item.tvStatus ?? null} />
-        <InfoRow label="Added" value={new Date(item.addedAt).toISOString().slice(0, 10)} />
+        <InfoRow label={item.type === "tv" ? "Series status" : "Release status"} value={status} loading={!status && loading} />
       </dl>
       <WatchSection info={info} infoResolved={infoResolved} />
     </>
@@ -212,7 +268,20 @@ function CastPage({ info, infoResolved }: { info: TitleInfo | null; infoResolved
     return infoResolved ? (
       <Empty className="px-0 py-3" title="No cast available." />
     ) : (
-      <p className="text-[13px] text-faint">Loading cast…</p>
+      <>
+        <p role="status" className="sr-only">Loading cast…</p>
+        <ul aria-hidden="true" className="divide-y divide-line/60">
+          {Array.from({ length: 6 }, (_, i) => (
+            <li key={i} className="flex items-center gap-3 py-2.5">
+              <Skeleton className="size-10 shrink-0 rounded-full bg-raised" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <Skeleton className="h-3.5 w-36 rounded bg-raised" />
+                <Skeleton className="h-2.5 w-24 rounded bg-raised" />
+              </div>
+            </li>
+          ))}
+        </ul>
+      </>
     );
   }
   return (
@@ -247,8 +316,8 @@ function SimilarPage({
       <Empty className="px-0 py-3" title="No similar titles found." />
     ) : (
       <div className="space-y-1">
-        <p role="status" className="text-[13px] text-faint">Loading similar titles…</p>
-        <SkeletonRows count={6} />
+        <p role="status" className="sr-only">Loading similar titles…</p>
+        <SkeletonRows count={6} surface="drawer" />
       </div>
     );
   }

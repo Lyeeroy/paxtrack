@@ -309,8 +309,9 @@ export function saveTitle(id: string, p: TitlePayload, today = todayStr()) {
     title: p.title || item.title,
     poster: p.poster ?? item.poster,
     anime: p.anime,
-    tvStatus: p.status,
-    releaseDate: p.releaseDate ?? item.releaseDate,
+    tvStatus: p.status ?? item.tvStatus,
+    releaseDate: p.releaseDate !== undefined ? p.releaseDate : item.releaseDate,
+    lastAirDate: p.lastAirDate !== undefined ? p.lastAirDate : item.lastAirDate,
     refreshedAt: Date.now(),
   };
   // New episodes aired for a finished, fully-watched ongoing show: pick it back up.

@@ -158,15 +158,16 @@ export function ScreenHeader({ title, right, sub }: { title: string; right?: Rea
 }
 
 /** Placeholder rows matching MediaRow geometry, shared across Browse and InfiniteScroll. */
-export function SkeletonRows({ count }: { count: number }) {
+export function SkeletonRows({ count, surface = "page" }: { count: number; surface?: "page" | "drawer" }) {
+  const tone = surface === "drawer" ? "bg-raised" : "bg-surface";
   return (
     <div aria-hidden="true">
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className="flex items-center gap-3 border-b border-line/60 py-2.5">
-          <Skeleton className="h-16 w-11 shrink-0 rounded-md bg-surface" />
+          <Skeleton className={cn("h-16 w-11 shrink-0 rounded-md", tone)} />
           <div className="flex flex-1 flex-col gap-2">
-            <Skeleton className="h-3 w-3/4 rounded bg-surface" />
-            <Skeleton className="h-2.5 w-1/2 rounded bg-surface" />
+            <Skeleton className={cn("h-3 w-3/4 rounded", tone)} />
+            <Skeleton className={cn("h-2.5 w-1/2 rounded", tone)} />
           </div>
         </div>
       ))}

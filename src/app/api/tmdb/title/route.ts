@@ -129,7 +129,7 @@ export async function GET(req: Request) {
         gallery: galleryFrom(m.images, m.backdrop_path, m.poster_path),
         similar: similarFrom(m.recommendations, m.similar, "movie", id),
         seasons: [],
-        status: m.status,
+        status: m.status || null,
       };
       setCachedTitle(cacheKey, payload);
       return Response.json(payload);
@@ -172,7 +172,9 @@ export async function GET(req: Request) {
         d.original_language,
         d.origin_country as string[] | undefined,
       ),
-      status: d.status,
+      status: d.status || null,
+      releaseDate: d.first_air_date || null,
+      lastAirDate: d.last_air_date || null,
       overview: d.overview || null,
       genres: (d.genres ?? []).map((g: any) => g.name as string).filter(Boolean),
       voteAverage: d.vote_average ?? null,
