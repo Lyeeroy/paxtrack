@@ -129,7 +129,7 @@ export default function PagedDrawer<T extends string>({
         onFocusCapture={onFocusCapture}
         className={SNAP_DRAWER_CONTENT_CLASS}
       >
-        <DrawerHeader className="relative pb-0 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
+        <DrawerHeader className="relative px-4 pt-3 pb-3 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
           <div className="w-full min-w-0 flex-1 pr-24">
             <div className="flex min-w-0 items-center gap-2">
               <DrawerTitle className="min-w-0 max-w-full text-[16px] font-semibold leading-tight text-fg">
@@ -182,7 +182,7 @@ export default function PagedDrawer<T extends string>({
               aria-hidden={page !== id}
             >
               <div
-                className="no-scrollbar h-full overflow-y-auto overscroll-contain px-4 pt-2 pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+114px)]"
+                className="no-scrollbar h-full overflow-y-auto overscroll-contain px-4 pt-1 pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+114px)]"
                 style={{ touchAction: "pan-x pan-y" }}
                 role="tabpanel"
                 aria-label={panelLabel}

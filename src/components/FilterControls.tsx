@@ -82,7 +82,7 @@ export function FilterDrawer({
       showSwipeHandle
     >
       <DrawerContent className="mx-auto max-w-xl rounded-t-2xl border-line bg-surface pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+12px)] data-[swipe-axis=y]:[--drawer-content-max-height:calc(var(--app-vh,100dvh)-max(env(safe-area-inset-top),1.5rem))]">
-        <DrawerHeader className="relative flex-row items-start gap-3 px-4 pt-2 pb-0 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
+        <DrawerHeader className="relative flex-row items-start gap-3 px-4 pt-2 pb-3 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <DrawerTitle className="truncate text-[16px] font-semibold leading-tight text-fg">{title}</DrawerTitle>
@@ -104,7 +104,7 @@ export function FilterDrawer({
             <IconClose className="size-5" />
           </DrawerClose>
         </DrawerHeader>
-        <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-2 pb-3">{children}</div>
+        <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-1 pb-3">{children}</div>
         <Separator className="shrink-0 bg-line/70" />
         <DrawerFooter className={cn("gap-1.5 px-4 pt-2.5", footerBottom ? "pb-0" : "pb-1")}>
           <div className="flex gap-2">
