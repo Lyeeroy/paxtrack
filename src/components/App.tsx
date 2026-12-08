@@ -225,7 +225,11 @@ export default function App() {
         const { safeTop, safeBottom, lvh, dvh, fixedBottom } = measureIOSViewport();
         const screenPortraitHeight = getPortraitScreenHeight();
 
-        if (safeTop > 0) {
+        // Safari 26 reports safe-area-inset-top = 0 in browser mode (the layout
+        // viewport starts below the status bar), so do not gate on safeTop: always
+        // extend the shell to the full screen height so content paints behind the
+        // floating bottom bar, like a normal scrolling page does.
+        {
           const fullHeight = Math.max(lvh, dvh, screenPortraitHeight);
           const visibleCandidates = [
             dvh,
@@ -253,9 +257,6 @@ export default function App() {
           } else if (bottomChrome <= 1) {
             root.style.setProperty("--app-bottom-inset", "env(safe-area-inset-bottom)");
           }
-        } else {
-          root.style.setProperty("--app-vh", "100dvh");
-          root.style.setProperty("--app-bottom-inset", "env(safe-area-inset-bottom)");
         }
         return;
       }
