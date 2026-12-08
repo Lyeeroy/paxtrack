@@ -114,7 +114,9 @@ export default function Browse({
       if (running) return running;
       const task = (async (): Promise<LoadMoreOutcome> => {
         try {
-          const res = await fetch(`/api/tmdb/browse?${column.query}&page=${page}`);
+          const cursor = page > 1 ? cache.get(column.key)?.cursors?.[page - 1] : undefined;
+          const cursorParam = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
+          const res = await fetch(`/api/tmdb/browse?${column.query}&page=${page}${cursorParam}`);
           if (!res.ok) {
             const retryAfterSec = Number(res.headers.get("Retry-After") ?? 0);
             return { ok: false, retryAfterMs: Number.isFinite(retryAfterSec) && retryAfterSec > 0 ? retryAfterSec * 1000 : undefined };
@@ -123,11 +125,17 @@ export default function Browse({
             results: SearchResult[];
             page: number;
             totalPages: number;
+            nextCursor?: string | null;
           };
           const current = cache.get(column.key) ?? { pages: {}, totalPages: 0 };
           cache.set(column.key, {
             pages: { ...current.pages, [json.page]: uniqueResults(json.results) },
             totalPages: json.totalPages,
+            ...(json.nextCursor !== undefined
+              ? { cursors: { ...current.cursors, [json.page]: json.nextCursor } }
+              : current.cursors
+                ? { cursors: current.cursors }
+                : {}),
           });
           return { ok: true };
         } catch {

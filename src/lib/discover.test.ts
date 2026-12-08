@@ -155,3 +155,36 @@ test("filter history clear preserves starred entries and supports single-row edi
   assert.ok(removeDiscoverHistoryEntry(firstKey));
   assert.equal(typeof useDiscoverFilterHistory, "function");
 });
+
+test("sort filter normalizes, maps to TMDB params, and describes in history", () => {
+  const pop = normalizeFilters({ ...DEFAULT_DISCOVER_FILTERS, providers: ["8"] });
+  assert.equal(pop.sort, "popularity");
+  assert.equal(activeFilterCount(pop), 1);
+  assert.equal(discoverQuery(pop).sort, undefined);
+
+  const rated = normalizeFilters({ ...DEFAULT_DISCOVER_FILTERS, providers: ["8"], sort: "rating" });
+  assert.equal(rated.sort, "rating");
+  assert.equal(activeFilterCount(rated), 2);
+  assert.equal(discoverQuery(rated).sort, "rating");
+  assert.notEqual(discoverCacheKey(pop), discoverCacheKey(rated));
+  assert.equal(describeDiscoverFilters(rated), "Top rated · Netflix");
+
+  const ratedParams = tmdbDiscoverParams(rated, "US", "movie");
+  assert.equal(ratedParams.sort_by, "vote_average.desc");
+  assert.equal(ratedParams["vote_count.gte"], "50");
+
+  const newest = normalizeFilters({ ...DEFAULT_DISCOVER_FILTERS, providers: ["8"], sort: "newest" });
+  const newestTv = tmdbDiscoverParams(newest, "US", "tv", "2026-12-08");
+  assert.equal(newestTv.sort_by, "first_air_date.desc");
+  assert.equal(newestTv["first_air_date.lte"], "2026-12-08");
+  assert.equal(newestTv["vote_count.gte"], "1");
+
+  const newestWithYear = tmdbDiscoverParams(
+    normalizeFilters({ ...DEFAULT_DISCOVER_FILTERS, type: "movie", sort: "newest", yearTo: "2024" }),
+    "US",
+    "movie",
+    "2026-12-08",
+  );
+  assert.equal(newestWithYear.sort_by, "primary_release_date.desc");
+  assert.equal(newestWithYear["primary_release_date.lte"], "2024-12-31");
+});

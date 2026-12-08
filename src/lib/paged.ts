@@ -7,6 +7,7 @@ export const UNLIMITED_PAGES = Infinity;
 export interface PagedResults {
   pages: Record<number, SearchResult[]>;
   totalPages: number;
+  cursors?: Record<number, string | null>;
 }
 
 /** TMDB can repeat a title within a page; keep those ids unique. */

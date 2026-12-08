@@ -1,9 +1,9 @@
 "use client";
 
-import { memo, useCallback, useMemo, useRef, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
-import { addDays, formatEpKey, relDay, todayStr } from "@/lib/episodes";
+import { addDays, relDay, todayStr } from "@/lib/episodes";
 import {
   buildHistory,
   countHistoryByDay,
@@ -11,8 +11,7 @@ import {
   type HistoryEntry,
 } from "@/lib/history";
 import { TYPE_FILTER_OPTIONS } from "@/lib/library-filter";
-import { restoreWatched, unwatchKeys } from "@/lib/store";
-import { haptic, showToast } from "@/lib/toast";
+import { haptic } from "@/lib/toast";
 import type { EpData, Item, TypeFilter } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -25,7 +24,6 @@ import {
   Poster,
   ScreenHeader,
   SectionHeading,
-  SwipeRow,
   TypeTag,
 } from "./ui";
 
@@ -42,17 +40,14 @@ const HistoryRow = memo(function HistoryRow({
   dayCount,
   isToday,
   onOpen,
-  onUnwatch,
 }: {
   entry: HistoryEntry;
   dayHeader: string | null;
   dayCount: number;
   isToday: boolean;
   onOpen: (id: string) => void;
-  onUnwatch: (entry: HistoryEntry) => void;
 }) {
   const timeLabel = TIME_FMT.format(entry.ts);
-  const leftLabel = entry.count > 1 ? `Remove ${entry.count}` : "Unwatch";
 
   return (
     <li className="cv">
@@ -64,33 +59,27 @@ const HistoryRow = memo(function HistoryRow({
           <span className="text-[11px] tabular-nums text-faint">{dayCount} watched</span>
         </div>
       ) : null}
-      <SwipeRow
-        onSwipeLeft={() => onUnwatch(entry)}
-        leftLabel={leftLabel}
-        leftTone="warn"
+      <button
+        type="button"
+        onClick={() => onOpen(entry.id)}
+        aria-label={`${entry.title}. ${entry.label}, ${timeLabel}. Open details`}
+        className="flex min-h-[56px] w-full items-center gap-3 border-b border-line/60 px-4 py-2 text-left active:bg-surface"
       >
-        <button
-          type="button"
-          onClick={() => onOpen(entry.id)}
-          aria-label={`${entry.title}. ${entry.label}, ${timeLabel}. Open details`}
-          className="flex min-h-[56px] w-full items-center gap-3 border-b border-line/60 px-4 py-2 text-left active:bg-surface"
-        >
-          <Poster path={entry.poster} title={entry.title} w={36} h={52} />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[15px] font-medium">{entry.title}</p>
-            <div className="mt-0.5 flex items-center gap-2 text-xs text-dim">
-              <TypeTag anime={entry.anime} type={entry.type} />
-              <span className="truncate">{entry.label}</span>
-            </div>
+        <Poster path={entry.poster} title={entry.title} w={36} h={52} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[15px] font-medium">{entry.title}</p>
+          <div className="mt-0.5 flex items-center gap-2 text-xs text-dim">
+            <TypeTag anime={entry.anime} type={entry.type} />
+            <span className="truncate">{entry.label}</span>
           </div>
-          <time
-            className="shrink-0 text-xs tabular-nums text-faint"
-            dateTime={new Date(entry.ts).toISOString()}
-          >
-            {timeLabel}
-          </time>
-        </button>
-      </SwipeRow>
+        </div>
+        <time
+          className="shrink-0 text-xs tabular-nums text-faint"
+          dateTime={new Date(entry.ts).toISOString()}
+        >
+          {timeLabel}
+        </time>
+      </button>
     </li>
   );
 });
@@ -161,22 +150,6 @@ export default function History({
     if (barVisible) inputRef.current?.focus();
   };
 
-  const handleUnwatch = useCallback((entry: HistoryEntry) => {
-    const res = unwatchKeys(
-      entry.id,
-      entry.keys.map((k) => k.key),
-    );
-    if (!res) return;
-    const target =
-      entry.count > 1
-        ? `${entry.count} episodes`
-        : entry.keys[0]?.key === "m"
-          ? "movie"
-          : formatEpKey(entry.keys[0].key);
-    showToast(`${entry.title} · Removed ${target}`, () =>
-      restoreWatched(entry.id, res.removed, res.status),
-    );
-  }, []);
 
   const today = todayStr();
   const yesterday = addDays(today, -1);
@@ -334,7 +307,6 @@ export default function History({
                   dayCount={dayCounts.get(e.day) ?? e.count}
                   isToday={e.day === today}
                   onOpen={onOpen}
-                  onUnwatch={handleUnwatch}
                 />
               );
             })}
@@ -350,9 +322,6 @@ export default function History({
               </Button>
             </div>
           ) : null}
-          <p className="px-6 py-6 text-center text-[11px] text-faint">
-            Swipe ← to unwatch · tap to open
-          </p>
         </>
       )}
     </div>

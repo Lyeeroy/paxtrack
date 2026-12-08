@@ -1,9 +1,14 @@
+import { todayStr } from "./episodes";
 import { touchPrefUpdatedAt } from "./prefs-sync";
 import type { MediaType } from "./types";
+
+export type DiscoverSort = "popularity" | "rating" | "newest";
 
 export interface DiscoverFilters {
   /** Empty until the user explicitly picks a medium (mixed TV + Movies for platform filters); genre ids differ per type. */
   type: MediaType | "";
+  /** Sort order for Discover results; applies to both single-type and mixed TV + Movie feeds. */
+  sort: DiscoverSort;
   /** TMDB genre ids, valid for the selected type. All of them must match (AND). */
   genre: string[];
   /** TMDB watch provider ids for the selected watchRegion. Any selected platform matches (OR). */
@@ -21,6 +26,7 @@ export interface DiscoverFilters {
 
 export const DEFAULT_DISCOVER_FILTERS: DiscoverFilters = {
   type: "",
+  sort: "popularity",
   genre: [],
   providers: [],
   watchRegion: "",
@@ -293,6 +299,7 @@ export function resetPreferredWatchRegion(): void {
 /** Only allow values we can validate; the same normalizer runs on client and server. */
 export function normalizeFilters(f: DiscoverFilters): DiscoverFilters {
   const type: MediaType | "" = f.type === "movie" || f.type === "tv" ? f.type : "";
+  const sort: DiscoverSort = f.sort === "rating" || f.sort === "newest" ? f.sort : "popularity";
   // Sorted ids keep the cache key and TMDB params stable regardless of pick order.
   const genre = type
     ? [...new Set(f.genre)].filter((id) => GENRES[type].some((g) => g.id === id)).sort()
@@ -313,6 +320,7 @@ export function normalizeFilters(f: DiscoverFilters): DiscoverFilters {
   // A reversed range is almost always a typo; swap instead of returning nothing.
   return {
     type,
+    sort,
     genre,
     providers,
     watchRegion,
@@ -327,6 +335,7 @@ export function normalizeFilters(f: DiscoverFilters): DiscoverFilters {
 export function activeFilterCount(f: DiscoverFilters) {
   return (
     (f.type ? 1 : 0) +
+    (f.sort !== "popularity" ? 1 : 0) +
     (f.genre.length ? 1 : 0) +
     (f.providers.length ? 1 : 0) +
     (f.language ? 1 : 0) +
@@ -342,7 +351,8 @@ export function filtersActive(f: DiscoverFilters) {
 /** Stable cache-key suffix: changing any filter gives Discover its own page slots. */
 export function discoverCacheKey(f: DiscoverFilters) {
   const region = f.providers.length ? f.watchRegion : "";
-  return `discover:${f.type}:${f.genre.join(",")}:${f.providers.join(",")}:${region}:${f.language}:${f.minRating}:${f.yearFrom}:${f.yearTo}`;
+  const sortSuffix = f.sort !== "popularity" ? `:${f.sort}` : "";
+  return `discover:${f.type}:${f.genre.join(",")}:${f.providers.join(",")}:${region}:${f.language}:${f.minRating}:${f.yearFrom}:${f.yearTo}${sortSuffix}`;
 }
 
 /** Parameters sent to our own API; the route rebuilds TMDB params from these. */
@@ -350,6 +360,7 @@ export function discoverQuery(f: DiscoverFilters): Record<string, string> {
   return {
     category: "discover",
     ...(f.type ? { type: f.type } : {}),
+    ...(f.sort !== "popularity" ? { sort: f.sort } : {}),
     ...(f.genre.length ? { genre: f.genre.join(",") } : {}),
     ...(f.providers.length ? { providers: f.providers.join(",") } : {}),
     ...(f.providers.length && f.watchRegion ? { region: f.watchRegion } : {}),
@@ -365,20 +376,29 @@ export function tmdbDiscoverParams(
   f: DiscoverFilters,
   fallbackRegion = "US",
   explicitType?: MediaType,
+  today = todayStr(),
 ): Record<string, string> {
   // An unset type defaults to TV for single-endpoint callers; mixed mode passes explicitType per call.
   const effectiveType = explicitType ?? (f.type === "movie" ? "movie" : "tv");
   const date = effectiveType === "movie" ? "primary_release_date" : "first_air_date";
   const region = f.watchRegion || (isValidRegionCode(fallbackRegion) ? fallbackRegion : "US");
+  const sortBy =
+    f.sort === "rating"
+      ? "vote_average.desc"
+      : f.sort === "newest"
+        ? `${date}.desc`
+        : "popularity.desc";
+  const dateLte = f.yearTo ? `${f.yearTo}-12-31` : f.sort === "newest" ? today : "";
   return {
-    sort_by: "popularity.desc",
+    sort_by: sortBy,
     include_adult: "false",
+    ...(f.sort === "rating" ? { "vote_count.gte": "50" } : f.sort === "newest" ? { "vote_count.gte": "1" } : {}),
     // TMDB treats commas as AND and pipes as OR; genres use AND, streaming platforms use OR.
     ...(f.genre.length ? { with_genres: f.genre.join(",") } : {}),
     ...(f.providers.length ? { with_watch_providers: f.providers.join("|"), watch_region: region } : {}),
     ...(f.language ? { with_original_language: f.language } : {}),
     ...(f.minRating ? { "vote_average.gte": String(f.minRating) } : {}),
     ...(f.yearFrom ? { [`${date}.gte`]: `${f.yearFrom}-01-01` } : {}),
-    ...(f.yearTo ? { [`${date}.lte`]: `${f.yearTo}-12-31` } : {}),
+    ...(dateLte ? { [`${date}.lte`]: dateLte } : {}),
   };
 }

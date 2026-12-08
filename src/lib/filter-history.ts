@@ -47,6 +47,7 @@ function load(): DiscoverHistoryEntry[] {
       const f = normalizeFilters({
         ...DEFAULT_DISCOVER_FILTERS,
         type: saved.filters?.type ?? "",
+        sort: saved.filters?.sort ?? "popularity",
         genre: Array.isArray(saved.filters?.genre) ? saved.filters.genre : [],
         providers: Array.isArray(saved.filters?.providers) ? saved.filters.providers : [],
         watchRegion: typeof saved.filters?.watchRegion === "string" ? saved.filters.watchRegion : "",
@@ -176,6 +177,8 @@ export function clearDiscoverHistory(): DiscoverHistoryEntry[] {
 export function describeDiscoverFilters(f: DiscoverFilters) {
   const parts: string[] = [];
   if (f.type) parts.push(f.type === "tv" ? "TV series" : "Movies");
+  if (f.sort === "rating") parts.push("Top rated");
+  else if (f.sort === "newest") parts.push("Newest");
   if (f.genre.length) {
     const names = f.genre
       .map((id) => GENRES[f.type || "tv"].find((g) => g.id === id)?.label)

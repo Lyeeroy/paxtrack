@@ -17,6 +17,7 @@ import {
   savePreferredWatchRegion,
   subscribePreferredWatchRegion,
   type DiscoverFilters,
+  type DiscoverSort,
   type WatchProvider,
 } from "@/lib/discover";
 import { useExternalStore } from "@/lib/external-store";
@@ -71,6 +72,12 @@ const PAGES: readonly PagedDrawerPage<Page>[] = [
 const TYPES: FilterOption<DiscoverFilters["type"]>[] = [
   { value: "tv", label: "TV series" },
   { value: "movie", label: "Movies" },
+];
+
+const SORTS: FilterOption<DiscoverSort>[] = [
+  { value: "popularity", label: "Popular" },
+  { value: "rating", label: "Top rated" },
+  { value: "newest", label: "Newest" },
 ];
 
 const RATING_OPTIONS: FilterOption<string>[] = RATINGS.map((rating) => ({
@@ -471,7 +478,7 @@ export function DiscoverFilterSheet({
           : `Tap logos to filter · ${activeRegionLabel}`
         : filters.type
           ? "Results update as you choose"
-          : filters.providers.length
+          : filters.providers.length || filters.sort !== "popularity"
             ? "Mixed TV & Movies · pick a type for more filters"
             : "Pick TV or Movies to filter";
 
@@ -511,6 +518,16 @@ export function DiscoverFilterSheet({
                           yearTo: "",
                         })
                   }
+                />
+              </FilterSection>
+
+              <FilterSection title="Sort">
+                <FilterToggle
+                  label="Sort"
+                  value={filters.sort}
+                  options={SORTS}
+                  clearValue="popularity"
+                  onChange={(sort) => set({ sort })}
                 />
               </FilterSection>
 
