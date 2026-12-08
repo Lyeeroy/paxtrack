@@ -292,6 +292,39 @@ export default function App() {
       }
     };
 
+    // TEMP diagnostic for the iOS 26 bottom-gap bug: open the app with ?vpdebug.
+    if (new URLSearchParams(window.location.search).has("vpdebug")) {
+      const box = document.createElement("pre");
+      box.style.cssText =
+        "position:absolute;top:60px;left:8px;z-index:9999;margin:0;padding:6px;font:11px/1.3 monospace;color:#0f0;background:rgba(0,0,0,.85);pointer-events:none;white-space:pre";
+      document.body.append(box);
+      // Red bar pinned to the very bottom of the shell: shows where the shell really ends.
+      const edge = document.createElement("div");
+      edge.style.cssText =
+        "position:absolute;left:0;right:0;bottom:0;height:6px;background:red;z-index:9999;pointer-events:none";
+      shellRef.current?.append(edge);
+      const report = () => {
+        const m = isIOSWebKit ? measureIOSViewport() : null;
+        const cs = getComputedStyle(root);
+        const shellRect = shellRef.current?.getBoundingClientRect();
+        box.textContent = [
+          `ios=${isIOSWebKit} standalone=${isStandalone}`,
+          `inner=${window.innerWidth}x${window.innerHeight}`,
+          `vv=${window.visualViewport?.height.toFixed(1)} scale=${window.visualViewport?.scale}`,
+          `screen=${window.screen.width}x${window.screen.height}`,
+          `lvh=${m?.lvh} dvh=${m?.dvh} fixedBottom=${m?.fixedBottom}`,
+          `safeTop=${m?.safeTop} safeBottom=${m?.safeBottom}`,
+          `--app-vh=${cs.getPropertyValue("--app-vh")}`,
+          `--app-bottom-inset=${cs.getPropertyValue("--app-bottom-inset")}`,
+          `shell top=${shellRect?.top} h=${shellRect?.height}`,
+          `body h=${document.body.offsetHeight} docEl h=${root.clientHeight}`,
+          `scrollY=${window.scrollY}`,
+        ].join("\n");
+      };
+      report();
+      window.setInterval(report, 1000);
+    }
+
     syncShell();
     const raf = window.requestAnimationFrame(syncShell);
     const t1 = window.setTimeout(syncShell, 150);
