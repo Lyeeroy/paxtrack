@@ -48,6 +48,7 @@ import {
   Star,
   Folder,
   Compass,
+  ChartColumn,
 } from "lucide-react";
 
 type IconProps = { className?: string };
@@ -85,6 +86,7 @@ export const IconPencil = appIcon(Pencil);
 export const IconStar = appIcon(Star);
 export const IconFolder = appIcon(Folder);
 export const IconSimilar = appIcon(Compass);
+export const IconStats = appIcon(ChartColumn);
 
 export function posterUrl(path: string | null, w: 92 | 154 | 185 = 154) {
   return path ? `https://image.tmdb.org/t/p/w${w}${path}` : null;

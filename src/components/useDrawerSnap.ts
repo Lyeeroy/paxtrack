@@ -111,7 +111,6 @@ export function useDrawerSnap({
       snapPoint: expanded ? 1 : 0.78,
       onOpenChange: handleOpenChange,
       onSnapPointChange: handleSnapPointChange,
-      showSwipeHandle: true,
     },
   };
 }

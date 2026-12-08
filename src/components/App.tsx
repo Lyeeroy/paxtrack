@@ -613,7 +613,7 @@ export default function App() {
                         scrollRef={searchScroll}
                       />
                     ) : id === "history" ? (
-                      <MemoHistory items={items} eps={eps} onOpen={open} />
+                      <MemoHistory items={items} eps={eps} onOpen={open} scrollRef={historyScroll} />
                     ) : (
                       <MemoSettings />
                     )

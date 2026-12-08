@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { addDays, relDay, todayStr } from "@/lib/episodes";
@@ -16,11 +16,14 @@ import type { EpData, Item, TypeFilter } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import PullDownToOpen from "./PullDownToOpen";
+import WatchStatsDrawer from "./WatchStatsDrawer";
 import {
   Empty,
   IconClose,
   IconFilterList,
   IconSearch,
+  IconStats,
   Poster,
   ScreenHeader,
   SectionHeading,
@@ -88,13 +91,16 @@ export default function History({
   items,
   eps,
   onOpen,
+  scrollRef,
 }: {
   items: Item[];
   eps: Record<string, EpData>;
   onOpen: (id: string) => void;
+  scrollRef: RefObject<HTMLElement | null>;
 }) {
   const [limit, setLimit] = useState(60);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -151,6 +157,10 @@ export default function History({
   };
 
 
+  const openStatsFromPull = useCallback(async () => {
+    setStatsOpen(true);
+  }, []);
+
   const today = todayStr();
   const yesterday = addDays(today, -1);
   const shown = filteredEntries.slice(0, limit);
@@ -161,31 +171,62 @@ export default function History({
     : undefined;
 
   return (
-    <div>
-      <ScreenHeader
-        title="History"
-        sub={headerSub}
-        right={
-          hasHistory ? (
-            <Button
-              variant="ghost"
-              type="button"
-              onClick={toggleFilterBar}
-              aria-label={barVisible ? "Close history filter" : "Filter history"}
-              aria-expanded={barVisible}
-              aria-controls="history-filter-bar"
-              className={cn(
-                "-mb-1 -mt-3.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:scale-95 active:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent",
-                barVisible || filterActive
-                  ? "text-accent hover:text-accent aria-expanded:text-accent"
-                  : "text-dim hover:text-fg",
-              )}
-            >
-              <IconFilterList className="size-5 translate-y-[5px]" />
-            </Button>
-          ) : null
-        }
-      />
+    <div className="flex min-h-full flex-col">
+      <PullDownToOpen
+        className="flex flex-1 flex-col"
+        canLoad={hasHistory && !statsOpen}
+        onLoad={openStatsFromPull}
+        resetKey={statsOpen ? "open" : "closed"}
+        scrollRef={scrollRef}
+        actionLabel="open watch stats"
+        busyLabel="Opening stats"
+        allowTyping
+      >
+        <ScreenHeader
+          title="History"
+          sub={headerSub}
+          right={
+            hasHistory ? (
+              <div className="flex items-center gap-0.5">
+                <Button
+                  variant="ghost"
+                  type="button"
+                  onClick={() => {
+                    haptic(8);
+                    setStatsOpen(true);
+                  }}
+                  aria-label="Open watch stats"
+                  aria-haspopup="dialog"
+                  aria-expanded={statsOpen}
+                  className={cn(
+                    "-mb-1 -mt-3.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:scale-95 active:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent",
+                    statsOpen
+                      ? "text-accent hover:text-accent aria-expanded:text-accent"
+                      : "text-dim hover:text-fg",
+                  )}
+                >
+                  <IconStats className="size-5 translate-y-[5px]" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  type="button"
+                  onClick={toggleFilterBar}
+                  aria-label={barVisible ? "Close history filter" : "Filter history"}
+                  aria-expanded={barVisible}
+                  aria-controls="history-filter-bar"
+                  className={cn(
+                    "-mb-1 -mt-3.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:scale-95 active:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent",
+                    barVisible || filterActive
+                      ? "text-accent hover:text-accent aria-expanded:text-accent"
+                      : "text-dim hover:text-fg",
+                  )}
+                >
+                  <IconFilterList className="size-5 translate-y-[5px]" />
+                </Button>
+              </div>
+            ) : null
+          }
+        />
 
       {barVisible ? (
         <motion.div
@@ -324,6 +365,16 @@ export default function History({
           ) : null}
         </>
       )}
+      </PullDownToOpen>
+
+      <WatchStatsDrawer
+        open={statsOpen}
+        onClose={() => setStatsOpen(false)}
+        items={items}
+        eps={eps}
+        initialTypeFilter={activeType}
+        onOpenTitle={onOpen}
+      />
     </div>
   );
 }

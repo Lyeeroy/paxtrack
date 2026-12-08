@@ -23,6 +23,7 @@ import {
   DrawerDescription,
   DrawerFooter,
   DrawerHeader,
+  DrawerSwipeHandle,
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
@@ -79,32 +80,34 @@ export function FilterDrawer({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      showSwipeHandle
     >
       <DrawerContent className="mx-auto max-w-xl rounded-t-2xl border-line bg-surface pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+12px)] data-[swipe-axis=y]:[--drawer-content-max-height:calc(var(--app-vh,100dvh)-max(env(safe-area-inset-top),1.5rem))]">
-        <DrawerHeader className="relative flex-row items-start gap-3 px-4 pt-2 pb-3 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <DrawerTitle className="truncate text-[16px] font-semibold leading-tight text-fg">{title}</DrawerTitle>
-              {activeCount > 0 ? (
-                <Badge
-                  variant="secondary"
-                  className="h-5 shrink-0 rounded-full px-1.5 text-[11px] tabular-nums text-accent"
-                >
-                  {activeCount}
-                </Badge>
-              ) : null}
+        <div className="pointer-events-auto absolute inset-x-0 top-0 z-10 rounded-t-[inherit] bg-surface">
+          <DrawerSwipeHandle />
+          <DrawerHeader className="relative flex-row items-start gap-3 px-4 pt-2.5 pb-3 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <DrawerTitle className="truncate text-[16px] font-semibold leading-tight text-fg">{title}</DrawerTitle>
+                {activeCount > 0 ? (
+                  <Badge
+                    variant="secondary"
+                    className="h-5 shrink-0 rounded-full px-1.5 text-[11px] tabular-nums text-accent"
+                  >
+                    {activeCount}
+                  </Badge>
+                ) : null}
+              </div>
+              <DrawerDescription className="mt-0.5 truncate text-xs text-dim">{description}</DrawerDescription>
             </div>
-            <DrawerDescription className="mt-0.5 truncate text-xs text-dim">{description}</DrawerDescription>
-          </div>
-          <DrawerClose
-            aria-label="Close"
-            className="-mr-2 -mt-1 flex size-11 shrink-0 items-center justify-center rounded-full text-dim active:bg-raised hover:text-fg"
-          >
-            <IconClose className="size-5" />
-          </DrawerClose>
-        </DrawerHeader>
-        <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-1 pb-3">{children}</div>
+            <DrawerClose
+              aria-label="Close"
+              className="-mr-2 -mt-1 flex size-11 shrink-0 items-center justify-center rounded-full text-dim active:bg-raised hover:text-fg"
+            >
+              <IconClose className="size-5" />
+            </DrawerClose>
+          </DrawerHeader>
+        </div>
+        <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-[76px] pb-3 scroll-pt-[76px]">{children}</div>
         <Separator className="shrink-0 bg-line/70" />
         <DrawerFooter className={cn("gap-1.5 px-4 pt-2.5", footerBottom ? "pb-0" : "pb-1")}>
           <div className="flex gap-2">

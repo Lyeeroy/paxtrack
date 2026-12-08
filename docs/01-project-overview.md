@@ -42,6 +42,7 @@ src/components/              All UI, every file "use client"
   InfoDrawer.tsx             Detail's five-page info drawer (Info/Cast/Gallery/Similar to watch/Links) via PagedDrawer
   DiscoverFilters.tsx        Discover filter drawer (Filters/Streaming/History) via PagedDrawer
   FolderDrawer.tsx           Optional library folder management drawer (create/rename/reorder/remove)
+  WatchStatsDrawer.tsx       Expandable watch stats drawer (7d/30d/All time, streaks, heatmap, top titles)
   NavCapsule.tsx             Shared sliding-pill capsule for app tabs and drawer pages
   ui.tsx                     Icons and shared primitives (Poster, Progress, SwipeRow, …)
 src/lib/                     State and side effects
@@ -50,6 +51,7 @@ src/lib/                     State and side effects
   sync.ts                    Supabase push/pull engine and status
   auth.ts / auth-config.ts   Auth state, username↔email mapping, mode switch
   episodes.ts                Episode flattening, stats, date helpers
+  history.ts / history-stats.ts Watch history log aggregation and offline watch statistics
   backup.ts / refresh.ts / notify.ts / actions.ts / upcoming.ts / library-filter.ts / library-prefs.ts / folders.ts / toast.ts / links.ts / prefs-sync.ts / settings-sync.ts
   supabase/{client,server,config}.ts
 src/proxy.ts                 Refreshes Supabase auth cookies on navigation (formerly middleware)

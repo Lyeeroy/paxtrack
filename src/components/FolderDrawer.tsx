@@ -23,6 +23,7 @@ import {
   DrawerContent,
   DrawerDescription,
   DrawerHeader,
+  DrawerSwipeHandle,
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
@@ -303,48 +304,51 @@ export default function FolderDrawer({
         onFocusCapture={onFocusCapture}
         className={SNAP_DRAWER_CONTENT_CLASS}
       >
-        <DrawerHeader className="relative px-4 pt-3 pb-3 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
-          <div className="w-full min-w-0 flex-1 pr-24">
-            <div className="flex min-w-0 items-center gap-2">
-              <DrawerTitle className="truncate text-[16px] font-semibold leading-tight text-fg">
-                Folders
-              </DrawerTitle>
-              {folders.length > 0 ? (
-                <Badge
-                  variant="secondary"
-                  className="h-5 shrink-0 rounded-full px-1.5 text-[11px] tabular-nums text-accent"
-                >
-                  {folders.length}
-                </Badge>
-              ) : null}
+        <div className="pointer-events-auto absolute inset-x-0 top-0 z-10 rounded-t-[inherit] bg-surface">
+          <DrawerSwipeHandle />
+          <DrawerHeader className="relative px-4 pt-2.5 pb-3 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
+            <div className="w-full min-w-0 flex-1 pr-24">
+              <div className="flex min-w-0 items-center gap-2">
+                <DrawerTitle className="truncate text-[16px] font-semibold leading-tight text-fg">
+                  Folders
+                </DrawerTitle>
+                {folders.length > 0 ? (
+                  <Badge
+                    variant="secondary"
+                    className="h-5 shrink-0 rounded-full px-1.5 text-[11px] tabular-nums text-accent"
+                  >
+                    {folders.length}
+                  </Badge>
+                ) : null}
+              </div>
+              <DrawerDescription className="mt-0.5 truncate text-xs text-dim">
+                {folders.length
+                  ? isReordering
+                    ? "Move folders to change pill order"
+                    : "Tap a folder to rename · swipe left to remove"
+                  : "Optional folders across Watching, Planned, Done & Dropped"}
+              </DrawerDescription>
             </div>
-            <DrawerDescription className="mt-0.5 truncate text-xs text-dim">
-              {folders.length
-                ? isReordering
-                  ? "Move folders to change pill order"
-                  : "Tap a folder to rename · swipe left to remove"
-                : "Optional folders across Watching, Planned, Done & Dropped"}
-            </DrawerDescription>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            type="button"
-            onClick={() => setExpanded(!expanded)}
-            aria-label={expanded ? "Collapse folders" : "Expand folders"}
-            className="absolute right-14 top-2 size-11 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
-          >
-            {expanded ? <IconExpandDown className="size-5" /> : <IconExpandUp className="size-5" />}
-          </Button>
-          <DrawerClose
-            aria-label="Close"
-            className="absolute right-2 top-2 flex size-11 items-center justify-center rounded-full text-dim active:bg-raised hover:text-fg"
-          >
-            <IconClose className="size-5" />
-          </DrawerClose>
-        </DrawerHeader>
+            <Button
+              variant="ghost"
+              size="icon"
+              type="button"
+              onClick={() => setExpanded(!expanded)}
+              aria-label={expanded ? "Collapse folders" : "Expand folders"}
+              className="absolute right-14 top-2 size-11 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
+            >
+              {expanded ? <IconExpandDown className="size-5" /> : <IconExpandUp className="size-5" />}
+            </Button>
+            <DrawerClose
+              aria-label="Close"
+              className="absolute right-2 top-2 flex size-11 items-center justify-center rounded-full text-dim active:bg-raised hover:text-fg"
+            >
+              <IconClose className="size-5" />
+            </DrawerClose>
+          </DrawerHeader>
+        </div>
 
-        <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-1 pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+24px)]">
+        <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-[76px] pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+24px)] scroll-pt-[76px]">
           <form
             onSubmit={(e) => {
               e.preventDefault();
