@@ -218,7 +218,7 @@ export default function Detail({
     <div
       ref={scrollRef}
       data-edge-back
-      className={`no-scrollbar anim-slide absolute inset-0 z-40 overflow-x-hidden bg-black ${infoOpen ? "overflow-y-hidden" : "overflow-y-auto"}`}
+      className={`no-scrollbar anim-slide absolute inset-0 z-40 overflow-x-hidden bg-black ${infoOpen ? "overflow-y-hidden" : "overflow-y-auto overscroll-y-contain"}`}
       role="dialog"
       aria-label={item.title}
       aria-hidden={infoOpen || undefined}

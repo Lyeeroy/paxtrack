@@ -140,7 +140,7 @@ function DrawerContent({
         <DrawerPrimitive.Viewport
           data-slot="drawer-viewport"
           data-modal={modal}
-          className="pointer-events-none fixed inset-0 z-[45] select-none data-[modal=true]:pointer-events-auto supports-[-webkit-touch-callout:none]:absolute supports-[-webkit-touch-callout:none]:bottom-auto supports-[-webkit-touch-callout:none]:h-(--app-vh)"
+          className="pointer-events-none fixed inset-0 z-[45] select-none data-[modal=true]:pointer-events-auto supports-[-webkit-touch-callout:none]:absolute supports-[-webkit-touch-callout:none]:bottom-auto supports-[-webkit-touch-callout:none]:h-(--app-vh) supports-[-webkit-touch-callout:none]:overflow-hidden"
         >
           <DrawerPrimitive.Popup
             ref={setPopupRef}

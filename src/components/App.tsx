@@ -167,22 +167,44 @@ export default function App() {
       }
     };
 
-    const measureIOSBottomChrome = () => {
-      const topProbe = document.createElement("div");
-      topProbe.style.cssText =
-        "position:fixed;top:0;left:0;width:0;height:100lvh;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none";
+    const measureIOSViewport = () => {
+      const lvhProbe = document.createElement("div");
+      lvhProbe.style.cssText =
+        "position:fixed;top:0;left:0;width:0;height:100lvh;max-height:none;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none";
+      const dvhProbe = document.createElement("div");
+      dvhProbe.style.cssText =
+        "position:fixed;top:0;left:0;width:0;height:100dvh;max-height:none;visibility:hidden;pointer-events:none";
       const fixedProbe = document.createElement("div");
       fixedProbe.style.cssText =
         "position:fixed;inset:0;visibility:hidden;pointer-events:none";
-      document.body.append(topProbe, fixedProbe);
-      const topStyle = getComputedStyle(topProbe);
+      document.body.append(lvhProbe, dvhProbe, fixedProbe);
+      const topStyle = getComputedStyle(lvhProbe);
       const safeTop = Number.parseFloat(topStyle.paddingTop) || 0;
       const safeBottom = Number.parseFloat(topStyle.paddingBottom) || 0;
-      const lvh = topProbe.offsetHeight;
+      const lvh = lvhProbe.offsetHeight;
+      const dvh = dvhProbe.offsetHeight;
       const fixedBottom = fixedProbe.getBoundingClientRect().bottom;
-      topProbe.remove();
+      lvhProbe.remove();
+      dvhProbe.remove();
       fixedProbe.remove();
-      return { safeTop, safeBottom, lvh, fixedBottom };
+      return { safeTop, safeBottom, lvh, dvh, fixedBottom };
+    };
+
+    const getPortraitScreenHeight = () => {
+      const isPortrait =
+        window.matchMedia("(orientation: portrait)").matches &&
+        window.screen.height > window.screen.width;
+      const vvScale = window.visualViewport?.scale ?? 1;
+      if (!isPortrait || vvScale > 1.02 || window.screen.width <= 0) return 0;
+      if (Math.abs(window.innerWidth - window.screen.width) <= 2) {
+        return window.screen.height;
+      }
+      if (window.screen.width <= 500 && window.innerWidth > 0) {
+        return Math.round(
+          window.screen.height * (window.innerWidth / window.screen.width),
+        );
+      }
+      return 0;
     };
 
     const syncShell = () => {
@@ -200,32 +222,40 @@ export default function App() {
 
       if (!isStandalone) {
         if (!isIOSWebKit) return;
-        const { safeTop, safeBottom, lvh, fixedBottom } = measureIOSBottomChrome();
-        const isPortraitFullWidth =
-          (window.visualViewport?.scale ?? 1) <= 1.02 &&
-          Math.abs(window.innerWidth - window.screen.width) <= 2 &&
-          window.matchMedia("(orientation: portrait)").matches &&
-          window.screen.height > window.screen.width;
-        const fullHeight = isPortraitFullWidth
-          ? Math.max(lvh, window.screen.height)
-          : lvh;
-        const bottomChrome =
-          fullHeight > 0 ? Math.max(0, fullHeight - fixedBottom) : 0;
-        if (safeTop > 0 && bottomChrome > 1) {
-          root.style.setProperty(
-            "--app-vh",
-            lvh >= fullHeight - 1 ? "100lvh" : `${fullHeight}px`,
-          );
-          root.style.setProperty(
-            "--app-bottom-inset",
-            `${Math.max(safeBottom, Math.ceil(bottomChrome))}px`,
-          );
-        } else if (safeTop <= 0) {
+        const { safeTop, safeBottom, lvh, dvh, fixedBottom } = measureIOSViewport();
+        const screenPortraitHeight = getPortraitScreenHeight();
+
+        if (safeTop > 0) {
+          const fullHeight = Math.max(lvh, dvh, screenPortraitHeight);
+          const visibleCandidates = [
+            dvh,
+            window.innerHeight,
+            window.visualViewport?.height ?? 0,
+            fixedBottom,
+          ].filter((h) => Number.isFinite(h) && h > 0);
+          const visibleHeight = visibleCandidates.length
+            ? Math.min(...visibleCandidates)
+            : fullHeight;
+          const bottomChrome =
+            fullHeight > 0 ? Math.max(0, fullHeight - visibleHeight) : 0;
+
+          if (fullHeight > 0) {
+            root.style.setProperty("--app-vh", `${fullHeight}px`);
+          } else {
+            root.style.removeProperty("--app-vh");
+          }
+
+          if (bottomChrome > 1 && bottomChrome < 200) {
+            root.style.setProperty(
+              "--app-bottom-inset",
+              `${Math.max(safeBottom, Math.ceil(bottomChrome))}px`,
+            );
+          } else if (bottomChrome <= 1) {
+            root.style.setProperty("--app-bottom-inset", "env(safe-area-inset-bottom)");
+          }
+        } else {
           root.style.setProperty("--app-vh", "100dvh");
           root.style.setProperty("--app-bottom-inset", "env(safe-area-inset-bottom)");
-        } else {
-          root.style.removeProperty("--app-vh");
-          root.style.removeProperty("--app-bottom-inset");
         }
         return;
       }
@@ -242,13 +272,10 @@ export default function App() {
         window.innerHeight,
         window.visualViewport?.height ?? 0,
       );
-      const isFullWidthPortrait =
-        isAppleStandalone &&
-        Math.abs(window.innerWidth - window.screen.width) <= 2 &&
-        window.matchMedia("(orientation: portrait)").matches &&
-        window.screen.height > window.screen.width;
+      const screenPortraitHeight = isAppleStandalone ? getPortraitScreenHeight() : 0;
+      const isFullWidthPortrait = screenPortraitHeight > 0;
       const targetHeight = isFullWidthPortrait
-        ? Math.max(viewportHeight, window.screen.height)
+        ? Math.max(viewportHeight, screenPortraitHeight)
         : viewportHeight;
 
       if (rect.height < targetHeight - 1 || rect.top !== 0) {
@@ -269,9 +296,17 @@ export default function App() {
     const raf = window.requestAnimationFrame(syncShell);
     const t1 = window.setTimeout(syncShell, 150);
     const t2 = window.setTimeout(syncShell, 450);
+    let focusRaf = 0;
+    let focusT1 = 0;
+    let focusT2 = 0;
 
     const onFocusOut = () => {
-      window.requestAnimationFrame(syncShell);
+      window.cancelAnimationFrame(focusRaf);
+      window.clearTimeout(focusT1);
+      window.clearTimeout(focusT2);
+      focusRaf = window.requestAnimationFrame(syncShell);
+      focusT1 = window.setTimeout(syncShell, 180);
+      focusT2 = window.setTimeout(syncShell, 400);
     };
     window.addEventListener("scroll", resetWindowScroll, { passive: true });
     window.addEventListener("pageshow", syncShell);
@@ -284,6 +319,9 @@ export default function App() {
       window.cancelAnimationFrame(raf);
       window.clearTimeout(t1);
       window.clearTimeout(t2);
+      window.cancelAnimationFrame(focusRaf);
+      window.clearTimeout(focusT1);
+      window.clearTimeout(focusT2);
       window.removeEventListener("scroll", resetWindowScroll);
       window.removeEventListener("pageshow", syncShell);
       window.removeEventListener("resize", syncShell);
