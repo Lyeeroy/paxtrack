@@ -26,7 +26,6 @@ const INDICATOR_HALF = 22;
 const HIDDEN_TRANSFORM = "translate(-50%, 0) scale(0.8)";
 
 type Drag = {
-  id: number;
   x: number;
   y: number;
   scroll: number;
@@ -194,13 +193,6 @@ export default function PullDownToOpen({
     if (!el) return;
     const scrollPos = () => scrollRefRef.current.current?.scrollTop ?? 0;
 
-    const findTouch = (list: TouchList, id: number) => {
-      for (let i = 0; i < list.length; i++) {
-        if (list[i].identifier === id) return list[i];
-      }
-      return null;
-    };
-
     const onStart = (e: TouchEvent) => {
       if (e.touches.length !== 1 || busyRef.current || !canLoadRef.current) return;
       if (!allowTypingRef.current && isTyping()) return;
@@ -209,7 +201,6 @@ export default function PullDownToOpen({
       if (!atTop(scrollRefRef.current)) return;
       const t = e.touches[0];
       drag.current = {
-        id: t.identifier,
         x: t.clientX,
         y: t.clientY,
         scroll: scrollPos(),
@@ -224,11 +215,10 @@ export default function PullDownToOpen({
       const d = drag.current;
       if (!d) return;
       if (e.touches.length !== 1) {
-        springBack(true);
+        reset();
         return;
       }
-      const t = findTouch(e.touches, d.id);
-      if (!t) return;
+      const t = e.touches[0];
       const dx = t.clientX - d.x;
       const dy = t.clientY - d.y;
 
@@ -303,12 +293,10 @@ export default function PullDownToOpen({
 
     const onEnd = (e: TouchEvent) => {
       const d = drag.current;
-      if (!d) return;
-      const t = findTouch(e.changedTouches, d.id);
-      if (!t) return;
       drag.current = null;
-      if (!d.claimed) return;
-      d.progress = fillProgress(Math.max(0, t.clientY - d.y));
+      if (!d?.claimed) return;
+      const t = e.changedTouches[0];
+      if (t) d.progress = fillProgress(Math.max(0, t.clientY - d.y));
       suppressUntil.current = Date.now() + 350;
       if (d.progress >= 1 && canLoadRef.current && !busyRef.current) {
         haptic(10);
@@ -330,11 +318,7 @@ export default function PullDownToOpen({
       }
     };
 
-    const onCancel = (e: TouchEvent) => {
-      const d = drag.current;
-      if (!d || !findTouch(e.changedTouches, d.id)) return;
-      springBack(true);
-    };
+    const onCancel = () => springBack(true);
 
     el.addEventListener("touchstart", onStart, { passive: true });
     el.addEventListener("touchmove", onMove, { passive: false });
@@ -373,15 +357,8 @@ export default function PullDownToOpen({
     const onHide = () => {
       if (document.visibilityState === "hidden") springBack(true);
     };
-    const onEscape = () => springBack(true);
     document.addEventListener("visibilitychange", onHide);
-    window.addEventListener("blur", onEscape);
-    window.addEventListener("pagehide", onEscape);
-    return () => {
-      document.removeEventListener("visibilitychange", onHide);
-      window.removeEventListener("blur", onEscape);
-      window.removeEventListener("pagehide", onEscape);
-    };
+    return () => document.removeEventListener("visibilitychange", onHide);
   }, [springBack]);
 
   // Pages stay mounted off-screen on a tab switch. The portal lives on body, so

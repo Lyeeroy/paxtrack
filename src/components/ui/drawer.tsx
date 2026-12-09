@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
-import { guardPointerCapture } from "@/lib/pointer"
 import { cn } from "@/lib/utils"
 
 type DrawerContextProps = {
@@ -108,7 +107,6 @@ function DrawerContent({
   const popupRef = React.useRef<HTMLDivElement | null>(null)
   const setPopupRef = React.useCallback(
     (node: HTMLDivElement | null) => {
-      guardPointerCapture(node)
       popupRef.current = node
       if (typeof ref === "function") ref(node)
       else if (ref && "current" in ref) (ref as React.MutableRefObject<HTMLDivElement | null>).current = node
@@ -140,7 +138,6 @@ function DrawerContent({
           <DrawerOverlay data-snap-points={hasSnapPoints ? "" : undefined} />
         )}
         <DrawerPrimitive.Viewport
-          ref={guardPointerCapture}
           data-slot="drawer-viewport"
           data-modal={modal}
           className="pointer-events-none fixed inset-0 z-[45] select-none data-[modal=true]:pointer-events-auto supports-[-webkit-touch-callout:none]:absolute supports-[-webkit-touch-callout:none]:bottom-auto supports-[-webkit-touch-callout:none]:h-(--app-vh) supports-[-webkit-touch-callout:none]:overflow-hidden"

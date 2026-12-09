@@ -7,7 +7,6 @@ import { flatEps, formatEp, relDay, seasonStatsFor, statsFor, todayStr, type Ep 
 import { useFolders } from "@/lib/folders";
 import { cachedInfo, loadInfo, type TitleInfo, refreshItem } from "@/lib/refresh";
 import { STATUS_OPTIONS } from "@/lib/status";
-import { isEdgeBackCompleted, shouldStartEdgeBack } from "@/lib/pointer";
 import { markUpTo, removeItem, setItemFolder, setSeason, setStatus, toggleEpisode, unmarkFrom } from "@/lib/store";
 import { haptic, showToast } from "@/lib/toast";
 import type { EpData, Item } from "@/lib/types";
@@ -117,32 +116,13 @@ export default function Detail({
   const { armed: confirmUntrack, arm: armUntrack, disarm: disarmUntrack } = useTapAgain<boolean>();
   const [info, setInfo] = useState<TitleInfo | null>(() => cachedInfo(item.id));
   const [infoResolved, setInfoResolved] = useState(() => !!info);
-  const edge = useRef<{ id: number; x: number; y: number } | null>(null);
-  const stopEdgeWindow = useRef<(() => void) | null>(null);
+  const edge = useRef<{ x: number; y: number } | null>(null);
   const suppressBackClick = useRef(false);
-  const suppressTimer = useRef(0);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const seasonStripRef = useRef<HTMLDivElement | null>(null);
   const seasonTabRefs = useRef(new Map<number, HTMLButtonElement | null>());
   const didCenterSeasonRef = useRef(false);
   const nextEpRef = useRef<HTMLButtonElement | null>(null);
-
-  const clearEdge = useCallback(() => {
-    edge.current = null;
-    stopEdgeWindow.current?.();
-    stopEdgeWindow.current = null;
-  }, []);
-
-  useEffect(() => {
-    if (infoOpen) clearEdge();
-  }, [infoOpen, clearEdge]);
-
-  useEffect(() => {
-    return () => {
-      clearEdge();
-      window.clearTimeout(suppressTimer.current);
-    };
-  }, [clearEdge]);
   const today = todayStr();
   const reduce = useReducedMotion() ?? false;
   const folders = useFolders();
@@ -206,7 +186,7 @@ export default function Detail({
     const btn = seasonTabRefs.current.get(current);
     if (!strip || !btn) return;
     const target = btn.offsetLeft - (strip.clientWidth - btn.clientWidth) / 2;
-    const behavior: ScrollBehavior = !didCenterSeasonRef.current || reduce ? "auto" : "smooth";
+    const behavior: ScrollBehavior = !didCenterSeasonRef.current || reduce ? "instant" : "smooth";
     didCenterSeasonRef.current = true;
     strip.scrollTo({ left: Math.max(0, target), behavior });
   }, [current, reduce, seasonStats.length]);
@@ -215,7 +195,7 @@ export default function Detail({
     const el = nextEpRef.current;
     if (!el) return;
     haptic(8);
-    el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+    el.scrollIntoView({ behavior: reduce ? "instant" : "smooth", block: "center" });
     el.focus({ preventScroll: true });
   };
 
@@ -243,90 +223,29 @@ export default function Detail({
       aria-label={item.title}
       aria-hidden={infoOpen || undefined}
       onPointerDownCapture={(e) => {
-        const scroller = scrollRef.current;
-        const target = e.target as Node | null;
-        // InfoDrawer and GalleryLightbox render inside Detail's React tree via
-        // portals; never intercept or consume their synthetic pointer events.
-        if (infoOpen || !scroller || !target || !scroller.contains(target)) {
-          return;
-        }
         suppressBackClick.current = false;
-        window.clearTimeout(suppressTimer.current);
-        clearEdge();
         // The left-edge back gesture owns the first 24 px even over episode
         // rows, which are full-bleed. Otherwise SwipeRow claims the drag and
         // marks episodes instead of closing the detail view.
-        if (
-          shouldStartEdgeBack({
-            clientX: e.clientX,
-            isPrimary: e.isPrimary,
-            pointerType: e.pointerType,
-            button: e.button,
-            blocked: infoOpen,
-          })
-        ) {
-          const pointerId = e.pointerId;
-          edge.current = { id: pointerId, x: e.clientX, y: e.clientY };
-
-          const finishEdge = (clientX: number, clientY: number) => {
-            const s = edge.current;
-            if (!s || s.id !== pointerId) return;
-            clearEdge();
-            if (isEdgeBackCompleted(s, { x: clientX, y: clientY })) {
-              // SwipeRow never saw pointer-down, so its own dragged-click guard
-              // stays off; suppress the click that would toggle the episode below.
-              suppressBackClick.current = true;
-              window.clearTimeout(suppressTimer.current);
-              suppressTimer.current = window.setTimeout(() => {
-                suppressBackClick.current = false;
-              }, 250);
-              onClose();
-            }
-          };
-
-          const onWindowMove = (ev: PointerEvent) => {
-            if (ev.pointerId === pointerId && ev.pointerType === "mouse" && ev.buttons === 0) {
-              clearEdge();
-            }
-          };
-          const onWindowUp = (ev: PointerEvent) => {
-            if (ev.pointerId === pointerId) finishEdge(ev.clientX, ev.clientY);
-          };
-          const onWindowCancel = (ev: PointerEvent) => {
-            if (ev.pointerId === pointerId) clearEdge();
-          };
-          const onWindowEscape = () => clearEdge();
-          const onVisibilityChange = () => {
-            if (document.visibilityState === "hidden") clearEdge();
-          };
-
-          window.addEventListener("pointermove", onWindowMove, { passive: true });
-          window.addEventListener("pointerup", onWindowUp, true);
-          window.addEventListener("pointercancel", onWindowCancel, true);
-          window.addEventListener("blur", onWindowEscape);
-          window.addEventListener("pagehide", onWindowEscape);
-          document.addEventListener("visibilitychange", onVisibilityChange);
-          stopEdgeWindow.current = () => {
-            window.removeEventListener("pointermove", onWindowMove);
-            window.removeEventListener("pointerup", onWindowUp, true);
-            window.removeEventListener("pointercancel", onWindowCancel, true);
-            window.removeEventListener("blur", onWindowEscape);
-            window.removeEventListener("pagehide", onWindowEscape);
-            document.removeEventListener("visibilitychange", onVisibilityChange);
-          };
+        if (e.clientX < 24) {
+          edge.current = { x: e.clientX, y: e.clientY };
           e.stopPropagation();
+        } else edge.current = null;
+      }}
+      onPointerUp={(e) => {
+        const s = edge.current;
+        edge.current = null;
+        if (s && e.clientX - s.x > 70 && Math.abs(e.clientY - s.y) < 60) {
+          // SwipeRow never saw pointer-down, so its own dragged-click guard
+          // stays off; suppress the click that would toggle the episode below.
+          suppressBackClick.current = true;
+          onClose();
         }
       }}
-      onPointerCancel={(e) => {
-        if (edge.current?.id === e.pointerId) clearEdge();
-      }}
+      onPointerCancel={() => (edge.current = null)}
       onClickCapture={(e) => {
-        const scroller = scrollRef.current;
-        const target = e.target as Node | null;
-        if (!scroller || !target || !scroller.contains(target)) return;
         if (suppressBackClick.current) {
           suppressBackClick.current = false;
-          window.clearTimeout(suppressTimer.current);
           e.preventDefault();
           e.stopPropagation();
         }
