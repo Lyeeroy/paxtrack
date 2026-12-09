@@ -35,6 +35,7 @@ const TABS = [
   { id: "settings", label: "Settings", Icon: IconSettings },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
+type OverlayHistoryState = { detail?: string; preview?: Item | null; info?: boolean } | null;
 
 function LoadingScreen({ ready }: { ready: boolean }) {
   const [gone, setGone] = useState(false);
@@ -88,6 +89,7 @@ export default function App() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [previewItem, setPreviewItem] = useState<Item | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
+  const overlayBackPending = useRef(false);
   const pager = useRef<HTMLDivElement | null>(null);
   const shellRef = useRef<HTMLDivElement | null>(null);
   const libraryScroll = useRef<HTMLDivElement | null>(null);
@@ -367,6 +369,7 @@ export default function App() {
 
   // ---- detail view lives on the history stack so system back / edge swipe closes it
   const open = useCallback((id: string, preview?: Item) => {
+    if (overlayBackPending.current) return;
     window.history.pushState({ detail: id, preview }, "");
     setDetailId(id);
     setPreviewItem(preview ?? null);
@@ -376,28 +379,38 @@ export default function App() {
   // drawer, the second closes the detail view. The Drawer requests dismissal on
   // the same tick; no parent timer to drift out of sync with the animation.
   const openInfo = useCallback(() => {
-    if (!detailId || infoOpen) return;
+    if (!detailId || infoOpen || overlayBackPending.current) return;
+    const state = window.history.state as OverlayHistoryState;
+    if (state?.detail !== detailId || state.info) return;
     window.history.pushState({ detail: detailId, preview: previewItem, info: true }, "");
     setInfoOpen(true);
   }, [detailId, previewItem, infoOpen]);
+  const requestOverlayBack = useCallback((id: string | null, info: boolean) => {
+    if (!id || overlayBackPending.current) return;
+    const state = window.history.state as OverlayHistoryState;
+    if (state?.detail !== id || Boolean(state.info) !== info) return;
+    // `history.state` still describes this entry until the async pop arrives.
+    overlayBackPending.current = true;
+    window.history.back();
+  }, []);
   const closeInfo = useCallback(() => {
     // Close the sheet on this tick: waiting for `popstate` to flip `open` can
     // let Base UI settle the sheet back before its exit animation runs.
     setInfoOpen(false);
-    if (window.history.state?.info) window.history.back();
-  }, []);
+    requestOverlayBack(detailId, true);
+  }, [detailId, requestOverlayBack]);
   const close = useCallback(() => {
     if (infoOpen) {
       closeInfo();
       return;
     }
     if (detailId) discardPreview(detailId);
-    // Clear detail state on this tick (matching closeInfo) so exiting does not
-    // stall waiting for `history.back()` -> `popstate`.
+    // Clear UI even if an Info pop is pending: a missing item must still
+    // retrigger the close effect when popstate restores its Detail entry.
     setDetailId(null);
     setPreviewItem(null);
-    if (window.history.state?.detail) window.history.back();
-  }, [detailId, infoOpen, closeInfo]);
+    requestOverlayBack(detailId, false);
+  }, [detailId, infoOpen, closeInfo, requestOverlayBack]);
   // Tapping the active status removes the title but keeps the detail open as an
   // untracked preview, so another status can add it back without leaving here.
   const untrack = useCallback((item: Item) => {
@@ -410,7 +423,8 @@ export default function App() {
   }, []);
   useEffect(() => {
     const onPop = () => {
-      const state = window.history.state as { detail?: string; preview?: Item; info?: boolean } | null;
+      overlayBackPending.current = false;
+      const state = window.history.state as OverlayHistoryState;
       setDetailId(state?.detail ?? null);
       setPreviewItem(state?.preview ?? null);
       setInfoOpen(!!state?.info);
