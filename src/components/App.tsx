@@ -2,6 +2,13 @@
 
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { initAuth } from "@/lib/auth";
+import {
+  clearPendingHistoryBack,
+  clonePreviewForHistory,
+  createPendingHistoryBack,
+  requestHistoryBack,
+  type DetailHistoryState,
+} from "@/lib/detail-history";
 import { checkNotifications, notificationsEnabled, registerPeriodic } from "@/lib/notify";
 import { refreshStale } from "@/lib/refresh";
 import { snapIndex, snapJump } from "@/lib/snap";
@@ -100,6 +107,8 @@ export default function App() {
   const jumpCleanup = useRef<(() => void) | null>(null);
   const lastScroll = useRef(0);
   const pendingSearchTop = useRef(false);
+  const pendingBack = useRef(createPendingHistoryBack());
+  const pendingBackTimer = useRef(0);
 
   useEffect(() => {
     tabRef.current = tab;
@@ -163,7 +172,7 @@ export default function App() {
 
     const resetWindowScroll = () => {
       if (window.scrollX !== 0 || window.scrollY !== 0) {
-        window.scrollTo({ left: 0, top: 0, behavior: "instant" });
+        window.scrollTo({ left: 0, top: 0, behavior: "auto" });
       }
     };
 
@@ -366,8 +375,17 @@ export default function App() {
   }, []);
 
   // ---- detail view lives on the history stack so system back / edge swipe closes it
+  const schedulePendingClear = useCallback(() => {
+    window.clearTimeout(pendingBackTimer.current);
+    pendingBackTimer.current = window.setTimeout(() => {
+      clearPendingHistoryBack(pendingBack.current);
+    }, 600);
+  }, []);
+
   const open = useCallback((id: string, preview?: Item) => {
-    window.history.pushState({ detail: id, preview }, "");
+    window.clearTimeout(pendingBackTimer.current);
+    clearPendingHistoryBack(pendingBack.current);
+    window.history.pushState({ detail: id, preview: clonePreviewForHistory(preview) }, "");
     setDetailId(id);
     setPreviewItem(preview ?? null);
     setInfoOpen(false);
@@ -377,15 +395,24 @@ export default function App() {
   // the same tick; no parent timer to drift out of sync with the animation.
   const openInfo = useCallback(() => {
     if (!detailId || infoOpen) return;
-    window.history.pushState({ detail: detailId, preview: previewItem, info: true }, "");
+    window.clearTimeout(pendingBackTimer.current);
+    clearPendingHistoryBack(pendingBack.current);
+    window.history.pushState(
+      { detail: detailId, preview: clonePreviewForHistory(previewItem ?? undefined), info: true },
+      "",
+    );
     setInfoOpen(true);
   }, [detailId, previewItem, infoOpen]);
   const closeInfo = useCallback(() => {
     // Close the sheet on this tick: waiting for `popstate` to flip `open` can
     // let Base UI settle the sheet back before its exit animation runs.
     setInfoOpen(false);
-    if (window.history.state?.info) window.history.back();
-  }, []);
+    const state = window.history.state as DetailHistoryState | null;
+    if (requestHistoryBack(pendingBack.current, "info", state)) {
+      schedulePendingClear();
+      window.history.back();
+    }
+  }, [schedulePendingClear]);
   const close = useCallback(() => {
     if (infoOpen) {
       closeInfo();
@@ -396,8 +423,12 @@ export default function App() {
     // stall waiting for `history.back()` -> `popstate`.
     setDetailId(null);
     setPreviewItem(null);
-    if (window.history.state?.detail) window.history.back();
-  }, [detailId, infoOpen, closeInfo]);
+    const state = window.history.state as DetailHistoryState | null;
+    if (requestHistoryBack(pendingBack.current, "detail", state)) {
+      schedulePendingClear();
+      window.history.back();
+    }
+  }, [detailId, infoOpen, closeInfo, schedulePendingClear]);
   // Tapping the active status removes the title but keeps the detail open as an
   // untracked preview, so another status can add it back without leaving here.
   const untrack = useCallback((item: Item) => {
@@ -410,13 +441,24 @@ export default function App() {
   }, []);
   useEffect(() => {
     const onPop = () => {
-      const state = window.history.state as { detail?: string; preview?: Item; info?: boolean } | null;
+      window.clearTimeout(pendingBackTimer.current);
+      clearPendingHistoryBack(pendingBack.current);
+      const state = window.history.state as DetailHistoryState | null;
       setDetailId(state?.detail ?? null);
       setPreviewItem(state?.preview ?? null);
       setInfoOpen(!!state?.info);
     };
+    const onPageHide = () => {
+      window.clearTimeout(pendingBackTimer.current);
+      clearPendingHistoryBack(pendingBack.current);
+    };
     window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      window.clearTimeout(pendingBackTimer.current);
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("pagehide", onPageHide);
+    };
   }, []);
 
   const detail = detailId ? items.find((i) => i.id === detailId) ?? (previewItem?.id === detailId ? previewItem : undefined) : undefined;

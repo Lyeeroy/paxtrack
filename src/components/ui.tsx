@@ -338,6 +338,21 @@ export function SwipeRow({
       s.lock = 0;
     };
 
+    const cancelTouch = () => {
+      const s = st.current;
+      if (s.mode !== "touch") return;
+      cleanupWindow.current?.();
+      if (s.lock === 1) {
+        reset();
+        dragTimer.current = window.setTimeout(() => {
+          st.current.dragged = false;
+        }, 150);
+      }
+      s.mode = "idle";
+      s.id = -1;
+      s.lock = 0;
+    };
+
     // Register non-passive touchmove on mount so iOS WebKit includes this row in
     // its non-passive touch region before touchstart, and evaluate the lock
     // synchronously inside touchmove so vertical scroll cannot fire pointercancel.
@@ -413,19 +428,30 @@ export function SwipeRow({
       const s = st.current;
       if (s.mode !== "touch") return;
       if (!findChangedTouch(ev.changedTouches, s.id)) return;
-      finish();
+      cancelTouch();
+    };
+
+    const onWindowHide = () => cancelTouch();
+    const onVisibilityHide = () => {
+      if (document.visibilityState === "hidden") cancelTouch();
     };
 
     el.addEventListener("touchstart", onTouchStart, { passive: true });
     el.addEventListener("touchmove", onTouchMove, { passive: false });
     el.addEventListener("touchend", onTouchEnd, { passive: true });
     el.addEventListener("touchcancel", onTouchCancel, { passive: true });
+    window.addEventListener("blur", onWindowHide);
+    window.addEventListener("pagehide", onWindowHide);
+    document.addEventListener("visibilitychange", onVisibilityHide);
 
     return () => {
       el.removeEventListener("touchstart", onTouchStart);
       el.removeEventListener("touchmove", onTouchMove);
       el.removeEventListener("touchend", onTouchEnd);
       el.removeEventListener("touchcancel", onTouchCancel);
+      window.removeEventListener("blur", onWindowHide);
+      window.removeEventListener("pagehide", onWindowHide);
+      document.removeEventListener("visibilitychange", onVisibilityHide);
       cleanupWindow.current?.();
       window.clearTimeout(dragTimer.current);
     };
@@ -462,7 +488,7 @@ export function SwipeRow({
           }
         }}
         onPointerDown={(e) => {
-          if (e.pointerType === "touch") return;
+          if (e.pointerType === "touch" || !e.isPrimary) return;
           if (e.pointerType === "mouse" && e.button !== 0) return;
           cleanupWindow.current?.();
           window.clearTimeout(dragTimer.current);
@@ -486,6 +512,22 @@ export function SwipeRow({
             }
             if (bgR.current) bgR.current.style.opacity = "0";
             if (bgL.current) bgL.current.style.opacity = "0";
+          };
+
+          const cancel = (pointerId?: number) => {
+            const s = st.current;
+            if (s.mode !== "pointer") return;
+            if (pointerId !== undefined && s.id !== pointerId) return;
+            cleanupWindow.current?.();
+            if (s.lock === 1) {
+              reset();
+              dragTimer.current = window.setTimeout(() => {
+                st.current.dragged = false;
+              }, 150);
+            }
+            s.mode = "idle";
+            s.id = -1;
+            s.lock = 0;
           };
 
           const finish = (pointerId: number) => {
@@ -513,7 +555,12 @@ export function SwipeRow({
 
           const onMove = (ev: PointerEvent) => {
             const s = st.current;
-            if (s.mode !== "pointer" || s.id !== ev.pointerId || s.lock === 2) return;
+            if (s.mode !== "pointer" || s.id !== ev.pointerId) return;
+            if (ev.pointerType === "mouse" && ev.buttons === 0) {
+              cancel(ev.pointerId);
+              return;
+            }
+            if (s.lock === 2) return;
             const dx = ev.clientX - s.x;
             const dy = ev.clientY - s.y;
             const prevLock = s.lock;
@@ -555,15 +602,20 @@ export function SwipeRow({
             finish(ev.pointerId);
           };
 
-          const onCancel = (ev: PointerEvent) => finish(ev.pointerId);
+          const onCancel = (ev: PointerEvent) => cancel(ev.pointerId);
+          const onEscape = () => cancel();
 
           window.addEventListener("pointermove", onMove, { passive: true });
           window.addEventListener("pointerup", onUp);
           window.addEventListener("pointercancel", onCancel);
+          window.addEventListener("blur", onEscape);
+          window.addEventListener("pagehide", onEscape);
           cleanupWindow.current = () => {
             window.removeEventListener("pointermove", onMove);
             window.removeEventListener("pointerup", onUp);
             window.removeEventListener("pointercancel", onCancel);
+            window.removeEventListener("blur", onEscape);
+            window.removeEventListener("pagehide", onEscape);
             cleanupWindow.current = null;
           };
         }}

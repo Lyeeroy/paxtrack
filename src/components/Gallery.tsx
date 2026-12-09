@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Empty } from "@/components/ui";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -85,9 +85,21 @@ function GalleryLightbox({
   onClose: () => void;
 }) {
   const [failedPath, setFailedPath] = useState<string | null>(null);
-  const dragStart = useRef<{ x: number; y: number } | null>(null);
+  const dragStart = useRef<{ id: number; x: number; y: number } | null>(null);
+  const stopDragWindow = useRef<(() => void) | null>(null);
+
+  const clearDrag = useCallback(() => {
+    dragStart.current = null;
+    stopDragWindow.current?.();
+    stopDragWindow.current = null;
+  }, []);
 
   const open = index !== null && index >= 0 && index < images.length;
+  useEffect(() => {
+    if (!open) clearDrag();
+  }, [open, clearDrag]);
+  useEffect(() => clearDrag, [clearDrag]);
+
   const current = open ? images[index] : null;
   const src = current ? galleryFullUrl(current.path, current.kind) : null;
   const originalHref = current ? galleryOriginalUrl(current.path) : null;
@@ -163,21 +175,41 @@ function GalleryLightbox({
           <div
             className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 items-center justify-center px-4 py-2"
             onPointerDown={(e) => {
-              dragStart.current = { x: e.clientX, y: e.clientY };
+              if (!e.isPrimary || (e.pointerType === "mouse" && e.button !== 0)) return;
+              clearDrag();
+              const pointerId = e.pointerId;
+              dragStart.current = { id: pointerId, x: e.clientX, y: e.clientY };
+
+              const onWindowUp = (ev: PointerEvent) => {
+                if (ev.pointerId !== pointerId) return;
+                const start = dragStart.current;
+                clearDrag();
+                if (!start || start.id !== pointerId) return;
+                const dx = ev.clientX - start.x;
+                const dy = ev.clientY - start.y;
+                if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy)) {
+                  if (dx < 0) goNext();
+                  else goPrev();
+                }
+              };
+              const onWindowCancel = (ev: PointerEvent) => {
+                if (ev.pointerId === pointerId) clearDrag();
+              };
+              const onWindowEscape = () => clearDrag();
+
+              window.addEventListener("pointerup", onWindowUp, true);
+              window.addEventListener("pointercancel", onWindowCancel, true);
+              window.addEventListener("blur", onWindowEscape);
+              window.addEventListener("pagehide", onWindowEscape);
+              stopDragWindow.current = () => {
+                window.removeEventListener("pointerup", onWindowUp, true);
+                window.removeEventListener("pointercancel", onWindowCancel, true);
+                window.removeEventListener("blur", onWindowEscape);
+                window.removeEventListener("pagehide", onWindowEscape);
+              };
             }}
-            onPointerUp={(e) => {
-              const start = dragStart.current;
-              dragStart.current = null;
-              if (!start) return;
-              const dx = e.clientX - start.x;
-              const dy = e.clientY - start.y;
-              if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy)) {
-                if (dx < 0) goNext();
-                else goPrev();
-              }
-            }}
-            onPointerCancel={() => {
-              dragStart.current = null;
+            onPointerCancel={(e) => {
+              if (dragStart.current?.id === e.pointerId) clearDrag();
             }}
           >
             {current && src && failedPath !== current.path ? (

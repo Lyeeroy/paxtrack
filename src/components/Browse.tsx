@@ -257,7 +257,7 @@ export default function Browse({
               className="flex h-9 min-w-[74px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-raised px-3 text-[13px] font-medium text-fg transition-colors active:scale-95 active:bg-surface"
             >
               <IconSwap className="size-3.5 text-accent" />
-              <span>{mediaType === "tv" ? "Movie" : "TV"}</span>
+              <span>{mediaType === "tv" ? "TV" : "Movie"}</span>
             </button>
             <div
               role="tablist"
