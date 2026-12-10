@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Toast as ToastPrimitive } from "@base-ui/react/toast"
 import { cn } from "cn"
+import { guardPointerCapture } from "@/lib/pointer"
 
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 
@@ -29,9 +30,19 @@ function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
   )
 }
 
-function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
+function Toast({ className, ref, ...props }: ToastPrimitive.Root.Props) {
+  const setToastRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      guardPointerCapture(node)
+      if (typeof ref === "function") ref(node)
+      else if (ref && "current" in ref) (ref as React.MutableRefObject<HTMLDivElement | null>).current = node
+    },
+    [ref]
+  )
+
   return (
     <ToastPrimitive.Root
+      ref={setToastRef}
       data-slot="toast"
       className={cn(
         "group/toast pointer-events-auto absolute inset-x-0 bottom-0 z-[calc(1000-var(--toast-index))] mx-auto w-fit max-w-[calc(100%-2rem)] origin-bottom rounded-full border border-line bg-raised px-4 py-1 text-[13px] text-fg will-change-transform outline-none select-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/60",

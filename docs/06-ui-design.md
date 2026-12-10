@@ -50,7 +50,7 @@ The visual style is a deliberate, restrained AMOLED dark theme. It is not a gene
 - `PullDownToOpen` is the only pull gesture left: Library, Detail and the Search screen wrap their content with it to open their sheets/drawers. The **upward** chevron brightens and lifts slightly as the drag completes, and the portalled indicator rides the band above the descending header. Library and Search set `allowTyping` so the gesture stays live with a filter input focused. Pagination lives in `InfiniteScroll` instead — no gesture, no page lift, no ring.
 - A revealed action is always mirrored by a tap control (the `+` button, status buttons, the back button). **Gestures accelerate; they never gate.** Every gesture must have a non-gesture path.
 - Rows inside swipe containers (Library / Upcoming "New to watch" / Detail `SwipeRow`, `.swipe-y`) keep `touch-action: pan-y`, so a horizontal drag that starts on one of those rows stays with the row and never pans the tab pager; `MediaRow` in Search/Browse and future `soon` rows in Upcoming are **not** swipe containers, so plain rows, Browse rows and headers let the pager pan. The `data-swipe` marker stays on those containers as the ownership signal.
-- Detail's left-edge back drag takes priority inside the first 24 px even over swipe rows, so episode row swipes start outside that strip; every row action still has its tap fallback.
+- Detail's left-edge back drag takes priority inside the first 32 px (`EDGE_BACK_WIDTH`, calling `preventDefault()` on `touchstart`/`touchmove` to block iOS Safari's native browser back swipe) even over swipe rows, so episode row swipes start outside that strip; every row action still has its tap fallback.
 
 ### 3. Fast navigation is a feature
 

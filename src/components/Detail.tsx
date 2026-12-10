@@ -8,6 +8,7 @@ import { useFolders } from "@/lib/folders";
 import { cachedInfo, loadInfo, type TitleInfo, refreshItem } from "@/lib/refresh";
 import { STATUS_OPTIONS } from "@/lib/status";
 import { markUpTo, removeItem, setItemFolder, setSeason, setStatus, toggleEpisode, unmarkFrom } from "@/lib/store";
+import { SWIPE_LOCK_X, isEdgeBackStart, shouldCommitEdgeBack, type SwipeLock } from "@/lib/swipe";
 import { haptic, showToast } from "@/lib/toast";
 import type { EpData, Item } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,20 @@ import InfoDrawer from "./InfoDrawer";
 import PullDownToOpen from "./PullDownToOpen";
 import { useTapAgain } from "./useTapAgain";
 import { IconArrowDown, IconBack, IconCheck, Poster, Progress, SectionHeading, SwipeRow, TypeTag } from "./ui";
+
+type EdgeDrag = {
+  mode: "touch" | "pointer";
+  id: number;
+  x: number;
+  y: number;
+  lastY: number;
+  lock: SwipeLock;
+  dx: number;
+  maxMove: number;
+  startTime: number;
+  target: EventTarget | null;
+  prevented: boolean;
+};
 
 // shadcn's Button base adds a border, padding, a font and a press translate.
 // Neutralise those so Detail keeps its existing flat, token-styled buttons;
@@ -116,8 +131,15 @@ export default function Detail({
   const { armed: confirmUntrack, arm: armUntrack, disarm: disarmUntrack } = useTapAgain<boolean>();
   const [info, setInfo] = useState<TitleInfo | null>(() => cachedInfo(item.id));
   const [infoResolved, setInfoResolved] = useState(() => !!info);
-  const edge = useRef<{ x: number; y: number } | null>(null);
+  const edge = useRef<EdgeDrag | null>(null);
+  const edgeSpringTimer = useRef<number | undefined>(undefined);
   const suppressBackClick = useRef(false);
+  const suppressClickTimer = useRef<number | undefined>(undefined);
+  const suppressNativeClickUntil = useRef(0);
+  const allowingSyntheticClick = useRef(false);
+  const cleanupPointer = useRef<(() => void) | null>(null);
+  const onCloseRef = useRef(onClose);
+  const infoOpenRef = useRef(infoOpen);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const seasonStripRef = useRef<HTMLDivElement | null>(null);
   const seasonTabRefs = useRef(new Map<number, HTMLButtonElement | null>());
@@ -127,6 +149,197 @@ export default function Detail({
   const reduce = useReducedMotion() ?? false;
   const folders = useFolders();
   const showFolders = folders.length > 0 && !item.preview && !item.deleted;
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    infoOpenRef.current = infoOpen;
+  });
+
+  const clearEdgeSpring = useCallback(() => {
+    if (edgeSpringTimer.current !== undefined) {
+      window.clearTimeout(edgeSpringTimer.current);
+      edgeSpringTimer.current = undefined;
+    }
+  }, []);
+
+  const resetEdgeTransform = useCallback(
+    (immediate: boolean) => {
+      clearEdgeSpring();
+      const el = scrollRef.current;
+      if (!el) return;
+      const reduced = immediate || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reduced || !el.style.transform) {
+        el.style.transition = "";
+        el.style.transform = "";
+        el.style.willChange = "";
+        return;
+      }
+      el.style.transition = "transform 160ms ease-out";
+      el.style.transform = "translate3d(0, 0, 0)";
+      edgeSpringTimer.current = window.setTimeout(() => {
+        edgeSpringTimer.current = undefined;
+        el.style.transition = "";
+        el.style.transform = "";
+        el.style.willChange = "";
+      }, 180);
+    },
+    [clearEdgeSpring],
+  );
+
+  const armSuppressBackClick = useCallback(() => {
+    suppressBackClick.current = true;
+    window.clearTimeout(suppressClickTimer.current);
+    suppressClickTimer.current = window.setTimeout(() => {
+      suppressBackClick.current = false;
+    }, 200);
+  }, []);
+
+  useEffect(() => {
+    if (!infoOpen) return;
+    cleanupPointer.current?.();
+    edge.current = null;
+    resetEdgeTransform(true);
+  }, [infoOpen, resetEdgeTransform]);
+
+  // Register non-passive touchstart & touchmove on the left edge so iOS Safari
+  // sees preventDefault() synchronously on touchstart and blocks browser back-swipe.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+
+    const findTouch = (list: TouchList, id: number) => {
+      for (let i = 0; i < list.length; i++) {
+        if (list[i].identifier === id) return list[i];
+      }
+      return null;
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (infoOpenRef.current || e.touches.length !== 1) {
+        if (edge.current?.mode === "touch") {
+          edge.current = null;
+          resetEdgeTransform(false);
+        }
+        return;
+      }
+      const t = e.touches[0];
+      if (!isEdgeBackStart(t.clientX)) return;
+
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+      clearEdgeSpring();
+      suppressBackClick.current = false;
+      edge.current = {
+        mode: "touch",
+        id: t.identifier,
+        x: t.clientX,
+        y: t.clientY,
+        lastY: t.clientY,
+        lock: 0,
+        dx: 0,
+        maxMove: 0,
+        startTime: performance.now(),
+        target: e.target,
+        prevented: e.defaultPrevented,
+      };
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      const s = edge.current;
+      if (!s || s.mode !== "touch") return;
+      if (e.touches.length !== 1 || infoOpenRef.current) {
+        edge.current = null;
+        resetEdgeTransform(false);
+        return;
+      }
+      const t = findTouch(e.touches, s.id);
+      if (!t) return;
+      if (e.cancelable) e.preventDefault();
+      e.stopPropagation();
+
+      const dx = t.clientX - s.x;
+      const dy = t.clientY - s.y;
+      s.maxMove = Math.max(s.maxMove, Math.hypot(dx, dy));
+
+      if (s.lock === 0) {
+        if (dx > SWIPE_LOCK_X && dx > Math.abs(dy)) {
+          s.lock = 1;
+          el.style.transition = "none";
+          el.style.willChange = "transform";
+        } else if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+          s.lock = 2;
+        }
+      }
+
+      if (s.lock === 1) {
+        const shown = Math.max(0, dx);
+        s.dx = shown;
+        el.style.transform = `translate3d(${shown}px, 0, 0)`;
+      } else if (s.lock === 2) {
+        el.scrollTop += s.lastY - t.clientY;
+      }
+      s.lastY = t.clientY;
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      const s = edge.current;
+      if (!s || s.mode !== "touch") return;
+      const t = findTouch(e.changedTouches, s.id);
+      if (!t) return;
+      edge.current = null;
+      e.stopPropagation();
+
+      const dx = t.clientX - s.x;
+      const dy = t.clientY - s.y;
+      const maxMove = Math.max(s.maxMove, Math.hypot(dx, dy));
+
+      if (shouldCommitEdgeBack(dx, dy, performance.now() - s.startTime, s.lock)) {
+        armSuppressBackClick();
+        onCloseRef.current();
+        return;
+      }
+
+      resetEdgeTransform(false);
+
+      if (s.prevented && s.lock === 0 && maxMove < 10) {
+        const target =
+          s.target instanceof Element
+            ? s.target.closest<HTMLElement>("button, a, [role='button'], [role='radio'], [role='tab']")
+            : null;
+        if (target && !target.hasAttribute("disabled")) {
+          allowingSyntheticClick.current = true;
+          suppressNativeClickUntil.current = Date.now() + 400;
+          try {
+            target.click();
+          } finally {
+            allowingSyntheticClick.current = false;
+          }
+        }
+      }
+    };
+
+    const onTouchCancel = (e: TouchEvent) => {
+      const s = edge.current;
+      if (!s || s.mode !== "touch") return;
+      if (!findTouch(e.changedTouches, s.id)) return;
+      edge.current = null;
+      resetEdgeTransform(false);
+    };
+
+    el.addEventListener("touchstart", onTouchStart, { passive: false, capture: true });
+    el.addEventListener("touchmove", onTouchMove, { passive: false, capture: true });
+    el.addEventListener("touchend", onTouchEnd, { passive: true, capture: true });
+    el.addEventListener("touchcancel", onTouchCancel, { passive: true, capture: true });
+    return () => {
+      el.removeEventListener("touchstart", onTouchStart, { capture: true });
+      el.removeEventListener("touchmove", onTouchMove, { capture: true });
+      el.removeEventListener("touchend", onTouchEnd, { capture: true });
+      el.removeEventListener("touchcancel", onTouchCancel, { capture: true });
+      cleanupPointer.current?.();
+      clearEdgeSpring();
+      window.clearTimeout(suppressClickTimer.current);
+    };
+  }, [armSuppressBackClick, clearEdgeSpring, resetEdgeTransform]);
 
   useEffect(() => {
     let alive = true;
@@ -218,34 +431,101 @@ export default function Detail({
     <div
       ref={scrollRef}
       data-edge-back
-      className={`no-scrollbar anim-slide absolute inset-0 z-40 overflow-x-hidden bg-black ${infoOpen ? "overflow-y-hidden" : "overflow-y-auto overscroll-y-contain"}`}
+      className={`no-scrollbar anim-slide absolute inset-0 z-40 overflow-x-hidden overscroll-x-none bg-black ${infoOpen ? "overflow-y-hidden" : "overflow-y-auto overscroll-y-contain"}`}
       role="dialog"
       aria-label={item.title}
       aria-hidden={infoOpen || undefined}
       onPointerDownCapture={(e) => {
+        if (e.pointerType === "touch" || infoOpen) return;
+        if (e.pointerType === "mouse" && e.button !== 0) return;
         suppressBackClick.current = false;
-        // The left-edge back gesture owns the first 24 px even over episode
-        // rows, which are full-bleed. Otherwise SwipeRow claims the drag and
-        // marks episodes instead of closing the detail view.
-        if (e.clientX < 24) {
-          edge.current = { x: e.clientX, y: e.clientY };
-          e.stopPropagation();
-        } else edge.current = null;
+        if (!isEdgeBackStart(e.clientX)) return;
+
+        cleanupPointer.current?.();
+        clearEdgeSpring();
+        edge.current = {
+          mode: "pointer",
+          id: e.pointerId,
+          x: e.clientX,
+          y: e.clientY,
+          lastY: e.clientY,
+          lock: 0,
+          dx: 0,
+          maxMove: 0,
+          startTime: performance.now(),
+          target: e.target,
+          prevented: false,
+        };
+        e.stopPropagation();
+
+        const el = scrollRef.current;
+        const onMove = (ev: PointerEvent) => {
+          const s = edge.current;
+          if (!s || s.mode !== "pointer" || s.id !== ev.pointerId) return;
+          const dx = ev.clientX - s.x;
+          const dy = ev.clientY - s.y;
+          s.maxMove = Math.max(s.maxMove, Math.hypot(dx, dy));
+          if (s.lock === 0) {
+            if (dx > SWIPE_LOCK_X && dx > Math.abs(dy)) {
+              s.lock = 1;
+              if (el) {
+                el.style.transition = "none";
+                el.style.willChange = "transform";
+              }
+            } else if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+              s.lock = 2;
+            }
+          }
+          if (s.lock === 1 && el) {
+            const shown = Math.max(0, dx);
+            s.dx = shown;
+            el.style.transform = `translate3d(${shown}px, 0, 0)`;
+          }
+        };
+
+        const onUp = (ev: PointerEvent) => {
+          const s = edge.current;
+          if (!s || s.mode !== "pointer" || s.id !== ev.pointerId) return;
+          cleanupPointer.current?.();
+          edge.current = null;
+          const dx = ev.clientX - s.x;
+          const dy = ev.clientY - s.y;
+          if (shouldCommitEdgeBack(dx, dy, performance.now() - s.startTime, s.lock)) {
+            armSuppressBackClick();
+            onCloseRef.current();
+            return;
+          }
+          resetEdgeTransform(false);
+        };
+
+        const onCancel = (ev: PointerEvent) => {
+          const s = edge.current;
+          if (!s || s.mode !== "pointer" || s.id !== ev.pointerId) return;
+          cleanupPointer.current?.();
+          edge.current = null;
+          resetEdgeTransform(false);
+        };
+
+        window.addEventListener("pointermove", onMove, { passive: true });
+        window.addEventListener("pointerup", onUp);
+        window.addEventListener("pointercancel", onCancel);
+        cleanupPointer.current = () => {
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          window.removeEventListener("pointercancel", onCancel);
+          cleanupPointer.current = null;
+        };
       }}
-      onPointerUp={(e) => {
-        const s = edge.current;
-        edge.current = null;
-        if (s && e.clientX - s.x > 70 && Math.abs(e.clientY - s.y) < 60) {
-          // SwipeRow never saw pointer-down, so its own dragged-click guard
-          // stays off; suppress the click that would toggle the episode below.
-          suppressBackClick.current = true;
-          onClose();
-        }
-      }}
-      onPointerCancel={() => (edge.current = null)}
       onClickCapture={(e) => {
         if (suppressBackClick.current) {
           suppressBackClick.current = false;
+          window.clearTimeout(suppressClickTimer.current);
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+        if (!allowingSyntheticClick.current && Date.now() < suppressNativeClickUntil.current) {
+          suppressNativeClickUntil.current = 0;
           e.preventDefault();
           e.stopPropagation();
         }

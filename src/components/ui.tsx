@@ -5,6 +5,7 @@ import {
   SWIPE_SUPPRESS_CLICK,
   SWIPE_THRESHOLD,
   clampSwipeOffset,
+  isEdgeBackStart,
   nextSwipeLock,
   swipeHintOpacity,
   swipeOutcome,
@@ -347,7 +348,7 @@ export function SwipeRow({
         return;
       }
       const t = ev.touches[0];
-      if (t.clientX < 24 && el.closest("[data-edge-back]")) return;
+      if (isEdgeBackStart(t.clientX) && el.closest("[data-edge-back]")) return;
       cleanupWindow.current?.();
       window.clearTimeout(dragTimer.current);
       st.current = {
@@ -464,6 +465,7 @@ export function SwipeRow({
         onPointerDown={(e) => {
           if (e.pointerType === "touch") return;
           if (e.pointerType === "mouse" && e.button !== 0) return;
+          if (isEdgeBackStart(e.clientX) && e.currentTarget.closest("[data-edge-back]")) return;
           cleanupWindow.current?.();
           window.clearTimeout(dragTimer.current);
           st.current = {

@@ -1,14 +1,36 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  EDGE_BACK_THRESHOLD,
+  EDGE_BACK_WIDTH,
   SWIPE_MAX_OFFSET,
   SWIPE_THRESHOLD,
   clampSwipeOffset,
+  isEdgeBackStart,
   nextSwipeLock,
+  shouldCommitEdgeBack,
   swipeHintOpacity,
   swipeOutcome,
   swipeVisualTransform,
 } from "./swipe";
+
+test("isEdgeBackStart matches touches inside the left-edge barrier strip", () => {
+  assert.equal(isEdgeBackStart(0), true);
+  assert.equal(isEdgeBackStart(EDGE_BACK_WIDTH - 1), true);
+  assert.equal(isEdgeBackStart(EDGE_BACK_WIDTH), false);
+  assert.equal(isEdgeBackStart(-1), false);
+});
+
+test("shouldCommitEdgeBack handles distance threshold, flick velocity, and vertical drift", () => {
+  assert.equal(shouldCommitEdgeBack(EDGE_BACK_THRESHOLD, 10, 300, 1), true);
+  assert.equal(shouldCommitEdgeBack(EDGE_BACK_THRESHOLD - 1, 10, 300, 1), false);
+  assert.equal(shouldCommitEdgeBack(45, 5, 90, 1), true);
+  assert.equal(shouldCommitEdgeBack(45, 5, 400, 1), false);
+  assert.equal(shouldCommitEdgeBack(EDGE_BACK_THRESHOLD + 20, 10, 100, 2), false);
+  assert.equal(shouldCommitEdgeBack(EDGE_BACK_THRESHOLD + 20, 70, 100, 0), false);
+  assert.equal(shouldCommitEdgeBack(EDGE_BACK_THRESHOLD + 20, 10, 100, 0), true);
+  assert.equal(shouldCommitEdgeBack(-80, 0, 100, 1), false);
+});
 
 test("nextSwipeLock locks horizontal once horizontal travel clears slop and dominates", () => {
   assert.equal(nextSwipeLock(8, 2, 0), 0);

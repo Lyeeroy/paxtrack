@@ -366,26 +366,48 @@ export default function App() {
   }, []);
 
   // ---- detail view lives on the history stack so system back / edge swipe closes it
-  const open = useCallback((id: string, preview?: Item) => {
-    window.history.pushState({ detail: id, preview }, "");
-    setDetailId(id);
-    setPreviewItem(preview ?? null);
-    setInfoOpen(false);
+  const backPending = useRef(false);
+  const backTimer = useRef<number | undefined>(undefined);
+  const clearBackPending = useCallback(() => {
+    backPending.current = false;
+    window.clearTimeout(backTimer.current);
+    backTimer.current = undefined;
   }, []);
+  const popOneHistoryEntry = useCallback(() => {
+    if (backPending.current) return;
+    backPending.current = true;
+    window.clearTimeout(backTimer.current);
+    backTimer.current = window.setTimeout(() => {
+      backPending.current = false;
+      backTimer.current = undefined;
+    }, 250);
+    window.history.back();
+  }, []);
+  const open = useCallback(
+    (id: string, preview?: Item) => {
+      clearBackPending();
+      window.history.pushState({ detail: id, preview }, "");
+      setDetailId(id);
+      setPreviewItem(preview ?? null);
+      setInfoOpen(false);
+    },
+    [clearBackPending],
+  );
   // The info drawer is a history entry too: the first system back closes the
   // drawer, the second closes the detail view. The Drawer requests dismissal on
   // the same tick; no parent timer to drift out of sync with the animation.
   const openInfo = useCallback(() => {
     if (!detailId || infoOpen) return;
+    clearBackPending();
     window.history.pushState({ detail: detailId, preview: previewItem, info: true }, "");
     setInfoOpen(true);
-  }, [detailId, previewItem, infoOpen]);
+  }, [clearBackPending, detailId, previewItem, infoOpen]);
   const closeInfo = useCallback(() => {
     // Close the sheet on this tick: waiting for `popstate` to flip `open` can
     // let Base UI settle the sheet back before its exit animation runs.
     setInfoOpen(false);
-    if (window.history.state?.info) window.history.back();
-  }, []);
+    if (window.history.state?.info) popOneHistoryEntry();
+  }, [popOneHistoryEntry]);
   const close = useCallback(() => {
     if (infoOpen) {
       closeInfo();
@@ -396,8 +418,8 @@ export default function App() {
     // stall waiting for `history.back()` -> `popstate`.
     setDetailId(null);
     setPreviewItem(null);
-    if (window.history.state?.detail) window.history.back();
-  }, [detailId, infoOpen, closeInfo]);
+    if (window.history.state?.detail) popOneHistoryEntry();
+  }, [detailId, infoOpen, closeInfo, popOneHistoryEntry]);
   // Tapping the active status removes the title but keeps the detail open as an
   // untracked preview, so another status can add it back without leaving here.
   const untrack = useCallback((item: Item) => {
@@ -410,14 +432,18 @@ export default function App() {
   }, []);
   useEffect(() => {
     const onPop = () => {
+      clearBackPending();
       const state = window.history.state as { detail?: string; preview?: Item; info?: boolean } | null;
       setDetailId(state?.detail ?? null);
       setPreviewItem(state?.preview ?? null);
       setInfoOpen(!!state?.info);
     };
     window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, []);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      clearBackPending();
+    };
+  }, [clearBackPending]);
 
   const detail = detailId ? items.find((i) => i.id === detailId) ?? (previewItem?.id === detailId ? previewItem : undefined) : undefined;
   useEffect(() => {
