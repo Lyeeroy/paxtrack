@@ -788,8 +788,9 @@ export default function Detail({
     if (!palette) return undefined;
     const [r, g, b] = palette.primary;
     return {
-      height: "calc(env(safe-area-inset-top) + 380px)",
-      backgroundImage: `linear-gradient(to bottom, rgb(${r}, ${g}, ${b}) 0%, rgba(${r}, ${g}, ${b}, 0.94) 18%, rgba(${r}, ${g}, ${b}, 0.62) 45%, rgba(${r}, ${g}, ${b}, 0.24) 72%, rgba(0, 0, 0, 0) 100%)`,
+      top: "-160px",
+      height: "calc(env(safe-area-inset-top) + 540px)",
+      backgroundImage: `linear-gradient(to bottom, rgb(${r}, ${g}, ${b}) 0px, rgb(${r}, ${g}, ${b}) 160px, rgba(${r}, ${g}, ${b}, 0.94) calc(160px + (100% - 160px) * 0.18), rgba(${r}, ${g}, ${b}, 0.62) calc(160px + (100% - 160px) * 0.45), rgba(${r}, ${g}, ${b}, 0.24) calc(160px + (100% - 160px) * 0.72), rgba(0, 0, 0, 0) 100%)`,
     };
   }, [palette]);
 
@@ -802,8 +803,16 @@ export default function Detail({
       aria-label={item.title}
       aria-hidden={infoOpen || undefined}
     >
+      <div
+        aria-hidden="true"
+        className={cn(
+          "pointer-events-none absolute inset-x-0 z-0 transition-opacity duration-300 ease-out motion-reduce:transition-none",
+          palette ? "opacity-100" : "opacity-0",
+        )}
+        style={gradientStyle}
+      />
       <PullDownToOpen
-        className="relative min-h-full"
+        className="relative z-[1] min-h-full"
         canLoad={!infoOpen}
         onLoad={openInfoFromPull}
         resetKey={infoOpen ? "open" : "closed"}
@@ -811,14 +820,6 @@ export default function Detail({
         actionLabel="open details"
         busyLabel="Opening details"
       >
-        <div
-          aria-hidden="true"
-          className={cn(
-            "pointer-events-none absolute inset-x-0 top-0 z-0 transition-opacity duration-300 ease-out motion-reduce:transition-none",
-            palette ? "opacity-100" : "opacity-0",
-          )}
-          style={gradientStyle}
-        />
         <div className="relative z-[1] mx-auto w-full min-w-0 max-w-xl pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+32px)]">
           <div
             ref={headerRef}
