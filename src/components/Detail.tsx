@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import InfoDrawer from "./InfoDrawer";
 import PullDownToOpen from "./PullDownToOpen";
 import { useTapAgain } from "./useTapAgain";
-import { IconArrowDown, IconBack, IconCheck, Poster, Progress, SectionHeading, SwipeRow, TypeTag } from "./ui";
+import { IconArrowDown, IconBack, IconCheck, IconInfo, Poster, Progress, SectionHeading, SwipeRow, TypeTag } from "./ui";
 
 type EdgeDrag = {
   mode: "touch" | "pointer";
@@ -691,7 +691,7 @@ export default function Detail({
         busyLabel="Opening details"
       >
         <div className="mx-auto w-full min-w-0 max-w-xl pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+32px)]">
-          <div className="sticky top-0 z-10 flex items-center bg-black/90 px-2 pt-[env(safe-area-inset-top)]">
+          <div className="sticky top-0 z-10 flex items-center bg-black/90 px-2 pt-[calc(env(safe-area-inset-top)+19px)]">
             <Button
               variant="ghost"
               onClick={onClose}
@@ -700,7 +700,22 @@ export default function Detail({
             >
               <IconBack className="size-6" data-icon="inline-start" />
             </Button>
-            <p className="min-w-0 flex-1 truncate pr-4 text-sm text-dim">{item.title}</p>
+            <p className="min-w-0 flex-1 truncate pr-2 text-sm text-dim">{item.title}</p>
+            <Button
+              variant="ghost"
+              type="button"
+              onClick={onOpenInfo}
+              aria-haspopup="dialog"
+              aria-expanded={infoOpen}
+              aria-label={`Info for ${item.title}`}
+              className={cn(
+                flatButton,
+                "flex h-12 w-12 shrink-0 items-center justify-center rounded-full active:scale-95 active:bg-surface aria-expanded:bg-transparent dark:hover:bg-transparent",
+                infoOpen ? "text-accent hover:text-accent aria-expanded:text-accent" : "text-dim hover:text-fg",
+              )}
+            >
+              <IconInfo className="size-5" />
+            </Button>
           </div>
   
           <div className="flex min-w-0 gap-4 px-4 pt-2">
