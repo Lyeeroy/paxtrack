@@ -564,6 +564,30 @@ export default function Detail({
   }, [armSuppressBackClick, clearEdgeSpring, commitEdgeClose, getDrawerElements, resetEdgeTransform]);
 
   useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const isAppleStandalone = (window.navigator as { standalone?: boolean }).standalone === true;
+    const isStandalone =
+      isAppleStandalone ||
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.matchMedia("(display-mode: fullscreen)").matches;
+    const isIOSWebKit = typeof CSS !== "undefined" && CSS.supports?.("-webkit-touch-callout", "none");
+    if (isStandalone || !isIOSWebKit) return;
+
+    const sync = () => {
+      el.style.touchAction = el.scrollHeight > el.clientHeight + 1 ? "" : "pan-x";
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => {
+      ro.disconnect();
+      el.style.touchAction = "";
+    };
+  }, []);
+
+  useEffect(() => {
     let alive = true;
     const missingDates = item.releaseDate === undefined || (item.type === "tv" && item.lastAirDate === undefined);
     const stale = !item.refreshedAt || Date.now() - item.refreshedAt > 3600_000 || missingDates || !item.tvStatus;

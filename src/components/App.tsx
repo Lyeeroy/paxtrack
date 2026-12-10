@@ -137,6 +137,8 @@ export default function App() {
     };
   }, []);
 
+  const syncTouchActionsRef = useRef<(() => void) | null>(null);
+
   // The document itself never scrolls (each tab page owns its own scroller).
   // Mobile browsers (notably iOS Safari) can still pan/scroll window when an
   // input inside a fixed Drawer or portaled Combobox opens the keyboard and
@@ -161,10 +163,17 @@ export default function App() {
       typeof CSS !== "undefined" &&
       CSS.supports?.("-webkit-touch-callout", "none");
 
+    let touchActive = false;
     const resetWindowScroll = () => {
       if (window.scrollX !== 0 || window.scrollY !== 0) {
         window.scrollTo({ left: 0, top: 0, behavior: "instant" });
       }
+    };
+    const onWindowScroll = () => {
+      // Never snap window.scrollTo(0, 0) mid-touch: fighting Safari's active
+      // pan gesture causes rapid multi-pixel vertical bouncing.
+      if (touchActive) return;
+      resetWindowScroll();
     };
 
     const measureIOSViewport = () => {
@@ -208,7 +217,7 @@ export default function App() {
     };
 
     const syncShell = () => {
-      resetWindowScroll();
+      if (!touchActive) resetWindowScroll();
       const shell = shellRef.current;
       if (!shell) return;
       const active = document.activeElement;
@@ -222,7 +231,7 @@ export default function App() {
 
       if (!isStandalone) {
         if (!isIOSWebKit) return;
-        const { safeTop, safeBottom, lvh, dvh, fixedBottom } = measureIOSViewport();
+        const { safeBottom, lvh, dvh, fixedBottom } = measureIOSViewport();
         const screenPortraitHeight = getPortraitScreenHeight();
 
         // Safari 26 reports safe-area-inset-top = 0 in browser mode (the layout
@@ -258,6 +267,7 @@ export default function App() {
             root.style.setProperty("--app-bottom-inset", "env(safe-area-inset-bottom)");
           }
         }
+        syncTouchActionsRef.current?.();
         return;
       }
 
@@ -342,13 +352,133 @@ export default function App() {
       focusT1 = window.setTimeout(syncShell, 180);
       focusT2 = window.setTimeout(syncShell, 400);
     };
-    window.addEventListener("scroll", resetWindowScroll, { passive: true });
+    window.addEventListener("scroll", onWindowScroll, { passive: true });
     window.addEventListener("pageshow", syncShell);
     window.addEventListener("resize", syncShell);
     document.addEventListener("focusout", onFocusOut, true);
     const vv = window.visualViewport;
     vv?.addEventListener("resize", syncShell);
-    vv?.addEventListener("scroll", resetWindowScroll);
+    vv?.addEventListener("scroll", onWindowScroll);
+
+    // In iOS Safari browser mode, html/body remain overflow:visible at 100lvh so
+    // the shell reaches behind Safari's floating bottom bar. Because 100lvh is
+    // taller than innerHeight, Safari will chain vertical drags from short tabs
+    // or scroll boundaries straight onto `window`, which then fights
+    // resetWindowScroll() with rapid pixel bouncing. Block document panning on
+    // vertical drags that have no inner vertical scroller able to consume them.
+    let cleanupTouchGuard: (() => void) | undefined;
+    if (!isStandalone && isIOSWebKit) {
+      type GuardTouch = {
+        id: number;
+        x: number;
+        y: number;
+        axis: "x" | "y" | null;
+        canScrollUp: boolean;
+        canScrollDown: boolean;
+      };
+      let guardTouch: GuardTouch | null = null;
+      let resetRaf = 0;
+
+      const findTouch = (list: TouchList, id: number) => {
+        for (let i = 0; i < list.length; i++) {
+          if (list[i].identifier === id) return list[i];
+        }
+        return null;
+      };
+
+      const onDocTouchStart = (e: TouchEvent) => {
+        touchActive = e.touches.length > 0;
+        if (e.touches.length !== 1) {
+          guardTouch = null;
+          return;
+        }
+        const target = e.target;
+        if (
+          target instanceof Element &&
+          target.closest('[data-slot="drawer-popup"], [data-gallery-lightbox], textarea, select, [contenteditable="true"]')
+        ) {
+          guardTouch = null;
+          return;
+        }
+        let canScrollUp = false;
+        let canScrollDown = false;
+        let cur: Element | null = target instanceof Element ? target : null;
+        while (cur && cur !== document.body && cur !== document.documentElement) {
+          if (cur instanceof HTMLElement && cur.scrollHeight > cur.clientHeight + 1) {
+            const oy = getComputedStyle(cur).overflowY;
+            if (oy === "auto" || oy === "scroll") {
+              if (cur.scrollTop > 1) canScrollUp = true;
+              if (cur.scrollTop + cur.clientHeight < cur.scrollHeight - 1) canScrollDown = true;
+              if (canScrollUp && canScrollDown) break;
+            }
+          }
+          cur = cur.parentElement;
+        }
+        const t = e.touches[0];
+        guardTouch = {
+          id: t.identifier,
+          x: t.clientX,
+          y: t.clientY,
+          axis: null,
+          canScrollUp,
+          canScrollDown,
+        };
+      };
+
+      const onDocTouchMove = (e: TouchEvent) => {
+        const g = guardTouch;
+        if (!g || e.touches.length !== 1) return;
+        const t = findTouch(e.touches, g.id);
+        if (!t) return;
+        const dx = t.clientX - g.x;
+        const dy = t.clientY - g.y;
+        if (g.axis === null) {
+          if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+          if (Math.abs(dx) >= Math.abs(dy)) {
+            g.axis = "x";
+            return;
+          }
+          if (Math.abs(dy) >= 6 && Math.abs(dy) > Math.abs(dx) * 1.25) {
+            g.axis = "y";
+          } else {
+            return;
+          }
+        }
+        if (g.axis !== "y") return;
+        if ((dy > 0 && !g.canScrollUp) || (dy < 0 && !g.canScrollDown)) {
+          if (e.cancelable) e.preventDefault();
+        }
+      };
+
+      const onDocTouchEnd = (e: TouchEvent) => {
+        touchActive = e.touches.length > 0;
+        if (!touchActive) {
+          guardTouch = null;
+          const active = document.activeElement;
+          const typing =
+            active instanceof HTMLInputElement ||
+            active instanceof HTMLTextAreaElement ||
+            active instanceof HTMLSelectElement;
+          if (!typing && (window.scrollX !== 0 || window.scrollY !== 0)) {
+            window.cancelAnimationFrame(resetRaf);
+            resetRaf = window.requestAnimationFrame(resetWindowScroll);
+          }
+        }
+      };
+
+      document.addEventListener("touchstart", onDocTouchStart, { passive: true });
+      document.addEventListener("touchmove", onDocTouchMove, { passive: false });
+      document.addEventListener("touchend", onDocTouchEnd, { passive: true });
+      document.addEventListener("touchcancel", onDocTouchEnd, { passive: true });
+      cleanupTouchGuard = () => {
+        window.cancelAnimationFrame(resetRaf);
+        document.removeEventListener("touchstart", onDocTouchStart);
+        document.removeEventListener("touchmove", onDocTouchMove);
+        document.removeEventListener("touchend", onDocTouchEnd);
+        document.removeEventListener("touchcancel", onDocTouchEnd);
+      };
+    }
+
     return () => {
       window.cancelAnimationFrame(raf);
       window.clearTimeout(t1);
@@ -356,14 +486,70 @@ export default function App() {
       window.cancelAnimationFrame(focusRaf);
       window.clearTimeout(focusT1);
       window.clearTimeout(focusT2);
-      window.removeEventListener("scroll", resetWindowScroll);
+      window.removeEventListener("scroll", onWindowScroll);
       window.removeEventListener("pageshow", syncShell);
       window.removeEventListener("resize", syncShell);
       document.removeEventListener("focusout", onFocusOut, true);
       vv?.removeEventListener("resize", syncShell);
-      vv?.removeEventListener("scroll", resetWindowScroll);
+      vv?.removeEventListener("scroll", onWindowScroll);
+      cleanupTouchGuard?.();
     };
   }, []);
+
+  // In iOS Safari browser mode, set touch-action: pan-x on tab scrollers that
+  // do not overflow vertically so Safari's compositor cannot initiate a window
+  // scroll on short screens like Library while keeping horizontal tab swipes native.
+  useEffect(() => {
+    if (!ready) return;
+    const isAppleStandalone =
+      (window.navigator as { standalone?: boolean }).standalone === true;
+    const isStandalone =
+      isAppleStandalone ||
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.matchMedia("(display-mode: fullscreen)").matches;
+    const isIOSWebKit =
+      typeof CSS !== "undefined" &&
+      CSS.supports?.("-webkit-touch-callout", "none");
+    if (isStandalone || !isIOSWebKit) return;
+
+    const scrollers = [
+      libraryScroll.current,
+      upcomingScroll.current,
+      searchScroll.current,
+      historyScroll.current,
+      settingsScroll.current,
+    ].filter((el): el is HTMLDivElement => !!el);
+
+    const syncEl = (el: HTMLDivElement) => {
+      const canScrollY = el.scrollHeight > el.clientHeight + 1;
+      el.style.touchAction = canScrollY ? "" : "pan-x";
+    };
+    const syncAll = () => {
+      for (const el of scrollers) syncEl(el);
+    };
+    syncTouchActionsRef.current = syncAll;
+
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const scroller = scrollers.find(
+          (el) => el === entry.target || el.firstElementChild === entry.target,
+        );
+        if (scroller) syncEl(scroller);
+      }
+    });
+
+    for (const el of scrollers) {
+      syncEl(el);
+      ro.observe(el);
+      if (el.firstElementChild) ro.observe(el.firstElementChild);
+    }
+
+    return () => {
+      if (syncTouchActionsRef.current === syncAll) syncTouchActionsRef.current = null;
+      ro.disconnect();
+      for (const el of scrollers) el.style.touchAction = "";
+    };
+  }, [ready, mounted]);
 
   // ---- detail view lives on the history stack so system back / edge swipe closes it
   const backPending = useRef(false);
@@ -635,8 +821,7 @@ export default function App() {
               >
                 <div
                   ref={id === "search" ? setSearchScroll : scrollRefs[id]}
-                  className="no-scrollbar h-full overflow-y-auto overscroll-y-contain pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+114px)]"
-                  style={{ touchAction: "pan-x pan-y" }}
+                  className="no-scrollbar h-full overflow-y-auto overscroll-y-contain pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+114px)] [touch-action:pan-x_pan-y]"
                 >
                   {mounted.includes(id) ? (
                     id === "library" ? (
