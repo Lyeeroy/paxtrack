@@ -326,7 +326,7 @@ export default function FolderDrawer({
                   ? isReordering
                     ? "Move folders to change pill order"
                     : "Tap a folder to rename · swipe left to remove"
-                  : "Optional folders across Watching, Planned, Done & Dropped"}
+                  : "Optional folders"}
               </DrawerDescription>
             </div>
             <Button
