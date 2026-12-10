@@ -133,6 +133,8 @@ export default function Detail({
   const [infoResolved, setInfoResolved] = useState(() => !!info);
   const edge = useRef<EdgeDrag | null>(null);
   const edgeSpringTimer = useRef<number | undefined>(undefined);
+  const closingOut = useRef(false);
+  const closingCleanup = useRef<(() => void) | null>(null);
   const suppressBackClick = useRef(false);
   const suppressClickTimer = useRef<number | undefined>(undefined);
   const suppressNativeClickUntil = useRef(0);
@@ -194,8 +196,52 @@ export default function Detail({
     }, 200);
   }, []);
 
+  const commitEdgeClose = useCallback(
+    (currentDx: number) => {
+      if (closingOut.current) return;
+      const el = scrollRef.current;
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!el || reduced) {
+        onCloseRef.current();
+        return;
+      }
+
+      closingOut.current = true;
+      clearEdgeSpring();
+      const startX = Math.max(0, currentDx);
+      if (!el.style.transform) {
+        el.style.transform = `translate3d(${startX}px, 0, 0)`;
+      }
+      el.style.willChange = "transform";
+      el.style.pointerEvents = "none";
+      void el.offsetWidth;
+
+      let timer = 0;
+      const onEnd = (ev: TransitionEvent) => {
+        if (ev.target === el && ev.propertyName === "transform") finish();
+      };
+      const cleanup = () => {
+        el.removeEventListener("transitionend", onEnd);
+        window.clearTimeout(timer);
+        closingCleanup.current = null;
+      };
+      const finish = () => {
+        if (!closingCleanup.current) return;
+        cleanup();
+        onCloseRef.current();
+      };
+
+      closingCleanup.current = cleanup;
+      el.addEventListener("transitionend", onEnd);
+      el.style.transition = "transform 160ms cubic-bezier(0.22, 1, 0.36, 1)";
+      el.style.transform = "translate3d(100%, 0, 0)";
+      timer = window.setTimeout(finish, 180);
+    },
+    [clearEdgeSpring],
+  );
+
   useEffect(() => {
-    if (!infoOpen) return;
+    if (!infoOpen || closingOut.current) return;
     cleanupPointer.current?.();
     edge.current = null;
     resetEdgeTransform(true);
@@ -215,8 +261,8 @@ export default function Detail({
     };
 
     const onTouchStart = (e: TouchEvent) => {
-      if (infoOpenRef.current || e.touches.length !== 1) {
-        if (edge.current?.mode === "touch") {
+      if (closingOut.current || infoOpenRef.current || e.touches.length !== 1) {
+        if (!closingOut.current && edge.current?.mode === "touch") {
           edge.current = null;
           resetEdgeTransform(false);
         }
@@ -247,9 +293,9 @@ export default function Detail({
     const onTouchMove = (e: TouchEvent) => {
       const s = edge.current;
       if (!s || s.mode !== "touch") return;
-      if (e.touches.length !== 1 || infoOpenRef.current) {
+      if (closingOut.current || e.touches.length !== 1 || infoOpenRef.current) {
         edge.current = null;
-        resetEdgeTransform(false);
+        if (!closingOut.current) resetEdgeTransform(false);
         return;
       }
       const t = findTouch(e.touches, s.id);
@@ -295,7 +341,7 @@ export default function Detail({
 
       if (shouldCommitEdgeBack(dx, dy, performance.now() - s.startTime, s.lock)) {
         armSuppressBackClick();
-        onCloseRef.current();
+        commitEdgeClose(dx);
         return;
       }
 
@@ -323,7 +369,7 @@ export default function Detail({
       if (!s || s.mode !== "touch") return;
       if (!findTouch(e.changedTouches, s.id)) return;
       edge.current = null;
-      resetEdgeTransform(false);
+      if (!closingOut.current) resetEdgeTransform(false);
     };
 
     el.addEventListener("touchstart", onTouchStart, { passive: false, capture: true });
@@ -336,10 +382,11 @@ export default function Detail({
       el.removeEventListener("touchend", onTouchEnd, { capture: true });
       el.removeEventListener("touchcancel", onTouchCancel, { capture: true });
       cleanupPointer.current?.();
+      closingCleanup.current?.();
       clearEdgeSpring();
       window.clearTimeout(suppressClickTimer.current);
     };
-  }, [armSuppressBackClick, clearEdgeSpring, resetEdgeTransform]);
+  }, [armSuppressBackClick, clearEdgeSpring, commitEdgeClose, resetEdgeTransform]);
 
   useEffect(() => {
     let alive = true;
@@ -436,7 +483,7 @@ export default function Detail({
       aria-label={item.title}
       aria-hidden={infoOpen || undefined}
       onPointerDownCapture={(e) => {
-        if (e.pointerType === "touch" || infoOpen) return;
+        if (e.pointerType === "touch" || infoOpen || closingOut.current) return;
         if (e.pointerType === "mouse" && e.button !== 0) return;
         suppressBackClick.current = false;
         if (!isEdgeBackStart(e.clientX)) return;
@@ -492,7 +539,7 @@ export default function Detail({
           const dy = ev.clientY - s.y;
           if (shouldCommitEdgeBack(dx, dy, performance.now() - s.startTime, s.lock)) {
             armSuppressBackClick();
-            onCloseRef.current();
+            commitEdgeClose(dx);
             return;
           }
           resetEdgeTransform(false);
@@ -503,7 +550,7 @@ export default function Detail({
           if (!s || s.mode !== "pointer" || s.id !== ev.pointerId) return;
           cleanupPointer.current?.();
           edge.current = null;
-          resetEdgeTransform(false);
+          if (!closingOut.current) resetEdgeTransform(false);
         };
 
         window.addEventListener("pointermove", onMove, { passive: true });
