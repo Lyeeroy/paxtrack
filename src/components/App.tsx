@@ -373,15 +373,16 @@ export default function App() {
     window.clearTimeout(backTimer.current);
     backTimer.current = undefined;
   }, []);
-  const popOneHistoryEntry = useCallback(() => {
-    if (backPending.current) return;
+  const popHistorySteps = useCallback((steps: number) => {
+    if (steps <= 0 || backPending.current) return;
     backPending.current = true;
     window.clearTimeout(backTimer.current);
     backTimer.current = window.setTimeout(() => {
       backPending.current = false;
       backTimer.current = undefined;
     }, 250);
-    window.history.back();
+    if (steps === 1) window.history.back();
+    else window.history.go(-steps);
   }, []);
   const open = useCallback(
     (id: string, preview?: Item) => {
@@ -406,20 +407,31 @@ export default function App() {
     // Close the sheet on this tick: waiting for `popstate` to flip `open` can
     // let Base UI settle the sheet back before its exit animation runs.
     setInfoOpen(false);
-    if (window.history.state?.info) popOneHistoryEntry();
-  }, [popOneHistoryEntry]);
-  const close = useCallback(() => {
-    if (infoOpen) {
-      closeInfo();
-      return;
-    }
-    if (detailId) discardPreview(detailId);
-    // Clear detail state on this tick (matching closeInfo) so exiting does not
-    // stall waiting for `history.back()` -> `popstate`.
-    setDetailId(null);
-    setPreviewItem(null);
-    if (window.history.state?.detail) popOneHistoryEntry();
-  }, [detailId, infoOpen, closeInfo, popOneHistoryEntry]);
+    if (window.history.state?.info) popHistorySteps(1);
+  }, [popHistorySteps]);
+  const close = useCallback(
+    (dismissAll = false) => {
+      if (infoOpen && !dismissAll) {
+        closeInfo();
+        return;
+      }
+      if (detailId) discardPreview(detailId);
+      // Clear detail state on this tick (matching closeInfo) so exiting does not
+      // stall waiting for `history.back()` -> `popstate`.
+      setInfoOpen(false);
+      setDetailId(null);
+      setPreviewItem(null);
+      const steps = window.history.state?.info
+        ? window.history.state?.detail
+          ? 2
+          : 1
+        : window.history.state?.detail
+          ? 1
+          : 0;
+      if (steps > 0) popHistorySteps(steps);
+    },
+    [detailId, infoOpen, closeInfo, popHistorySteps],
+  );
   // Tapping the active status removes the title but keeps the detail open as an
   // untracked preview, so another status can add it back without leaving here.
   const untrack = useCallback((item: Item) => {
@@ -450,7 +462,7 @@ export default function App() {
     // A detail view must close when its item disappears (for example, when it
     // was deleted on another device).
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (detailId && ready && !detail) close();
+    if (detailId && ready && !detail) close(true);
   }, [detailId, detail, ready, close]);
 
   // ---- full-width page pager: the browser owns the fling and the snap
@@ -672,7 +684,8 @@ export default function App() {
           onOpenInfo={openInfo}
           onCloseInfo={closeInfo}
           onOpen={open}
-          onClose={close}
+          onClose={() => close(false)}
+          onEdgeBack={() => close(true)}
           onUntrack={untrack}
         />
       ) : null}

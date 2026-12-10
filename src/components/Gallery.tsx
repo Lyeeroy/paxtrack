@@ -129,6 +129,7 @@ function GalleryLightbox({
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-[55] bg-black/95 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-[-webkit-touch-callout:none]:absolute supports-[-webkit-touch-callout:none]:bottom-auto supports-[-webkit-touch-callout:none]:h-(--app-vh)" />
         <Dialog.Popup
+          data-gallery-lightbox=""
           onKeyDown={(e) => {
             if (e.key === "ArrowLeft") {
               e.preventDefault();
