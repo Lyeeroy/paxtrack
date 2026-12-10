@@ -2,6 +2,7 @@
 
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { initAuth } from "@/lib/auth";
+import { createDetailHistoryController, type DetailInfoPage } from "@/lib/detail-history";
 import { checkNotifications, notificationsEnabled, registerPeriodic } from "@/lib/notify";
 import { refreshStale } from "@/lib/refresh";
 import { snapIndex, snapJump } from "@/lib/snap";
@@ -88,6 +89,7 @@ export default function App() {
   const [detailId, setDetailId] = useState<string | null>(null);
   const [previewItem, setPreviewItem] = useState<Item | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [infoPage, setInfoPageState] = useState<DetailInfoPage>("info");
   const pager = useRef<HTMLDivElement | null>(null);
   const shellRef = useRef<HTMLDivElement | null>(null);
   const libraryScroll = useRef<HTMLDivElement | null>(null);
@@ -552,72 +554,63 @@ export default function App() {
   }, [ready, mounted]);
 
   // ---- detail view lives on the history stack so system back / edge swipe closes it
-  const backPending = useRef(false);
-  const backTimer = useRef<number | undefined>(undefined);
-  const clearBackPending = useCallback(() => {
-    backPending.current = false;
-    window.clearTimeout(backTimer.current);
-    backTimer.current = undefined;
+  const historyCtrlRef = useRef<ReturnType<typeof createDetailHistoryController> | null>(null);
+
+  useEffect(() => {
+    const ctrl = createDetailHistoryController(
+      {
+        getState: () => window.history.state,
+        pushState: (st) => window.history.pushState(st, ""),
+        replaceState: (st) => window.history.replaceState(st, ""),
+        go: (delta) => {
+          if (delta === -1) window.history.back();
+          else if (delta !== 0) window.history.go(delta);
+        },
+      },
+      (snap) => {
+        setDetailId(snap.detailId);
+        setPreviewItem(snap.previewItem);
+        setInfoOpen(snap.infoOpen);
+        setInfoPageState(snap.infoPage);
+      },
+    );
+    historyCtrlRef.current = ctrl;
+    ctrl.init();
+    const onPop = () => ctrl.handlePopState(window.history.state);
+    window.addEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      ctrl.dispose();
+      historyCtrlRef.current = null;
+    };
   }, []);
-  const popHistorySteps = useCallback((steps: number) => {
-    if (steps <= 0 || backPending.current) return;
-    backPending.current = true;
-    window.clearTimeout(backTimer.current);
-    backTimer.current = window.setTimeout(() => {
-      backPending.current = false;
-      backTimer.current = undefined;
-    }, 250);
-    if (steps === 1) window.history.back();
-    else window.history.go(-steps);
+
+  const open = useCallback((id: string, preview?: Item) => {
+    historyCtrlRef.current?.open(id, preview);
   }, []);
-  const open = useCallback(
-    (id: string, preview?: Item) => {
-      clearBackPending();
-      window.history.pushState({ detail: id, preview }, "");
-      setDetailId(id);
-      setPreviewItem(preview ?? null);
-      setInfoOpen(false);
-    },
-    [clearBackPending],
-  );
-  // The info drawer is a history entry too: the first system back closes the
-  // drawer, the second closes the detail view. The Drawer requests dismissal on
-  // the same tick; no parent timer to drift out of sync with the animation.
-  const openInfo = useCallback(() => {
-    if (!detailId || infoOpen) return;
-    clearBackPending();
-    window.history.pushState({ detail: detailId, preview: previewItem, info: true }, "");
-    setInfoOpen(true);
-  }, [clearBackPending, detailId, previewItem, infoOpen]);
+
+  const openInfo = useCallback((page: DetailInfoPage = "info") => {
+    historyCtrlRef.current?.openInfo(page);
+  }, []);
+
+  const onInfoPageChange = useCallback((page: DetailInfoPage) => {
+    historyCtrlRef.current?.setInfoPage(page);
+  }, []);
+
   const closeInfo = useCallback(() => {
-    // Close the sheet on this tick: waiting for `popstate` to flip `open` can
-    // let Base UI settle the sheet back before its exit animation runs.
-    setInfoOpen(false);
-    if (window.history.state?.info) popHistorySteps(1);
-  }, [popHistorySteps]);
+    historyCtrlRef.current?.closeInfo();
+  }, []);
+
   const close = useCallback(
     (dismissAll = false) => {
-      if (infoOpen && !dismissAll) {
-        closeInfo();
-        return;
+      if (detailId && (dismissAll || !infoOpen)) {
+        discardPreview(detailId);
       }
-      if (detailId) discardPreview(detailId);
-      // Clear detail state on this tick (matching closeInfo) so exiting does not
-      // stall waiting for `history.back()` -> `popstate`.
-      setInfoOpen(false);
-      setDetailId(null);
-      setPreviewItem(null);
-      const steps = window.history.state?.info
-        ? window.history.state?.detail
-          ? 2
-          : 1
-        : window.history.state?.detail
-          ? 1
-          : 0;
-      if (steps > 0) popHistorySteps(steps);
+      historyCtrlRef.current?.close(dismissAll);
     },
-    [detailId, infoOpen, closeInfo, popHistorySteps],
+    [detailId, infoOpen],
   );
+
   // Tapping the active status removes the title but keeps the detail open as an
   // untracked preview, so another status can add it back without leaving here.
   const untrack = useCallback((item: Item) => {
@@ -628,26 +621,11 @@ export default function App() {
     showToast(`${item.title} removed`);
     haptic(8);
   }, []);
-  useEffect(() => {
-    const onPop = () => {
-      clearBackPending();
-      const state = window.history.state as { detail?: string; preview?: Item; info?: boolean } | null;
-      setDetailId(state?.detail ?? null);
-      setPreviewItem(state?.preview ?? null);
-      setInfoOpen(!!state?.info);
-    };
-    window.addEventListener("popstate", onPop);
-    return () => {
-      window.removeEventListener("popstate", onPop);
-      clearBackPending();
-    };
-  }, [clearBackPending]);
 
   const detail = detailId ? items.find((i) => i.id === detailId) ?? (previewItem?.id === detailId ? previewItem : undefined) : undefined;
   useEffect(() => {
     // A detail view must close when its item disappears (for example, when it
     // was deleted on another device).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (detailId && ready && !detail) close(true);
   }, [detailId, detail, ready, close]);
 
@@ -866,6 +844,8 @@ export default function App() {
           data={eps[detail.id]}
           items={items}
           infoOpen={infoOpen}
+          initialInfoPage={infoPage}
+          onInfoPageChange={onInfoPageChange}
           onOpenInfo={openInfo}
           onCloseInfo={closeInfo}
           onOpen={open}
@@ -874,7 +854,10 @@ export default function App() {
           onUntrack={untrack}
         />
       ) : null}
-      <Toaster />
+      <Toaster
+        bottomOffset={detail && !infoOpen ? "edge" : "nav"}
+        width="nav"
+      />
     </div>
   );
 }

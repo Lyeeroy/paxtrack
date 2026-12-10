@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { snapIndex, snapJump } from "@/lib/snap";
 import { haptic } from "@/lib/toast";
 import { Badge } from "@/components/ui/badge";
@@ -36,6 +36,7 @@ export default function PagedDrawer<T extends string>({
   description,
   pages,
   page,
+  initialPage,
   onPageChange,
   navLabel,
   pagerLabel,
@@ -51,6 +52,7 @@ export default function PagedDrawer<T extends string>({
   description: string;
   pages: readonly PagedDrawerPage<T>[];
   page: T;
+  initialPage?: T;
   onPageChange: (next: T) => void;
   navLabel: string;
   pagerLabel: string;
@@ -61,19 +63,60 @@ export default function PagedDrawer<T extends string>({
   const pager = useRef<HTMLDivElement | null>(null);
   const jumping = useRef(false);
   const jumpCleanup = useRef<(() => void) | null>(null);
+  const pendingInitialSync = useRef(false);
+  const prevOpenRef = useRef(false);
+  const targetInitialPage = initialPage ?? pages[0].id;
   const { expanded, setExpanded, drawerPopupRef, onFocusCapture, drawerProps } = useDrawerSnap({
     open,
     onClose,
-    onReopen: () => onPageChange(pages[0].id),
+    onReopen: () => onPageChange(targetInitialPage),
   });
 
-  useEffect(() => {
-    if (open) {
+  const syncInitialPage = useCallback(
+    (vp: HTMLDivElement | null) => {
+      if (!vp || !pendingInitialSync.current) return false;
+      const index = pages.findIndex((entry) => entry.id === targetInitialPage);
+      if (index < 0 || vp.clientWidth <= 0) return false;
+      const snapPages = Array.from(vp.querySelectorAll<HTMLElement>("[data-snap-page]"));
+      snapPages.forEach((p) => (p.style.scrollSnapStop = "normal"));
+      vp.scrollLeft = index * vp.clientWidth;
+      snapPages.forEach((p) => (p.style.scrollSnapStop = ""));
+      pendingInitialSync.current = false;
+      return true;
+    },
+    [pages, targetInitialPage],
+  );
+
+  const setPagerRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      pager.current = node;
+      if (node && pendingInitialSync.current && !syncInitialPage(node)) {
+        requestAnimationFrame(() => syncInitialPage(pager.current));
+      }
+    },
+    [syncInitialPage],
+  );
+
+  useLayoutEffect(() => {
+    const justOpened = open && !prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (justOpened) {
       jumpCleanup.current?.();
       jumpCleanup.current = null;
       jumping.current = false;
-      if (pager.current) pager.current.scrollLeft = 0;
+      pendingInitialSync.current = true;
     }
+    if (!open) {
+      pendingInitialSync.current = false;
+      jumpCleanup.current?.();
+      jumpCleanup.current = null;
+      jumping.current = false;
+      return;
+    }
+    syncInitialPage(pager.current);
+  }, [open, syncInitialPage]);
+
+  useEffect(() => {
     return () => {
       jumpCleanup.current?.();
       jumpCleanup.current = null;
@@ -82,7 +125,7 @@ export default function PagedDrawer<T extends string>({
   }, [open]);
 
   useEffect(() => {
-    if (!open || jumping.current) return;
+    if (!open || jumping.current || pendingInitialSync.current) return;
     const vp = pager.current;
     const index = pages.findIndex((entry) => entry.id === page);
     if (!vp || index < 0 || vp.clientWidth <= 0) return;
@@ -100,7 +143,7 @@ export default function PagedDrawer<T extends string>({
 
   const onScroll = () => {
     const vp = pager.current;
-    if (!vp || jumping.current || vp.clientWidth <= 0) return;
+    if (!vp || jumping.current || pendingInitialSync.current || vp.clientWidth <= 0) return;
     const index = snapIndex(vp, pages.length);
     const next = pages[index]?.id;
     if (next && next !== page) onPageChange(next);
@@ -171,7 +214,7 @@ export default function PagedDrawer<T extends string>({
         </div>
 
         <div
-          ref={pager}
+          ref={setPagerRef}
           className="no-scrollbar flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
           style={{ touchAction: "pan-x pan-y" }}
           onScroll={onScroll}

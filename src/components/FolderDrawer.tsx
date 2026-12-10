@@ -326,7 +326,7 @@ export default function FolderDrawer({
                   ? isReordering
                     ? "Move folders to change pill order"
                     : "Tap a folder to rename · swipe left to remove"
-                  : "Organize the media into folders."}
+                  : "Organize the media into folders"}
               </DrawerDescription>
             </div>
             <Button

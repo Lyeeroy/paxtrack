@@ -11,7 +11,6 @@ export function showToast(msg: string, undo?: () => void) {
     actionProps: undo
       ? {
           children: "Undo",
-          className: "h-9 shrink-0 rounded-full px-3 text-[13px] font-medium text-accent",
           onClick: () => {
             undo();
             dismissToast();

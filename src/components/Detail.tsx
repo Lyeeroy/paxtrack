@@ -1,23 +1,26 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, memo, type CSSProperties, type Ref } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { quickWatch } from "@/lib/actions";
 import { flatEps, formatEp, relDay, seasonStatsFor, statsFor, todayStr, type Ep } from "@/lib/episodes";
 import { useFolders } from "@/lib/folders";
+import { cachedPosterPalette, loadPosterPalette, type PosterPalette } from "@/lib/poster-color";
 import { cachedInfo, loadInfo, type TitleInfo, refreshItem } from "@/lib/refresh";
 import { STATUS_OPTIONS } from "@/lib/status";
 import { markUpTo, removeItem, setItemFolder, setSeason, setStatus, toggleEpisode, unmarkFrom } from "@/lib/store";
 import { SWIPE_LOCK_X, isEdgeBackStart, shouldCommitEdgeBack, type SwipeLock } from "@/lib/swipe";
+import { copyText } from "@/lib/clipboard";
 import { haptic, showToast } from "@/lib/toast";
 import type { EpData, Item } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import InfoDrawer from "./InfoDrawer";
+import { Skeleton } from "@/components/ui/skeleton";
+import InfoDrawer, { type InfoDrawerPage } from "./InfoDrawer";
 import PullDownToOpen from "./PullDownToOpen";
 import { useTapAgain } from "./useTapAgain";
-import { IconArrowDown, IconBack, IconCheck, IconInfo, Poster, Progress, SectionHeading, SwipeRow, TypeTag } from "./ui";
+import { IconArrowDown, IconBack, IconCheck, IconInfo, IconTrash, Poster, Progress, SectionHeading, SwipeRow, TypeTag } from "./ui";
 
 type EdgeDrag = {
   mode: "touch" | "pointer";
@@ -104,11 +107,47 @@ const EpRow = memo(function EpRow({
   );
 });
 
+const EPISODE_SKELETON_WIDTHS = ["w-44", "w-56", "w-40", "w-52", "w-48", "w-36"] as const;
+
+function DetailEpisodesSkeleton() {
+  return (
+    <div aria-hidden="true">
+      <div className="no-scrollbar mt-5 flex gap-1.5 overflow-hidden px-4">
+        <Skeleton className="h-9 w-24 shrink-0 rounded-full bg-surface" />
+        <Skeleton className="h-9 w-24 shrink-0 rounded-full bg-surface" />
+        <Skeleton className="h-9 w-24 shrink-0 rounded-full bg-surface" />
+      </div>
+      <div className="mt-2">
+        <div className="flex items-center justify-between gap-2 px-4 pb-2 pt-3">
+          <Skeleton className="h-3.5 w-12 rounded bg-surface" />
+          <Skeleton className="h-3.5 w-20 rounded bg-surface" />
+        </div>
+        <ul>
+          {EPISODE_SKELETON_WIDTHS.map((widthClass, i) => (
+            <li key={i} className="flex min-h-[52px] items-center gap-3 border-b border-line/60 px-4 py-2">
+              <div className="w-8 shrink-0">
+                <Skeleton className="mx-auto h-3 w-4 rounded bg-surface" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <Skeleton className={cn("h-3.5 max-w-[75%] rounded bg-surface", widthClass)} />
+                <Skeleton className="h-2.5 w-20 rounded bg-surface" />
+              </div>
+              <Skeleton className="h-6 w-6 shrink-0 rounded-full bg-surface" />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 export default function Detail({
   item,
   data,
   items,
   infoOpen,
+  initialInfoPage = "info",
+  onInfoPageChange,
   onOpenInfo,
   onCloseInfo,
   onOpen,
@@ -120,7 +159,9 @@ export default function Detail({
   data: EpData | undefined;
   items: Item[];
   infoOpen: boolean;
-  onOpenInfo: () => void;
+  initialInfoPage?: InfoDrawerPage;
+  onInfoPageChange?: (page: InfoDrawerPage) => void;
+  onOpenInfo: (page?: InfoDrawerPage) => void;
   onCloseInfo: () => void;
   onOpen: (id: string, preview?: Item) => void;
   onClose: () => void;
@@ -133,6 +174,14 @@ export default function Detail({
   const { armed: confirmUntrack, arm: armUntrack, disarm: disarmUntrack } = useTapAgain<boolean>();
   const [info, setInfo] = useState<TitleInfo | null>(() => cachedInfo(item.id));
   const [infoResolved, setInfoResolved] = useState(() => !!info);
+  const [episodesResolved, setEpisodesResolved] = useState(
+    () => !(item.type === "tv" && !data) || (typeof navigator !== "undefined" && !navigator.onLine),
+  );
+  const [loadedPalette, setLoadedPalette] = useState<{ path: string; palette: PosterPalette | null } | null>(null);
+  const palette = item.poster
+    ? (cachedPosterPalette(item.poster) ?? (loadedPalette?.path === item.poster ? loadedPalette.palette : null))
+    : null;
+  const [infoInitialPage, setInfoInitialPage] = useState<InfoDrawerPage>(initialInfoPage);
   const edge = useRef<EdgeDrag | null>(null);
   const edgeSpringTimer = useRef<number | undefined>(undefined);
   const closingOut = useRef(false);
@@ -146,6 +195,7 @@ export default function Detail({
   const onCloseInfoRef = useRef(onCloseInfo);
   const infoOpenRef = useRef(infoOpen);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const headerRef = useRef<HTMLDivElement | null>(null);
   const seasonStripRef = useRef<HTMLDivElement | null>(null);
   const seasonTabRefs = useRef(new Map<number, HTMLButtonElement | null>());
   const didCenterSeasonRef = useRef(false);
@@ -153,7 +203,8 @@ export default function Detail({
   const today = todayStr();
   const reduce = useReducedMotion() ?? false;
   const folders = useFolders();
-  const showFolders = folders.length > 0 && !item.preview && !item.deleted;
+  const inLibrary = !item.preview && !item.deleted;
+  const showFolders = folders.length > 0 && inLibrary;
 
   useEffect(() => {
     onEdgeBackRef.current = onEdgeBack ?? onClose;
@@ -183,16 +234,22 @@ export default function Detail({
       const { popup, overlay } = getDrawerElements();
       const reduced = immediate || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const hasAnyTransform =
-        !!el?.style.transform || !!popup?.style.translate || !!overlay?.style.opacity;
+        !!el?.style.transform ||
+        !!el?.style.opacity ||
+        !!popup?.style.translate ||
+        !!popup?.style.opacity ||
+        !!overlay?.style.opacity;
       if (reduced || !hasAnyTransform) {
         if (el) {
           el.style.transition = "";
           el.style.transform = "";
+          el.style.opacity = "";
           el.style.willChange = "";
         }
         if (popup) {
           popup.style.transition = "";
           popup.style.translate = "";
+          popup.style.opacity = "";
         }
         if (overlay) {
           overlay.style.transition = "";
@@ -200,13 +257,15 @@ export default function Detail({
         }
         return;
       }
-      if (el && el.style.transform) {
-        el.style.transition = "transform 160ms ease-out";
+      if (el && (el.style.transform || el.style.opacity)) {
+        el.style.transition = "transform 160ms ease-out, opacity 160ms ease-out";
         el.style.transform = "translate3d(0, 0, 0)";
+        el.style.opacity = "1";
       }
-      if (popup && popup.style.translate) {
-        popup.style.transition = "translate 160ms ease-out";
+      if (popup && (popup.style.translate || popup.style.opacity)) {
+        popup.style.transition = "translate 160ms ease-out, opacity 160ms ease-out";
         popup.style.translate = "0px 0";
+        popup.style.opacity = "1";
       }
       if (overlay && overlay.style.opacity) {
         overlay.style.transition = "opacity 160ms ease-out";
@@ -217,11 +276,13 @@ export default function Detail({
         if (el) {
           el.style.transition = "";
           el.style.transform = "";
+          el.style.opacity = "";
           el.style.willChange = "";
         }
         if (popup) {
           popup.style.transition = "";
           popup.style.translate = "";
+          popup.style.opacity = "";
         }
         if (overlay) {
           overlay.style.transition = "";
@@ -254,13 +315,19 @@ export default function Detail({
       clearEdgeSpring();
       const { popup, overlay } = getDrawerElements();
       const startX = Math.max(0, currentDx);
+      const width = el.clientWidth || window.innerWidth || 360;
+      const startOpacity = String(Math.max(0, 1 - startX / width));
       if (!el.style.transform) {
         el.style.transform = `translate3d(${startX}px, 0, 0)`;
       }
-      el.style.willChange = "transform";
+      if (!el.style.opacity) {
+        el.style.opacity = startOpacity;
+      }
+      el.style.willChange = "transform, opacity";
       el.style.pointerEvents = "none";
       if (infoOpenRef.current && popup) {
         if (!popup.style.translate) popup.style.translate = `${startX}px 0`;
+        if (!popup.style.opacity) popup.style.opacity = startOpacity;
         popup.style.pointerEvents = "none";
       }
       if (infoOpenRef.current && overlay) {
@@ -285,11 +352,13 @@ export default function Detail({
 
       closingCleanup.current = cleanup;
       el.addEventListener("transitionend", onEnd);
-      el.style.transition = "transform 160ms cubic-bezier(0.22, 1, 0.36, 1)";
+      el.style.transition = "transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease-out";
       el.style.transform = "translate3d(100%, 0, 0)";
+      el.style.opacity = "0";
       if (infoOpenRef.current && popup) {
-        popup.style.transition = "translate 160ms cubic-bezier(0.22, 1, 0.36, 1)";
+        popup.style.transition = "translate 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease-out";
         popup.style.translate = "100% 0";
+        popup.style.opacity = "0";
       }
       if (infoOpenRef.current && overlay) {
         overlay.style.transition = "opacity 160ms ease-out";
@@ -319,12 +388,16 @@ export default function Detail({
       !!document.querySelector("[data-gallery-lightbox]");
 
     const applyHorizontalDrag = (shown: number) => {
+      const width = el.clientWidth || window.innerWidth || 360;
+      const opacity = String(Math.max(0, 1 - shown / width));
       el.style.transform = `translate3d(${shown}px, 0, 0)`;
+      el.style.opacity = opacity;
       if (infoOpenRef.current) {
         const { popup, overlay } = getDrawerElements();
         if (popup) {
           popup.style.transition = "none";
           popup.style.translate = `${shown}px 0`;
+          popup.style.opacity = opacity;
         }
         if (overlay) {
           overlay.style.transition = "none";
@@ -384,7 +457,7 @@ export default function Detail({
         if (dx > SWIPE_LOCK_X && dx > Math.abs(dy)) {
           s.lock = 1;
           el.style.transition = "none";
-          el.style.willChange = "transform";
+          el.style.willChange = "transform, opacity";
         } else if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
           s.lock = 2;
         }
@@ -482,7 +555,7 @@ export default function Detail({
           if (dx > SWIPE_LOCK_X && dx > Math.abs(dy)) {
             s.lock = 1;
             el.style.transition = "none";
-            el.style.willChange = "transform";
+            el.style.willChange = "transform, opacity";
           } else if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
             s.lock = 2;
           }
@@ -592,14 +665,18 @@ export default function Detail({
     const missingDates = item.releaseDate === undefined || (item.type === "tv" && item.lastAirDate === undefined);
     const stale = !item.refreshedAt || Date.now() - item.refreshedAt > 3600_000 || missingDates || !item.tvStatus;
     if ((item.type === "tv" && !data) || stale) {
-      void refreshItem(item).then(() => {
-        if (!alive) return;
-        const c = cachedInfo(item.id);
-        if (c) {
-          setInfo(c);
-          setInfoResolved(true);
-        }
-      });
+      void refreshItem(item)
+        .then(() => {
+          if (!alive) return;
+          const c = cachedInfo(item.id);
+          if (c) {
+            setInfo(c);
+            setInfoResolved(true);
+          }
+        })
+        .finally(() => {
+          if (alive) setEpisodesResolved(true);
+        });
     }
     return () => {
       alive = false;
@@ -620,9 +697,42 @@ export default function Detail({
     };
   }, [infoOpen, info, item]);
 
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    const header = headerRef.current;
+    if (!scroller || !header) return;
+    const syncHeaderBg = () => {
+      const alpha = Math.min(0.92, Math.max(0, (scroller.scrollTop - 16) / 80) * 0.92);
+      header.style.backgroundColor = alpha > 0.01 ? `rgba(0, 0, 0, ${alpha.toFixed(3)})` : "transparent";
+    };
+    syncHeaderBg();
+    scroller.addEventListener("scroll", syncHeaderBg, { passive: true });
+    return () => scroller.removeEventListener("scroll", syncHeaderBg);
+  }, []);
+
+  useEffect(() => {
+    const path = item.poster;
+    if (!path || cachedPosterPalette(path) !== undefined) return;
+    let alive = true;
+    void loadPosterPalette(path).then((next) => {
+      if (alive) setLoadedPalette({ path, palette: next });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [item.poster]);
+
+  const openInfoPage = useCallback(
+    (page: InfoDrawerPage = "info") => {
+      setInfoInitialPage(page);
+      onOpenInfo(page);
+    },
+    [onOpenInfo],
+  );
+
   const openInfoFromPull = useCallback(async () => {
-    onOpenInfo();
-  }, [onOpenInfo]);
+    openInfoPage("info");
+  }, [openInfoPage]);
 
   const st = useMemo(() => statsFor(item, data, today), [item, data, today]);
   const eps = useMemo(() => flatEps(data), [data]);
@@ -666,12 +776,22 @@ export default function Detail({
   const lastE = list.length ? list[list.length - 1].e : 0;
   const linkEpisode = st.next?.e ?? list.find((e) => !item.watched[e.key])?.e ?? Math.min(lastWatchedE + 1 || 1, lastE || 1);
 
+  const loadingEpisodes = item.type === "tv" && !data && !episodesResolved;
   const releaseDate = info?.releaseDate ?? item.releaseDate ?? null;
   const tvStatus = info?.status ?? item.tvStatus ?? null;
   const meta = [
     item.type === "movie" ? (releaseDate ? releaseDate.slice(0, 4) : "") : st.total ? `${st.total} episodes` : "",
     tvStatus ?? "",
   ].filter(Boolean);
+
+  const gradientStyle = useMemo<CSSProperties | undefined>(() => {
+    if (!palette) return undefined;
+    const [r, g, b] = palette.primary;
+    return {
+      height: "calc(env(safe-area-inset-top) + 380px)",
+      backgroundImage: `linear-gradient(to bottom, rgb(${r}, ${g}, ${b}) 0%, rgba(${r}, ${g}, ${b}, 0.94) 18%, rgba(${r}, ${g}, ${b}, 0.62) 45%, rgba(${r}, ${g}, ${b}, 0.24) 72%, rgba(0, 0, 0, 0) 100%)`,
+    };
+  }, [palette]);
 
   return (
     <div
@@ -683,6 +803,7 @@ export default function Detail({
       aria-hidden={infoOpen || undefined}
     >
       <PullDownToOpen
+        className="relative min-h-full"
         canLoad={!infoOpen}
         onLoad={openInfoFromPull}
         resetKey={infoOpen ? "open" : "closed"}
@@ -690,8 +811,19 @@ export default function Detail({
         actionLabel="open details"
         busyLabel="Opening details"
       >
-        <div className="mx-auto w-full min-w-0 max-w-xl pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+32px)]">
-          <div className="sticky top-0 z-10 flex items-center bg-black/90 px-2 pt-[calc(env(safe-area-inset-top)+19px)]">
+        <div
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute inset-x-0 top-0 z-0 transition-opacity duration-300 ease-out motion-reduce:transition-none",
+            palette ? "opacity-100" : "opacity-0",
+          )}
+          style={gradientStyle}
+        />
+        <div className="relative z-[1] mx-auto w-full min-w-0 max-w-xl pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+32px)]">
+          <div
+            ref={headerRef}
+            className="sticky top-0 z-10 flex items-center px-2 pt-[calc(env(safe-area-inset-top)+19px)]"
+          >
             <Button
               variant="ghost"
               onClick={onClose}
@@ -700,32 +832,62 @@ export default function Detail({
             >
               <IconBack className="size-6" data-icon="inline-start" />
             </Button>
-            <p className="min-w-0 flex-1 truncate pr-2 text-sm text-dim">{item.title}</p>
-            <Button
-              variant="ghost"
-              type="button"
-              onClick={onOpenInfo}
-              aria-haspopup="dialog"
-              aria-expanded={infoOpen}
-              aria-label={`Info for ${item.title}`}
-              className={cn(
-                flatButton,
-                "flex h-12 w-12 shrink-0 items-center justify-center rounded-full active:scale-95 active:bg-surface aria-expanded:bg-transparent dark:hover:bg-transparent",
-                infoOpen ? "text-accent hover:text-accent aria-expanded:text-accent" : "text-dim hover:text-fg",
-              )}
-            >
-              <IconInfo className="size-5" />
-            </Button>
+            <p className={cn("min-w-0 flex-1 truncate pr-2 text-sm", palette ? "text-fg/80" : "text-dim")}>{item.title}</p>
+            <div className="flex shrink-0 items-center">
+              {inLibrary ? (
+                <Button
+                  variant="ghost"
+                  type="button"
+                  onClick={() => {
+                    if (!inLibrary) return;
+                    disarmRemove();
+                    disarmUntrack();
+                    onUntrack(item);
+                  }}
+                  aria-label={`Remove ${item.title} from library`}
+                  className={cn(
+                    flatButton,
+                    "flex h-12 w-12 shrink-0 items-center justify-center rounded-full hover:text-danger active:scale-95 active:bg-surface active:text-danger dark:hover:bg-transparent",
+                    palette ? "text-fg/75" : "text-dim",
+                  )}
+                >
+                  <IconTrash className="size-5" />
+                </Button>
+              ) : null}
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={() => openInfoPage("info")}
+                aria-haspopup="dialog"
+                aria-expanded={infoOpen}
+                aria-label={`Info for ${item.title}`}
+                className={cn(
+                  flatButton,
+                  "flex h-12 w-12 shrink-0 items-center justify-center rounded-full active:scale-95 active:bg-surface aria-expanded:bg-transparent dark:hover:bg-transparent",
+                  infoOpen
+                    ? "text-accent hover:text-accent aria-expanded:text-accent"
+                    : palette
+                      ? "text-fg/75 hover:text-fg"
+                      : "text-dim hover:text-fg",
+                )}
+              >
+                <IconInfo className="size-5" />
+              </Button>
+            </div>
           </div>
   
           <div className="flex min-w-0 gap-4 px-4 pt-2">
             <Button
               variant="ghost"
-              onClick={onOpenInfo}
+              onClick={() => openInfoPage("gallery")}
               aria-haspopup="dialog"
               aria-expanded={infoOpen}
-              aria-label={`Details for ${item.title}`}
-              className={cn(flatButton, "h-auto shrink-0 rounded-md aria-expanded:bg-transparent aria-expanded:text-inherit active:opacity-80")}
+              aria-label={`Gallery for ${item.title}`}
+              className={cn(
+                flatButton,
+                "h-auto shrink-0 self-start rounded-md aria-expanded:bg-transparent aria-expanded:text-inherit active:opacity-80",
+                palette ? "shadow-[0_14px_34px_rgba(0,0,0,0.6)]" : "",
+              )}
             >
               <Poster path={item.poster} title={item.title} w={80} h={120} />
             </Button>
@@ -733,32 +895,38 @@ export default function Detail({
               <h1 className="min-w-0 text-xl font-semibold leading-tight">
                 <Button
                   variant="ghost"
-                  onClick={onOpenInfo}
-                  aria-haspopup="dialog"
-                  aria-expanded={infoOpen}
+                  onClick={() => void copyText(item.title, "Title copied", "Could not copy title")}
+                  aria-label={`Copy title: ${item.title}`}
                   className={cn(
                     flatButton,
-                    "inline-block h-auto max-w-full whitespace-normal break-words rounded-none text-left text-xl font-semibold leading-tight aria-expanded:bg-transparent aria-expanded:text-inherit active:opacity-80",
+                    "inline-block h-auto max-w-full whitespace-normal break-words rounded-none text-left text-xl font-semibold leading-tight active:opacity-80",
                   )}
                 >
                   {item.title}
                 </Button>
               </h1>
-              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 text-xs text-dim">
+              <div className={cn("mt-1.5 flex flex-wrap items-center gap-x-2 text-xs", palette ? "text-fg/75" : "text-dim")}>
                 <TypeTag anime={item.anime} type={item.type} />
-                {meta.map((m) => (
-                  <Badge
-                    key={m}
-                    variant="ghost"
-                    className="inline h-auto w-auto overflow-visible rounded-none border-0 bg-transparent p-0 text-xs font-normal text-dim transition-none hover:bg-transparent hover:text-dim"
-                  >
-                    · {m}
-                  </Badge>
-                ))}
+                {meta.length ? (
+                  meta.map((m) => (
+                    <Badge
+                      key={m}
+                      variant="ghost"
+                      className={cn(
+                        "inline h-auto w-auto overflow-visible rounded-none border-0 bg-transparent p-0 text-xs font-normal transition-none hover:bg-transparent",
+                        palette ? "text-fg/75 hover:text-fg/75" : "text-dim hover:text-dim",
+                      )}
+                    >
+                      · {m}
+                    </Badge>
+                  ))
+                ) : loadingEpisodes ? (
+                  <Skeleton aria-hidden="true" className={cn("h-3.5 w-28 rounded", palette ? "bg-white/15" : "bg-surface")} />
+                ) : null}
               </div>
-              <p className="mt-1 text-[11px] text-faint">Tap for details · drag up to expand</p>
+              <p className={cn("mt-1 text-[11px]", palette ? "text-fg/60" : "text-faint")}>Tap title to copy · poster for gallery</p>
               <div className="mt-4">
-                <div className="mb-1.5 flex justify-between gap-2 text-xs text-dim">
+                <div className={cn("mb-1.5 flex justify-between gap-2 text-xs", palette ? "text-fg/75" : "text-dim")}>
                   <span className="truncate tabular-nums">
                     {item.type === "movie"
                       ? item.watched.m
@@ -773,7 +941,7 @@ export default function Detail({
             </div>
           </div>
   
-          <div role="radiogroup" aria-label="Status" className="mt-5 grid grid-cols-4 gap-1 px-4">
+          <div role="radiogroup" aria-label="Status" className="mt-5 grid grid-cols-4 gap-1.5 px-4">
             {STATUS_OPTIONS.map((s) => {
               const active = !item.preview && item.status === s.id;
               const armed = active && confirmUntrack;
@@ -791,9 +959,14 @@ export default function Detail({
                     if (active) onUntrack(item);
                     else setStatus(item.id, s.id);
                   }}
-                  className={`h-10 rounded-lg text-[13px] ${
-                    armed ? "bg-danger/15 text-danger" : active ? "bg-fg font-medium text-black" : "bg-surface text-dim active:bg-raised"
-                  }`}
+                  className={cn(
+                    "h-10 rounded-xl border text-[13px] backdrop-blur-md transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98]",
+                    armed
+                      ? "border-danger/35 bg-danger/20 font-medium text-danger active:bg-danger/25"
+                      : active
+                        ? "border-white/30 bg-white/[0.22] font-semibold text-white shadow-[0_4px_14px_rgba(0,0,0,0.3)] active:bg-white/[0.28]"
+                        : "border-white/[0.1] bg-white/[0.07] text-fg/80 active:bg-white/[0.14]",
+                  )}
                 >
                   {armed ? "Tap again" : s.label}
                 </button>
@@ -863,6 +1036,11 @@ export default function Detail({
               >
                 {item.watched.m ? "Watched · tap to undo" : "Mark as watched"}
               </Button>
+            ) : loadingEpisodes ? (
+              <div aria-busy="true" className="w-full">
+                <p role="status" className="sr-only">Loading episodes…</p>
+                <Skeleton aria-hidden="true" className="h-12 w-full rounded-xl bg-surface" />
+              </div>
             ) : (
               <Button
                 variant="ghost"
@@ -874,7 +1052,7 @@ export default function Detail({
                 )}
               >
                 {!data
-                  ? "Loading episodes…"
+                  ? "No episodes available"
                   : st.next
                     ? `Watch ${formatEp(st.next)}`
                     : st.upcoming?.air
@@ -929,7 +1107,7 @@ export default function Detail({
                     <SectionHeading className="shrink-0 font-normal tabular-nums">
                       {watchedInSeason} / {list.length}
                     </SectionHeading>
-                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    <div className="flex flex-wrap items-center justify-end gap-1">
                       {!hideWatched && nextInSeason && nextIndex >= 4 ? (
                         <Button
                           variant="ghost"
@@ -938,7 +1116,7 @@ export default function Detail({
                           aria-label={`Jump to next episode ${formatEp(nextInSeason)}`}
                           className={cn(
                             flatButton,
-                            "h-9 shrink-0 gap-1 whitespace-nowrap rounded-full bg-surface px-3 text-xs text-accent hover:bg-surface hover:text-accent active:bg-raised",
+                            "h-9 shrink-0 gap-1 whitespace-nowrap rounded-full px-2.5 text-xs text-accent hover:text-accent active:bg-surface",
                           )}
                         >
                           <span className="tabular-nums">E{nextInSeason.e}</span>
@@ -956,10 +1134,10 @@ export default function Detail({
                           }}
                           className={cn(
                             flatButton,
-                            "h-9 shrink-0 whitespace-nowrap rounded-full px-3 text-xs active:scale-95",
+                            "h-9 shrink-0 whitespace-nowrap rounded-full px-2.5 text-xs active:bg-surface",
                             hideWatched
-                              ? "bg-fg font-medium text-black hover:bg-fg hover:text-black"
-                              : "bg-surface text-dim hover:bg-surface hover:text-fg active:bg-raised",
+                              ? "font-medium text-accent hover:text-accent"
+                              : "text-dim hover:text-fg",
                           )}
                         >
                           Hide watched
@@ -969,7 +1147,7 @@ export default function Detail({
                         variant="ghost"
                         type="button"
                         onClick={() => setSeason(item.id, current, !seasonDone)}
-                        className={cn(flatButton, "h-9 shrink-0 whitespace-nowrap rounded-full px-3 text-xs text-accent hover:text-accent active:bg-surface")}
+                        className={cn(flatButton, "h-9 shrink-0 whitespace-nowrap rounded-full px-2.5 text-xs text-accent hover:text-accent active:bg-surface")}
                       >
                         {seasonDone ? "Clear season" : "Mark season"}
                       </Button>
@@ -1009,6 +1187,8 @@ export default function Detail({
                     </div>
                   )}
                 </div>
+              ) : loadingEpisodes ? (
+                <DetailEpisodesSkeleton />
               ) : data ? (
                 <p className="px-6 py-10 text-center text-sm text-dim">No episode data yet.</p>
               ) : (
@@ -1050,6 +1230,8 @@ export default function Detail({
         info={info}
         infoResolved={infoResolved}
         open={infoOpen}
+        initialPage={infoInitialPage}
+        onPageChange={onInfoPageChange}
         onClose={onCloseInfo}
         onOpenTitle={onOpen}
         season={linkSeason}

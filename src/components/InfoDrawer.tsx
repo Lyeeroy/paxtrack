@@ -28,6 +28,7 @@ import {
   type CustomLinkExportFormat,
   type LinkContext,
 } from "@/lib/links";
+import { copyText } from "@/lib/clipboard";
 import type { TitleInfo } from "@/lib/refresh";
 import { haptic, showToast } from "@/lib/toast";
 import { byId, itemId, type Item } from "@/lib/types";
@@ -58,7 +59,8 @@ const EXPORT_FORMATS: readonly FilterOption<CustomLinkExportFormat>[] = [
   { value: "json", label: "JSON" },
 ];
 
-type Page = "info" | "cast" | "gallery" | "similar" | "links";
+export type InfoDrawerPage = "info" | "cast" | "gallery" | "similar" | "links";
+type Page = InfoDrawerPage;
 
 const PAGES: readonly PagedDrawerPage<Page>[] = [
   { id: "info", label: "Info", panelLabel: "Info & streaming", Icon: IconInfo },
@@ -942,6 +944,8 @@ export default function InfoDrawer({
   info,
   infoResolved,
   open,
+  initialPage = "info",
+  onPageChange,
   onClose,
   onOpenTitle,
   season,
@@ -952,12 +956,14 @@ export default function InfoDrawer({
   info: TitleInfo | null;
   infoResolved: boolean;
   open: boolean;
+  initialPage?: Page;
+  onPageChange?: (page: Page) => void;
   onClose: () => void;
   onOpenTitle: (id: string, preview?: Item) => void;
   season: number;
   episode: number;
 }) {
-  const [page, setPage] = useState<Page>("info");
+  const [page, setPage] = useState<Page>(initialPage);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [linkName, setLinkName] = useState("");
   const [template, setTemplate] = useState(DEFAULT_TEMPLATE);
@@ -965,7 +971,7 @@ export default function InfoDrawer({
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (open) {
-      setPage("info");
+      setPage(initialPage);
       setEditingId(null);
       setLinkName("");
       setTemplate(DEFAULT_TEMPLATE);
@@ -984,28 +990,6 @@ export default function InfoDrawer({
   };
   const customUrl = expandTemplate(template, ctx);
 
-  const copyText = async (text: string, success: string, failure: string) => {
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        const ta = document.createElement("textarea");
-        ta.value = text;
-        ta.setAttribute("readonly", "");
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.select();
-        const ok = document.execCommand("copy");
-        ta.remove();
-        if (!ok) throw new Error("copy failed");
-      }
-      showToast(success);
-      haptic(8);
-    } catch {
-      showToast(failure);
-    }
-  };
   const copyUrl = () => {
     if (customUrl) void copyText(customUrl, "Link copied", "Could not copy link");
   };
@@ -1094,7 +1078,11 @@ export default function InfoDrawer({
       description={PAGE_LABEL[page]}
       pages={PAGES}
       page={page}
-      onPageChange={setPage}
+      initialPage={initialPage}
+      onPageChange={(next) => {
+        setPage(next);
+        onPageChange?.(next);
+      }}
       navLabel="Details sections"
       pagerLabel="Details pages"
       idPrefix="info-drawer-tab"
