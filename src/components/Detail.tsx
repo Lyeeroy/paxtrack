@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type Ref } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type Ref } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { quickWatch } from "@/lib/actions";
 import { flatEps, formatEp, relDay, seasonStatsFor, statsFor, todayStr, type Ep } from "@/lib/episodes";
@@ -116,8 +116,8 @@ export default function Detail({
   const { armed: confirmUntrack, arm: armUntrack, disarm: disarmUntrack } = useTapAgain<boolean>();
   const [info, setInfo] = useState<TitleInfo | null>(() => cachedInfo(item.id));
   const [infoResolved, setInfoResolved] = useState(() => !!info);
-  const edgeStart = useRef<{ pointerId: number; x: number; y: number } | null>(null);
-  const suppressBackClick = useRef<number | null>(null);
+  const edge = useRef<{ x: number; y: number } | null>(null);
+  const suppressBackClick = useRef(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const seasonStripRef = useRef<HTMLDivElement | null>(null);
   const seasonTabRefs = useRef(new Map<number, HTMLButtonElement | null>());
@@ -127,16 +127,6 @@ export default function Detail({
   const reduce = useReducedMotion() ?? false;
   const folders = useFolders();
   const showFolders = folders.length > 0 && !item.preview && !item.deleted;
-
-  useLayoutEffect(() => {
-    if (infoOpen) edgeStart.current = null;
-  }, [infoOpen]);
-
-  const clearEdgeStart = (e: PointerEvent<HTMLDivElement>) => {
-    if (edgeStart.current?.pointerId === e.pointerId && e.currentTarget.contains(e.target as Node)) {
-      edgeStart.current = null;
-    }
-  };
 
   useEffect(() => {
     let alive = true;
@@ -233,38 +223,32 @@ export default function Detail({
       aria-label={item.title}
       aria-hidden={infoOpen || undefined}
       onPointerDownCapture={(e) => {
-        // React events from the Info portal still bubble here during its exit.
-        if (infoOpen || !e.currentTarget.contains(e.target as Node)) return;
-        if (!e.isPrimary || e.button !== 0) return;
-        suppressBackClick.current = null;
-        // A fresh primary down resets a gesture whose end never reached Detail.
-        // The first 24 px belong to edge back, even over a SwipeRow.
-        edgeStart.current = e.clientX >= 0 && e.clientX < 24
-          ? { pointerId: e.pointerId, x: e.clientX, y: e.clientY }
-          : null;
-        if (edgeStart.current) e.stopPropagation();
+        suppressBackClick.current = false;
+        // The left-edge back gesture owns the first 24 px even over episode
+        // rows, which are full-bleed. Otherwise SwipeRow claims the drag and
+        // marks episodes instead of closing the detail view.
+        if (e.clientX < 24) {
+          edge.current = { x: e.clientX, y: e.clientY };
+          e.stopPropagation();
+        } else edge.current = null;
       }}
       onPointerUp={(e) => {
-        const start = edgeStart.current;
-        if (start?.pointerId !== e.pointerId || !e.currentTarget.contains(e.target as Node)) return;
-        edgeStart.current = null;
-        if (infoOpen || e.button !== 0 || e.clientX - start.x <= 70 || Math.abs(e.clientY - start.y) >= 60) return;
-        // Implicit touch capture can deliver an outside release to the row.
-        // Suppress its follow-up click even when the actual hit cannot close Detail.
-        suppressBackClick.current = e.pointerId;
-        const hit = e.currentTarget.ownerDocument.elementFromPoint(e.clientX, e.clientY);
-        if (e.currentTarget.contains(hit)) onClose();
+        const s = edge.current;
+        edge.current = null;
+        if (s && e.clientX - s.x > 70 && Math.abs(e.clientY - s.y) < 60) {
+          // SwipeRow never saw pointer-down, so its own dragged-click guard
+          // stays off; suppress the click that would toggle the episode below.
+          suppressBackClick.current = true;
+          onClose();
+        }
       }}
-      onPointerCancel={clearEdgeStart}
-      onLostPointerCapture={clearEdgeStart}
-      onPointerLeave={clearEdgeStart}
+      onPointerCancel={() => (edge.current = null)}
       onClickCapture={(e) => {
-        const pointerId = suppressBackClick.current;
-        if (pointerId === null || e.detail === 0 || !e.currentTarget.contains(e.target as Node)) return;
-        if ("pointerId" in e.nativeEvent && e.nativeEvent.pointerId !== pointerId) return;
-        suppressBackClick.current = null;
-        e.preventDefault();
-        e.stopPropagation();
+        if (suppressBackClick.current) {
+          suppressBackClick.current = false;
+          e.preventDefault();
+          e.stopPropagation();
+        }
       }}
     >
       <PullDownToOpen
