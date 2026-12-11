@@ -1001,10 +1001,10 @@ export default function Detail({
                           setItemFolder(item.id, selected ? undefined : folder.id);
                         }}
                         className={cn(
-                          "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] transition-colors active:scale-95",
+                          "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] backdrop-blur-sm transition-colors active:scale-95",
                           selected
-                            ? "bg-accent font-medium text-black"
-                            : "bg-surface text-dim active:bg-raised",
+                            ? "bg-white/90 font-medium text-black active:bg-white"
+                            : "bg-white/[0.08] text-fg/75 active:bg-white/[0.14]",
                         )}
                       >
                         {folder.name}

@@ -41,6 +41,7 @@ import {
   SwipeRow,
 } from "./ui";
 import { SNAP_DRAWER_CONTENT_CLASS, useDrawerSnap } from "./useDrawerSnap";
+import { useTapAgain } from "./useTapAgain";
 
 const MAX_FOLDER_LEN = 40;
 
@@ -51,9 +52,11 @@ function FolderRow({
   reordering,
   isFirst,
   isLast,
+  confirmingDelete,
   onStartEdit,
   onStopEdit,
-  onDelete,
+  onRequestDelete,
+  onCancelDelete,
 }: {
   folder: Folder;
   count: number;
@@ -61,9 +64,11 @@ function FolderRow({
   reordering: boolean;
   isFirst: boolean;
   isLast: boolean;
+  confirmingDelete: boolean;
   onStartEdit: () => void;
   onStopEdit: () => void;
-  onDelete: () => void;
+  onRequestDelete: () => void;
+  onCancelDelete: () => void;
 }) {
   const [draft, setDraft] = useState(folder.name);
   const editInputRef = useRef<HTMLInputElement | null>(null);
@@ -184,45 +189,80 @@ function FolderRow({
       <SwipeRow
         contentClassName="bg-surface"
         leftTone="danger"
-        onSwipeLeft={onDelete}
-        leftLabel="Remove"
+        onSwipeLeft={onRequestDelete}
+        leftLabel={confirmingDelete ? "Confirm remove" : "Remove"}
       >
         <div className="flex min-h-[52px] items-center gap-1 py-1">
-          <Button
-            variant="ghost"
-            type="button"
-            onClick={startEdit}
-            aria-label={`Rename ${folder.name}, ${countLabel}`}
-            className="flex h-auto min-h-[44px] min-w-0 flex-1 items-center justify-start gap-3 rounded-none px-0 py-1.5 text-left font-normal hover:bg-transparent active:opacity-80"
-          >
-            <IconFolder className="size-4 shrink-0 text-dim" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[15px] font-medium leading-snug text-fg">
-                {folder.name}
-              </span>
-              <span className="block text-xs text-dim">{countLabel}</span>
-            </span>
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            type="button"
-            onClick={startEdit}
-            aria-label={`Edit ${folder.name}`}
-            className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
-          >
-            <IconPencil className="size-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            type="button"
-            onClick={onDelete}
-            aria-label={`Remove ${folder.name}`}
-            className="size-11 shrink-0 rounded-full text-faint hover:bg-transparent hover:text-danger active:bg-raised active:text-danger"
-          >
-            <IconClose className="size-4" />
-          </Button>
+          {confirmingDelete ? (
+            <>
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={onCancelDelete}
+                aria-label={`Cancel removing ${folder.name}`}
+                className="flex h-auto min-h-[44px] min-w-0 flex-1 items-center justify-start gap-3 rounded-none px-0 py-1.5 text-left font-normal hover:bg-transparent active:opacity-80"
+              >
+                <IconFolder className="size-4 shrink-0 text-danger" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-medium leading-snug text-fg">
+                    {folder.name}
+                  </span>
+                  <span role="status" className="block text-xs text-danger">
+                    {count > 0
+                      ? `${count} ${count === 1 ? "title" : "titles"} move to Library`
+                      : "Tap again to remove"}
+                  </span>
+                </span>
+              </Button>
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={onRequestDelete}
+                aria-label={`Tap again to remove ${folder.name}`}
+                className="h-11 shrink-0 rounded-full bg-danger/15 px-3.5 text-[13px] font-medium text-danger hover:bg-danger/15 hover:text-danger active:bg-danger/25"
+              >
+                Tap again
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={startEdit}
+                aria-label={`Rename ${folder.name}, ${countLabel}`}
+                className="flex h-auto min-h-[44px] min-w-0 flex-1 items-center justify-start gap-3 rounded-none px-0 py-1.5 text-left font-normal hover:bg-transparent active:opacity-80"
+              >
+                <IconFolder className="size-4 shrink-0 text-dim" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-medium leading-snug text-fg">
+                    {folder.name}
+                  </span>
+                  <span className="block text-xs text-dim">{countLabel}</span>
+                </span>
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                type="button"
+                onClick={startEdit}
+                aria-label={`Edit ${folder.name}`}
+                className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
+              >
+                <IconPencil className="size-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                type="button"
+                onClick={onRequestDelete}
+                aria-label={`Remove ${folder.name}`}
+                className="size-11 shrink-0 rounded-full text-faint hover:bg-transparent hover:text-danger active:bg-raised active:text-danger"
+              >
+                <IconClose className="size-4" />
+              </Button>
+            </>
+          )}
         </div>
       </SwipeRow>
     </li>
@@ -247,6 +287,7 @@ export default function FolderDrawer({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [reordering, setReordering] = useState(false);
   const [prevOpen, setPrevOpen] = useState(open);
+  const { armed: confirmDeleteId, arm: armDelete, disarm: disarmDelete } = useTapAgain<string>();
 
   const resetLocalState = () => {
     setNewName("");
@@ -261,8 +302,14 @@ export default function FolderDrawer({
 
   const { expanded, setExpanded, drawerPopupRef, onFocusCapture, drawerProps } = useDrawerSnap({
     open,
-    onClose,
-    onReopen: resetLocalState,
+    onClose: () => {
+      disarmDelete();
+      onClose();
+    },
+    onReopen: () => {
+      resetLocalState();
+      disarmDelete();
+    },
   });
 
   const folderCounts = useMemo(() => {
@@ -278,6 +325,7 @@ export default function FolderDrawer({
   const canCreate = normalizeFolderName(newName).length > 0;
 
   const handleCreate = () => {
+    disarmDelete();
     const res = createFolder(newName);
     if (!res.ok) {
       if (res.reason === "duplicate") showToast("Folder already exists");
@@ -299,6 +347,17 @@ export default function FolderDrawer({
       restoreItemsFolder(affected, removed.folder.id);
       if (wasActive) setActiveFolderId(removed.folder.id);
     });
+  };
+
+  const handleRequestDelete = (folder: Folder) => {
+    setEditingId(null);
+    if (confirmDeleteId !== folder.id) {
+      haptic(8);
+      armDelete(folder.id);
+      return;
+    }
+    disarmDelete();
+    handleDelete(folder);
   };
 
   return (
@@ -409,6 +468,7 @@ export default function FolderDrawer({
                     type="button"
                     onClick={() => {
                       haptic(8);
+                      disarmDelete();
                       setEditingId(null);
                       setReordering((v) => !v);
                     }}
@@ -434,12 +494,15 @@ export default function FolderDrawer({
                     reordering={isReordering}
                     isFirst={index === 0}
                     isLast={index === folders.length - 1}
+                    confirmingDelete={open && confirmDeleteId === folder.id}
                     onStartEdit={() => {
+                      disarmDelete();
                       setReordering(false);
                       setEditingId(folder.id);
                     }}
                     onStopEdit={() => setEditingId(null)}
-                    onDelete={() => handleDelete(folder)}
+                    onRequestDelete={() => handleRequestDelete(folder)}
+                    onCancelDelete={disarmDelete}
                   />
                 ))}
               </ul>
