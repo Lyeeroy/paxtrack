@@ -70,6 +70,7 @@ Important behaviours:
 | `tracker:watch-region` | Last selected ISO 3166-1 alpha-2 watch region for Discover streaming filters (synced via `settings.watchRegion`). |
 | `tracker:provider-names` | Cached TMDB watch provider id → name lookup so filter history labels stay readable across sessions. |
 | `tracker:folders` | JSON array of user-created library `Folder` entries (`src/lib/folders.ts`), synced via `folders` and included in backups. |
+| `tracker:active-folder` | Selected Library folder id (`Folder.id`) persisted locally (`src/lib/folders.ts`) so Library reopens the last active folder on load (cleared on folder removal or `resetFolders()`). |
 | `tracker:library-prefs` | JSON `{ sort, episodeDisplay }` for Library sort order (`smart` / `recent` / `added` / `title`) and card episode label (`next` / `last`), managed by `src/lib/library-prefs.ts` (synced via `settings`). |
 | legacy: `tracker:key`, `tracker:last`, `tracker:pushed`, `tracker:synced-at` | Removed at `startAutoSync()`; from the old custom sync-key backend. |
 

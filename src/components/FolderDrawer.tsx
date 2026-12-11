@@ -4,11 +4,13 @@ import { useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import {
   createFolder,
+  getActiveFolderId,
   moveFolder,
   normalizeFolderName,
   removeFolder,
   renameFolder,
   restoreFolder,
+  setActiveFolderId,
   useFolders,
 } from "@/lib/folders";
 import { clearItemsFolder, restoreItemsFolder } from "@/lib/store";
@@ -286,6 +288,7 @@ export default function FolderDrawer({
   };
 
   const handleDelete = (folder: Folder) => {
+    const wasActive = getActiveFolderId() === folder.id;
     const removed = removeFolder(folder.id);
     if (!removed) return;
     const affected = clearItemsFolder(folder.id);
@@ -294,6 +297,7 @@ export default function FolderDrawer({
     showToast(`Removed "${folder.name}"`, () => {
       restoreFolder(removed.folder, removed.index);
       restoreItemsFolder(affected, removed.folder.id);
+      if (wasActive) setActiveFolderId(removed.folder.id);
     });
   };
 

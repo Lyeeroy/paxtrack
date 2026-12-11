@@ -4,6 +4,18 @@ import { touchPrefUpdatedAt } from "./prefs-sync";
 export type LibrarySort = "smart" | "recent" | "added" | "title";
 export type LibraryEpisodeDisplay = "next" | "last";
 
+export const LIBRARY_SORT_OPTIONS: readonly { value: LibrarySort; label: string }[] = [
+  { value: "smart", label: "Smart" },
+  { value: "recent", label: "Recent" },
+  { value: "added", label: "Added" },
+  { value: "title", label: "A–Z" },
+];
+
+export const LIBRARY_EPISODE_DISPLAY_OPTIONS: readonly { value: LibraryEpisodeDisplay; label: string }[] = [
+  { value: "next", label: "Up next" },
+  { value: "last", label: "Last seen" },
+];
+
 export interface LibraryPrefs {
   sort: LibrarySort;
   episodeDisplay: LibraryEpisodeDisplay;

@@ -4,12 +4,15 @@ import { readStoredArray } from "./storage";
 import type { Folder } from "./types";
 
 const KEY = "tracker:folders";
+const ACTIVE_FOLDER_KEY = "tracker:active-folder";
 const EMPTY: Folder[] = [];
 const MAX_NAME_LEN = 40;
 const MAX_FOLDERS = 200;
 
 let folders: Folder[] | null = null;
 const listeners = new Set<() => void>();
+let activeFolderId: string | null | undefined = undefined;
+const activeFolderListeners = new Set<() => void>();
 
 export function normalizeFolderName(raw: unknown): string {
   if (typeof raw !== "string") return "";
@@ -110,6 +113,56 @@ export function useFolders(): Folder[] {
   );
 }
 
+function loadActiveFolderId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(ACTIVE_FOLDER_KEY);
+    if (typeof raw !== "string") return null;
+    const trimmed = raw.trim();
+    return trimmed && trimmed.length <= 64 ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getActiveFolderId(): string | null {
+  if (activeFolderId === undefined) activeFolderId = loadActiveFolderId();
+  return activeFolderId;
+}
+
+function commitActiveFolderId(next: string | null) {
+  const normalized = typeof next === "string" && next.trim() && next.trim().length <= 64 ? next.trim() : null;
+  if (getActiveFolderId() === normalized) return;
+  activeFolderId = normalized;
+  if (typeof window !== "undefined") {
+    try {
+      if (normalized) localStorage.setItem(ACTIVE_FOLDER_KEY, normalized);
+      else localStorage.removeItem(ACTIVE_FOLDER_KEY);
+    } catch {
+      // Private mode / quota: the in-memory selection still applies this session.
+    }
+  }
+  activeFolderListeners.forEach((l) => l());
+}
+
+export function setActiveFolderId(id: string | null): void {
+  commitActiveFolderId(id);
+}
+
+/** External store hook for the currently open Library folder id (persisted locally). */
+export function useActiveFolderId(): string | null {
+  return useExternalStore(
+    (cb) => {
+      activeFolderListeners.add(cb);
+      return () => {
+        activeFolderListeners.delete(cb);
+      };
+    },
+    getActiveFolderId,
+    () => null,
+  );
+}
+
 export type FolderMutationResult =
   | { ok: true; folder: Folder }
   | { ok: false; reason: "empty" | "duplicate" };
@@ -161,6 +214,7 @@ export function removeFolder(id: string): { folder: Folder; index: number } | nu
   if (index < 0) return null;
   const folder = current[index];
   commit(current.filter((f) => f.id !== id));
+  if (getActiveFolderId() === id) commitActiveFolderId(null);
   return { folder, index };
 }
 
@@ -199,10 +253,16 @@ export function applyRemoteFolders(raw: unknown, updatedAt: number): boolean {
   if (!Array.isArray(raw) || !Number.isFinite(updatedAt) || updatedAt <= 0) return false;
   getFolders(); // Seed any legacy local folders before comparing timestamps.
   if (updatedAt <= getPrefUpdatedAt("folders")) return false;
-  commit(normalizeFoldersList(raw), { touch: false, remoteUpdatedAt: updatedAt });
+  const next = normalizeFoldersList(raw);
+  commit(next, { touch: false, remoteUpdatedAt: updatedAt });
+  const active = getActiveFolderId();
+  if (active && !next.some((f) => f.id === active)) {
+    commitActiveFolderId(null);
+  }
   return true;
 }
 
 export function resetFolders(): void {
   commit(EMPTY, { touch: false });
+  commitActiveFolderId(null);
 }

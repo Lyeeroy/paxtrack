@@ -1,5 +1,5 @@
-import { statsFor, todayStr } from "./episodes";
-import type { LibrarySort } from "./library-prefs";
+import { formatEp, relDay, statsFor, todayStr } from "./episodes";
+import type { LibraryEpisodeDisplay, LibrarySort } from "./library-prefs";
 import type { EpData, Folder, Item, MediaType, Status, TypeFilter } from "./types";
 
 export const TYPE_FILTER_OPTIONS: readonly { value: TypeFilter; label: string }[] = [
@@ -106,4 +106,40 @@ export function sortLibraryItems(
     }))
     .sort((a, b) => b.backlog - a.backlog || b.activity - a.activity || a.item.title.localeCompare(b.item.title))
     .map((entry) => entry.item);
+}
+
+export function formatLibraryCardSub(
+  item: Item,
+  data: EpData | undefined,
+  episodeDisplay: LibraryEpisodeDisplay,
+  today = todayStr(),
+): string {
+  const st = statsFor(item, data, today);
+  if (item.type === "movie") {
+    if (item.watched.m) return "Watched";
+    if (item.releaseDate && st.aired === 0) return `Releases ${relDay(item.releaseDate, today)}`;
+    return "Not watched";
+  }
+  if (!data) return "Loading episodes…";
+  if (episodeDisplay === "last") {
+    if (st.lastWatched) {
+      const parts = [`Last seen ${formatEp(st.lastWatched)}`];
+      if (st.backlog > 1) parts.push(`${st.backlog} behind`);
+      const epName = st.lastWatched.name?.trim();
+      if (epName) parts.push(epName);
+      return parts.join(" · ");
+    }
+    if (st.total === 0) return "No episodes";
+    if (st.upcoming?.air && st.aired === 0) return `${formatEp(st.upcoming)} · ${relDay(st.upcoming.air, today)}`;
+    return "Not started";
+  }
+  if (st.next) {
+    const parts = [`Next ${formatEp(st.next)}`];
+    if (st.backlog > 1) parts.push(`${st.backlog} behind`);
+    const epName = st.next.name?.trim();
+    if (epName) parts.push(epName);
+    return parts.join(" · ");
+  }
+  if (st.upcoming?.air) return `${formatEp(st.upcoming)} · ${relDay(st.upcoming.air, today)}`;
+  return st.watched >= st.total && st.total > 0 ? "Caught up" : "No episodes";
 }

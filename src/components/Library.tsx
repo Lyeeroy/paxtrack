@@ -1,11 +1,11 @@
 "use client";
 
-import { memo, useCallback, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { formatEp, relDay, statsFor } from "@/lib/episodes";
 import { quickUnwatch, quickWatch } from "@/lib/actions";
-import { useFolders } from "@/lib/folders";
+import { setActiveFolderId, useActiveFolderId, useFolders } from "@/lib/folders";
 import {
   countByFolder,
   countByStatus,
@@ -40,7 +40,6 @@ import {
 } from "./ui";
 
 let lastFilter: Status = "watching";
-let lastFolderId: string | null = null;
 
 const Card = memo(function Card({
   item,
@@ -132,12 +131,14 @@ export default function Library({
   scrollRef: RefObject<HTMLElement | null>;
 }) {
   const [filter, setFilterState] = useState<Status>(lastFilter);
-  const [folderId, setFolderIdState] = useState<string | null>(lastFolderId);
+  const folderId = useActiveFolderId();
   const [folderDrawerOpen, setFolderDrawerOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const folderStripRef = useRef<HTMLDivElement | null>(null);
+  const activeFolderBtnRef = useRef<HTMLButtonElement | null>(null);
   const reduce = useReducedMotion() ?? false;
   const folders = useFolders();
   const { sort, episodeDisplay } = useLibraryPrefs();
@@ -145,6 +146,17 @@ export default function Library({
   const validFolderIds = useMemo(() => new Set(folders.map((f) => f.id)), [folders]);
   const selectedFolderId = folderId && validFolderIds.has(folderId) ? folderId : null;
   const activeFolder = selectedFolderId ? folders.find((f) => f.id === selectedFolderId) ?? null : null;
+
+  useEffect(() => {
+    const strip = folderStripRef.current;
+    const btn = activeFolderBtnRef.current;
+    if (!strip || !btn || !selectedFolderId) return;
+    const stripRect = strip.getBoundingClientRect();
+    const btnRect = btn.getBoundingClientRect();
+    if (btnRect.left < stripRect.left || btnRect.right > stripRect.right) {
+      strip.scrollLeft += btnRect.left - stripRect.left - (stripRect.width - btnRect.width) / 2;
+    }
+  }, [selectedFolderId]);
 
   const setFilter = (f: Status) => {
     // Remember the last filter across tab switches.
@@ -155,10 +167,7 @@ export default function Library({
 
   const setFolder = (id: string | null) => {
     haptic(8);
-    // Remember the last folder across tab switches.
-    // eslint-disable-next-line react-hooks/globals
-    lastFolderId = id;
-    setFolderIdState(id);
+    setActiveFolderId(id);
   };
 
   const openFoldersFromPull = useCallback(async () => {
@@ -442,6 +451,7 @@ export default function Library({
               className="overflow-hidden"
             >
               <div
+                ref={folderStripRef}
                 role="group"
                 aria-label="Folders"
                 className="no-scrollbar flex gap-1.5 overflow-x-auto overscroll-x-contain px-4 pb-3 pt-0.5"
@@ -451,6 +461,7 @@ export default function Library({
                   const count = folderCounts[folder.id] ?? 0;
                   return (
                     <button
+                      ref={selected ? activeFolderBtnRef : undefined}
                       key={folder.id}
                       type="button"
                       aria-pressed={selected}

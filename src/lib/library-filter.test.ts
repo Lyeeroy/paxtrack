@@ -5,6 +5,7 @@ import {
   countByStatus,
   filterByFolder,
   filterLibraryItems,
+  formatLibraryCardSub,
   itemActivity,
   matchesTypeFilter,
   sortLibraryItems,
@@ -170,4 +171,50 @@ test("filterByFolder and countByFolder scope Library self-folder vs custom folde
   );
   assert.deepEqual(countByFolder(items, folders, "watching"), { f1: 1, f2: 0 });
   assert.deepEqual(countByFolder(items, folders, "planned"), { f1: 1, f2: 0 });
+});
+
+test("formatLibraryCardSub formats next/last episodes with names, backlog counts, and movie states", () => {
+  const today = "2026-12-03";
+  const show = makeItem({ id: "tv-1", title: "Frieren", watched: { "1x1": 1000 } });
+  const epData: EpData = {
+    id: "tv-1",
+    seasons: [
+      {
+        n: 1,
+        eps: [
+          { e: 1, name: "The Journey's End", air: "2026-11-01" },
+          { e: 2, name: "It Didn't Have to Be Magic", air: "2026-11-08" },
+          { e: 3, name: "Killing Magic", air: "2026-11-15" },
+          { e: 4, name: "The Land Where Souls Rest", air: "2026-12-20" },
+        ],
+      },
+    ],
+  };
+
+  assert.equal(formatLibraryCardSub(show, undefined, "next", today), "Loading episodes…");
+  assert.equal(
+    formatLibraryCardSub(show, epData, "next", today),
+    "Next S1 E2 · 2 behind · It Didn't Have to Be Magic",
+  );
+  assert.equal(
+    formatLibraryCardSub(show, epData, "last", today),
+    "Last seen S1 E1 · 2 behind · The Journey's End",
+  );
+
+  const oneLeft = makeItem({ id: "tv-1", title: "Frieren", watched: { "1x1": 1000, "1x2": 2000 } });
+  assert.equal(formatLibraryCardSub(oneLeft, epData, "next", today), "Next S1 E3 · Killing Magic");
+
+  const caughtUp = makeItem({
+    id: "tv-1",
+    title: "Frieren",
+    watched: { "1x1": 1000, "1x2": 2000, "1x3": 3000 },
+  });
+  assert.equal(formatLibraryCardSub(caughtUp, epData, "next", today), "S1 E4 · Dec 20");
+
+  const movieUnwatched = makeItem({ id: "movie-1", title: "Dune", type: "movie", releaseDate: "2026-12-01" });
+  const movieUpcoming = makeItem({ id: "movie-2", title: "Dune 3", type: "movie", releaseDate: "2026-12-10" });
+  const movieWatched = makeItem({ id: "movie-3", title: "Arrival", type: "movie", watched: { m: 1000 } });
+  assert.equal(formatLibraryCardSub(movieUnwatched, undefined, "next", today), "Not watched");
+  assert.equal(formatLibraryCardSub(movieUpcoming, undefined, "next", today), "Releases Dec 10");
+  assert.equal(formatLibraryCardSub(movieWatched, undefined, "next", today), "Watched");
 });

@@ -4,6 +4,8 @@ import { Children, Fragment, isValidElement, useRef, useState } from "react";
 import { parseBackup } from "@/lib/backup";
 import { importFolders } from "@/lib/folders";
 import {
+  LIBRARY_EPISODE_DISPLAY_OPTIONS,
+  LIBRARY_SORT_OPTIONS,
   setLibraryEpisodeDisplay,
   setLibrarySort,
   useLibraryPrefs,
@@ -18,16 +20,9 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import CloudSync from "./CloudSync";
-import { FilterToggle, type FilterOption } from "./FilterControls";
+import { FilterToggle } from "./FilterControls";
 import { useNotificationSettings } from "./useNotificationSettings";
 import { IconCopy, IconDownload, IconUpload, ScreenHeader, SectionHeading } from "./ui";
-
-const SORT_OPTIONS: readonly FilterOption<LibrarySort>[] = [
-  { value: "smart", label: "Smart" },
-  { value: "recent", label: "Recent" },
-  { value: "added", label: "Added" },
-  { value: "title", label: "A–Z" },
-];
 
 const SORT_HINT: Record<LibrarySort, string> = {
   smart: "Unwatched backlog first, then recent activity.",
@@ -35,11 +30,6 @@ const SORT_HINT: Record<LibrarySort, string> = {
   added: "Most recently added to your library first.",
   title: "Alphabetical order by title.",
 };
-
-const EPISODE_DISPLAY_OPTIONS: readonly FilterOption<LibraryEpisodeDisplay>[] = [
-  { value: "next", label: "Up next" },
-  { value: "last", label: "Last seen" },
-];
 
 const EPISODE_DISPLAY_HINT: Record<LibraryEpisodeDisplay, string> = {
   next: "Show the next unwatched episode on library cards.",
@@ -169,7 +159,7 @@ export default function Settings() {
             <FilterToggle
               label="Library sort order"
               value={sort}
-              options={SORT_OPTIONS}
+              options={LIBRARY_SORT_OPTIONS}
               onChange={(next) => {
                 haptic(8);
                 setLibrarySort(next);
@@ -178,13 +168,13 @@ export default function Settings() {
           </div>
         </div>
         <div className="px-4 py-3.5">
-          <p className="text-[15px]">Episode display</p>
+          <p className="text-[15px]">Card label</p>
           <p className="mt-0.5 text-xs text-dim">{EPISODE_DISPLAY_HINT[episodeDisplay]}</p>
           <div className="mt-2.5">
             <FilterToggle
-              label="Library episode display"
+              label="Library card episode label"
               value={episodeDisplay}
-              options={EPISODE_DISPLAY_OPTIONS}
+              options={LIBRARY_EPISODE_DISPLAY_OPTIONS}
               onChange={(next) => {
                 haptic(8);
                 setLibraryEpisodeDisplay(next);

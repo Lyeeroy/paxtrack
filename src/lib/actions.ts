@@ -1,13 +1,24 @@
 import { flatEps, formatEpKey, statsFor } from "./episodes";
-import { toggleEpisode } from "./store";
+import { getSnapshot, setStatus, toggleEpisode } from "./store";
 import { showToast } from "./toast";
-import type { EpData, Item } from "./types";
+import type { EpData, Item, Status } from "./types";
+
+function restoreStatusAfterUndo(id: string, prevStatus: Status) {
+  const after = getSnapshot().items.find((i) => i.id === id);
+  if (!after || after.status === prevStatus) return;
+  if (prevStatus === "planned" && Object.keys(after.watched).length > 0) return;
+  setStatus(id, prevStatus);
+}
 
 export function quickWatchKey(item: Item, key: string) {
   if (item.watched[key]) return;
+  const prevStatus = item.status;
   const label = key === "m" ? "Watched" : `${formatEpKey(key)} watched`;
   toggleEpisode(item.id, key);
-  showToast(`${item.title} · ${label}`, () => toggleEpisode(item.id, key));
+  showToast(`${item.title} · ${label}`, () => {
+    toggleEpisode(item.id, key);
+    restoreStatusAfterUndo(item.id, prevStatus);
+  });
 }
 
 export function quickWatch(item: Item, data: EpData | undefined) {
@@ -37,8 +48,10 @@ export function quickUnwatch(item: Item, data: EpData | undefined) {
     return;
   }
   const k = key;
+  const prevStatus = item.status;
   toggleEpisode(item.id, k);
-  showToast(`${item.title} · ${k === "m" ? "Unwatched" : "Removed " + formatEpKey(k)}`, () =>
-    toggleEpisode(item.id, k),
-  );
+  showToast(`${item.title} · ${k === "m" ? "Unwatched" : "Removed " + formatEpKey(k)}`, () => {
+    toggleEpisode(item.id, k);
+    restoreStatusAfterUndo(item.id, prevStatus);
+  });
 }
