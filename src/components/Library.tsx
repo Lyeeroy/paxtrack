@@ -87,7 +87,7 @@ const Card = memo(function Card({
         leftLabel="Undo last"
       >
         <div className="flex items-center gap-3 px-4 py-1.5">
-          <button onClick={() => onOpen(item.id)} className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left active:bg-white/[0.05]" aria-label={`${item.title}. ${sub}. Open details`}>
+          <button onClick={() => onOpen(item.id)} className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left" aria-label={`${item.title}. ${sub}. Open details`}>
             <Poster path={item.poster} title={item.title} />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">

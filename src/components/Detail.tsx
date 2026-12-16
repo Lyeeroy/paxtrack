@@ -74,7 +74,7 @@ const EpRow = memo(function EpRow({
           onClick={() => onToggle(ep)}
           aria-pressed={watched}
           aria-label={`${formatEp(ep)} ${ep.name}${ep.air ? ", " + ep.air : ""}${watched ? ", watched" : ""}${isNext ? ", up next" : ""}`}
-          className={`flex min-h-[52px] w-full items-center gap-3 px-4 py-2 text-left active:bg-white/[0.04] ${aired ? "" : "opacity-50"}`}
+          className={`flex min-h-[52px] w-full items-center gap-3 px-4 py-2 text-left ${aired ? "" : "opacity-50"}`}
         >
           <span className={cn("w-8 shrink-0 text-center text-xs tabular-nums", isNext ? "font-bold text-accent" : "text-dim")}>{ep.e}</span>
           <span className="min-w-0 flex-1">
