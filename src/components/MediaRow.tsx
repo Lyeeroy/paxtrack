@@ -3,11 +3,12 @@
 import { memo, useState, type CSSProperties } from "react";
 import { refreshItem } from "@/lib/refresh";
 import { STATUS_OPTIONS } from "@/lib/status";
-import { addItem, createPreview, removeItem } from "@/lib/store";
+import { addItem, createPreview, removeItem, restoreItem, setStatus } from "@/lib/store";
 import { haptic, showToast } from "@/lib/toast";
 import { itemId, type Item, type SearchResult, type Status } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { useTapAgain } from "./useTapAgain";
-import { IconPlus, Poster, TypeTag } from "./ui";
+import { IconCheck, IconPlus, Poster, TypeTag } from "./ui";
 
 /** A searchable title row: the poster/name rolls out and four statuses roll in, in place. */
 function MediaRow({
@@ -27,8 +28,12 @@ function MediaRow({
 
   const add = (status: Status) => {
     haptic();
+    const prev = have && !have.deleted ? have : undefined;
     const item = addItem(result, status);
-    showToast(`${result.title} · added to ${STATUS_OPTIONS.find((s) => s.id === status)?.label}`);
+    showToast(`${result.title} · added to ${STATUS_OPTIONS.find((s) => s.id === status)?.label}`, () => {
+      if (prev) setStatus(id, prev.status);
+      else removeItem(id);
+    });
     void refreshItem(item);
     setExpanded(false);
   };
@@ -44,8 +49,11 @@ function MediaRow({
     }
     if (active) {
       haptic(8);
+      const snapshot = have;
       removeItem(id);
-      showToast(`${result.title} removed`);
+      showToast(`${result.title} removed`, () => {
+        if (snapshot) restoreItem(snapshot);
+      });
       disarm();
       setExpanded(false);
       return;
@@ -63,9 +71,10 @@ function MediaRow({
     opacity: expanded ? 1 : 0,
   };
 
+  const inLibrary = !!have && !have.deleted;
   return (
-    <div className="border-b border-line/60">
-      <div className="flex items-center gap-3 py-2.5">
+    <div>
+      <div className="flex items-center gap-3 py-2">
         <div className="relative h-16 min-w-0 flex-1" style={{ perspective: 600 }}>
           <div
             aria-hidden={expanded}
@@ -79,7 +88,7 @@ function MediaRow({
             >
               <Poster path={result.poster} title={result.title} />
               <div className="min-w-0">
-                <p className="truncate text-[15px] font-medium">{result.title}</p>
+                <p className="truncate text-[15px] font-semibold text-white">{result.title}</p>
                 <p className="mt-1 flex items-center gap-2 text-xs text-dim">
                   <TypeTag anime={result.anime} type={result.type} />
                   <span>{result.year}</span>
@@ -103,14 +112,14 @@ function MediaRow({
                   onClick={() => pick(s.id)}
                   tabIndex={expanded ? 0 : -1}
                   aria-label={armed ? `Tap again to remove ${result.title}` : undefined}
-                  className={`h-9 flex-1 rounded-full px-1 text-[11px] active:opacity-80 ${
+                  className={`h-9 flex-1 rounded-full px-1 text-xs font-semibold active:opacity-80 ${
                     armed
                       ? "bg-danger/15 text-danger"
                       : have && !have.deleted && have.status === s.id
-                        ? "bg-accent/15 text-accent"
+                        ? "bg-accent font-semibold text-black hover:bg-accent-hover"
                         : surface === "drawer"
-                          ? "bg-raised text-dim active:bg-line"
-                          : "bg-surface text-dim active:bg-raised"
+                          ? "bg-raised font-semibold text-dim active:bg-line"
+                          : "bg-chip font-semibold text-white active:bg-raised"
                   }`}
                 >
                   {armed ? "Tap again" : s.label}
@@ -126,11 +135,16 @@ function MediaRow({
           }}
           aria-expanded={expanded}
           aria-label={`${expanded ? "Hide" : "Show"} status options for ${result.title}`}
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line text-accent transition-all duration-200 active:bg-raised ${
-            expanded ? "rotate-45 bg-accent/15" : ""
-          }`}
+          className={cn(
+            "flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-all duration-200 active:scale-[0.97]",
+            expanded
+              ? "rotate-45 border-accent bg-accent/15 text-accent"
+              : inLibrary
+                ? "border-accent bg-accent text-black"
+                : "border-white/20 text-accent active:bg-white/10",
+          )}
         >
-          <IconPlus className="h-5 w-5" />
+          {inLibrary && !expanded ? <IconCheck className="h-5 w-5" /> : <IconPlus className="h-5 w-5" />}
         </button>
       </div>
     </div>

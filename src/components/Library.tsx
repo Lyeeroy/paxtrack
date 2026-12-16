@@ -79,26 +79,26 @@ const Card = memo(function Card({
   const count = item.type === "movie" ? "" : `${st.watched}/${st.aired || st.total}`;
 
   return (
-    <li className="cv border-b border-line/60">
+    <li className="cv">
       <SwipeRow
         onSwipeRight={() => quickWatch(item, data)}
         onSwipeLeft={() => quickUnwatch(item, data)}
         rightLabel="+1 watched"
         leftLabel="Undo last"
       >
-        <div className="flex items-center gap-3 px-4 py-2.5">
-          <button onClick={() => onOpen(item.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`${item.title}. ${sub}. Open details`}>
+        <div className="flex items-center gap-3 px-4 py-1.5">
+          <button onClick={() => onOpen(item.id)} className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left active:bg-white/[0.05]" aria-label={`${item.title}. ${sub}. Open details`}>
             <Poster path={item.poster} title={item.title} />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
-                <p className="truncate text-[15px] font-medium">{item.title}</p>
+                <p className="truncate text-[15px] font-semibold text-white">{item.title}</p>
               </div>
               <div className="mt-0.5 flex items-center gap-2 text-xs text-dim">
                 <TypeTag anime={item.anime} type={item.type} />
                 <span className="truncate">{sub}</span>
                 {count ? <span className="ml-auto shrink-0 tabular-nums text-faint">{count}</span> : null}
               </div>
-              <div className="mt-2">
+              <div className="mt-1.5">
                 <Progress value={st.progress} label={`${item.title} progress`} />
               </div>
             </div>
@@ -107,7 +107,12 @@ const Card = memo(function Card({
             onClick={() => quickWatch(item, data)}
             disabled={!canWatch}
             aria-label={item.type === "movie" ? `Mark ${item.title} watched` : `Mark next episode of ${item.title} watched`}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line text-accent active:bg-raised disabled:text-faint disabled:opacity-40"
+            className={cn(
+              "flex h-11 w-11 shrink-0 items-center justify-center rounded-full border active:scale-[0.97] disabled:opacity-40",
+              item.type === "movie" && item.watched.m
+                ? "border-accent bg-accent text-black disabled:text-black"
+                : "border-white/20 text-accent active:bg-white/10 disabled:border-white/10 disabled:text-faint",
+            )}
           >
             {item.type === "movie" && item.watched.m ? <IconCheck /> : <IconPlus />}
           </button>
@@ -284,7 +289,7 @@ export default function Library({
       : `${items.length} ${items.length === 1 ? "title" : "titles"}`;
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="flex min-h-full flex-col bg-gradient-to-b from-emerald-950/60 via-transparent to-transparent bg-[length:100%_280px] bg-no-repeat">
       <PullDownToOpen
         className="flex flex-1 flex-col"
         canLoad={!folderDrawerOpen}
@@ -308,7 +313,7 @@ export default function Library({
                 aria-haspopup="dialog"
                 aria-expanded={folderDrawerOpen}
                 className={cn(
-                  "-mb-1 -mt-3.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:scale-95 active:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent",
+                  "-mb-1 -mt-3.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:scale-[0.97] active:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent",
                   folderDrawerOpen
                     ? "text-accent hover:text-accent aria-expanded:text-accent"
                     : "text-dim hover:text-fg",
@@ -325,7 +330,7 @@ export default function Library({
                   aria-expanded={barVisible}
                   aria-controls="library-filter-bar"
                   className={cn(
-                    "-mb-1 -mt-3.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:scale-95 active:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent",
+                    "-mb-1 -mt-3.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:scale-[0.97] active:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent",
                     barVisible || filterActive
                       ? "text-accent hover:text-accent aria-expanded:text-accent"
                       : "text-dim hover:text-fg",
@@ -346,7 +351,7 @@ export default function Library({
             transition={{ duration: reduce ? 0 : 0.16, ease: "easeOut" }}
           >
             <div className="px-4 pb-2.5 pt-1">
-              <label className="flex h-11 items-center gap-2 overflow-hidden rounded-xl bg-surface px-3 text-dim focus-within:ring-1 focus-within:ring-accent/60">
+              <label className="flex h-11 items-center gap-2 overflow-hidden rounded-full bg-raised px-3.5 text-dim focus-within:ring-1 focus-within:ring-accent/60">
                 <IconSearch className="h-5 w-5 shrink-0" />
                 <Input
                   ref={inputRef}
@@ -404,8 +409,8 @@ export default function Library({
                       setTypeFilter(opt.value);
                     }}
                     className={cn(
-                      "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] transition-colors active:scale-95",
-                      selected ? "bg-accent font-medium text-black" : "bg-surface text-dim active:bg-raised",
+                      "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs transition-colors active:scale-[0.97]",
+                      selected ? "bg-accent font-semibold text-black hover:bg-accent-hover" : "bg-chip font-semibold text-white active:bg-raised",
                     )}
                   >
                     {opt.label}
@@ -430,14 +435,15 @@ export default function Library({
               role="tab"
               aria-selected={filter === f.id}
               onClick={() => setFilter(f.id)}
-              className={`h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] active:scale-95 ${
-                filter === f.id ? "bg-fg font-medium text-black" : "bg-surface text-dim active:bg-raised"
+              className={`h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs active:scale-[0.97] ${
+                filter === f.id ? "bg-accent font-semibold text-black hover:bg-accent-hover" : "bg-chip font-semibold text-white active:bg-raised"
               }`}
             >
               {f.label}
-              <span className={`ml-1.5 tabular-nums ${filter === f.id ? "text-black/50" : "text-faint"}`}>{counts[f.id]}</span>
+              <span className={`ml-1.5 tabular-nums ${filter === f.id ? "text-black/50" : "text-dim"}`}>{counts[f.id]}</span>
             </button>
           ))}
+          <span aria-hidden="true" className="w-2 shrink-0" />
         </div>
 
         <AnimatePresence mode="wait" initial={false}>
@@ -467,14 +473,14 @@ export default function Library({
                       aria-pressed={selected}
                       onClick={() => setFolder(selected ? null : folder.id)}
                       className={cn(
-                        "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] transition-colors active:scale-95",
+                        "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs transition-colors active:scale-[0.97]",
                         selected
-                          ? "bg-accent font-medium text-black"
-                          : "bg-surface text-dim active:bg-raised",
+                          ? "bg-accent font-semibold text-black hover:bg-accent-hover"
+                          : "bg-chip font-semibold text-white active:bg-raised",
                       )}
                     >
                       {folder.name}
-                      <span className={cn("ml-1.5 tabular-nums", selected ? "text-black/50" : "text-faint")}>
+                      <span className={cn("ml-1.5 tabular-nums", selected ? "text-black/50" : "text-dim")}>
                         {count}
                       </span>
                     </button>
@@ -547,7 +553,7 @@ export default function Library({
             />
             {!hasItems ? (
               <div className="flex justify-center">
-                <Button onClick={goSearch} className="h-11 rounded-full bg-fg px-6 text-sm font-medium text-black hover:bg-fg active:opacity-80">
+                <Button onClick={goSearch} className="h-11 rounded-full bg-accent px-6 text-sm font-bold text-black hover:bg-accent-hover active:opacity-80">
                   Find something to watch
                 </Button>
               </div>
@@ -558,7 +564,7 @@ export default function Library({
                     key={s.id}
                     type="button"
                     onClick={() => setFilter(s.id)}
-                    className="h-10 rounded-full bg-fg px-4 text-[13px] font-medium text-black hover:bg-fg active:opacity-80"
+                    className="h-10 rounded-full bg-accent px-4 text-xs font-semibold text-black hover:bg-accent-hover active:opacity-80"
                   >
                     Show in {s.label} ({counts[s.id]})
                   </Button>
@@ -571,7 +577,7 @@ export default function Library({
                       setFolder(m.id);
                       setFilter(m.status);
                     }}
-                    className="h-10 rounded-full bg-fg px-4 text-[13px] font-medium text-black hover:bg-fg active:opacity-80"
+                    className="h-10 rounded-full bg-accent px-4 text-xs font-semibold text-black hover:bg-accent-hover active:opacity-80"
                   >
                     Show in {m.label} ({m.count})
                   </Button>
@@ -580,7 +586,7 @@ export default function Library({
                   type="button"
                   variant="ghost"
                   onClick={resetFilters}
-                  className="h-10 rounded-full border border-line bg-surface px-4 text-[13px] font-normal text-dim hover:bg-surface hover:text-dim active:bg-raised"
+                  className="h-10 rounded-full border-0 bg-chip px-4 text-xs font-semibold text-white hover:bg-chip hover:text-white active:bg-raised"
                 >
                   Reset filter
                 </Button>

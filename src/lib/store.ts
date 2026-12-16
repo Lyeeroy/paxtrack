@@ -366,6 +366,13 @@ export function removeItem(id: string) {
   commit({ ...item, deleted: true, watched: {}, folderId: undefined });
 }
 
+/** Undo a removal: put back the exact pre-removal snapshot (status, watched, folder). */
+export function restoreItem(snapshot: Item) {
+  const current = items.get(snapshot.id);
+  if (!current || !current.deleted) return;
+  commit({ ...snapshot, deleted: false, preview: undefined });
+}
+
 export function setStatus(id: string, status: Status) {
   const item = items.get(id);
   if (!item) return;

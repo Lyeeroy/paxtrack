@@ -219,7 +219,7 @@ function FolderRow({
                 type="button"
                 onClick={onRequestDelete}
                 aria-label={`Tap again to remove ${folder.name}`}
-                className="h-11 shrink-0 rounded-full bg-danger/15 px-3.5 text-[13px] font-medium text-danger hover:bg-danger/15 hover:text-danger active:bg-danger/25"
+                className="h-11 shrink-0 rounded-full bg-danger/15 px-3.5 text-xs font-semibold text-danger hover:bg-danger/15 hover:text-danger active:bg-danger/25"
               >
                 Tap again
               </Button>
@@ -474,9 +474,9 @@ export default function FolderDrawer({
                     }}
                     aria-pressed={isReordering}
                     className={cn(
-                      "h-8 rounded-full px-3 text-xs font-medium",
+                      "h-8 rounded-full px-3 text-xs font-semibold",
                       isReordering
-                        ? "bg-fg text-black hover:bg-fg hover:text-black"
+                        ? "bg-accent font-semibold text-black hover:bg-accent-hover hover:text-black"
                         : "border border-line bg-raised text-dim hover:bg-raised hover:text-fg",
                     )}
                   >

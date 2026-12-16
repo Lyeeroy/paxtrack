@@ -51,6 +51,7 @@ import {
   Compass,
   ChartColumn,
   Trash2,
+  Play,
 } from "lucide-react";
 
 type IconProps = { className?: string };
@@ -90,6 +91,11 @@ export const IconFolder = appIcon(Folder);
 export const IconSimilar = appIcon(Compass);
 export const IconStats = appIcon(ChartColumn);
 export const IconTrash = appIcon(Trash2);
+
+/** Filled play triangle for primary CTAs (Spotify-style), unlike the stroke icons. */
+export function IconPlay({ className }: IconProps) {
+  return <Play className={className} fill="currentColor" strokeWidth={1} aria-hidden="true" />;
+}
 
 export function posterUrl(path: string | null, w: 92 | 154 | 185 = 154) {
   return path ? `https://image.tmdb.org/t/p/w${w}${path}` : null;
@@ -154,7 +160,7 @@ export function ScreenHeader({ title, right, sub }: { title: string; right?: Rea
   return (
     <header className="flex items-start justify-between px-4 pb-2 pt-[calc(env(safe-area-inset-top)+30px)]">
       <div>
-        <h1 className="text-[26px] font-semibold leading-none tracking-tight">{title}</h1>
+        <h1 className="text-[26px] font-bold leading-none tracking-tight text-white">{title}</h1>
         {sub ? <p className="mt-1.5 text-xs text-dim">{sub}</p> : null}
       </div>
       {right}
@@ -168,7 +174,7 @@ export function SkeletonRows({ count, surface = "page" }: { count: number; surfa
   return (
     <div aria-hidden="true">
       {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="flex items-center gap-3 border-b border-line/60 py-2.5">
+        <div key={i} className="flex items-center gap-3 py-1.5">
           <Skeleton className={cn("h-16 w-11 shrink-0 rounded-md", tone)} />
           <div className="flex flex-1 flex-col gap-2">
             <Skeleton className={cn("h-3 w-3/4 rounded", tone)} />
@@ -199,7 +205,7 @@ export function LoadMoreControl({
         variant="ghost"
         data-pull-allow-click
         onClick={onClick}
-        className="h-10 rounded-full border-0 bg-surface px-4 font-normal text-[13px] text-dim hover:bg-surface hover:text-dim active:bg-raised dark:hover:bg-surface"
+        className="h-10 rounded-full border-0 bg-chip px-4 text-xs font-semibold text-dim hover:bg-chip hover:text-white active:bg-raised dark:hover:bg-chip"
       >
         {paused ? "Try again" : "Load more"}
       </Button>
@@ -259,7 +265,7 @@ export function SwipeRow({
   rightLabel,
   leftLabel,
   leftTone = "warn",
-  contentClassName = "bg-black",
+  contentClassName = "bg-bg",
 }: {
   children: ReactNode;
   onSwipeRight?: () => void;

@@ -1,15 +1,19 @@
 "use client";
 
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { quickWatch } from "@/lib/actions";
 import { initAuth } from "@/lib/auth";
 import { createDetailHistoryController, type DetailInfoPage } from "@/lib/detail-history";
+import { useActiveFolderId, useFolders } from "@/lib/folders";
+import { filterByFolder } from "@/lib/library-filter";
 import { checkNotifications, notificationsEnabled, registerPeriodic } from "@/lib/notify";
 import { refreshStale } from "@/lib/refresh";
 import { snapIndex, snapJump } from "@/lib/snap";
-import { discardPreview, getSnapshot, getStoreEpoch, initStore, removeItem, useStore } from "@/lib/store";
+import { formatEp, statsFor } from "@/lib/episodes";
+import { discardPreview, getSnapshot, getStoreEpoch, initStore, removeItem, restoreItem, useStore } from "@/lib/store";
 import { startAutoSync } from "@/lib/sync";
 import { haptic, showToast } from "@/lib/toast";
-import type { Item } from "@/lib/types";
+import type { EpData, Item } from "@/lib/types";
 import { Toaster } from "@/components/ui/toast";
 import Detail from "./Detail";
 import History from "./History";
@@ -18,7 +22,7 @@ import NavCapsule from "./NavCapsule";
 import Search from "./Search";
 import Settings from "./Settings";
 import Upcoming from "./Upcoming";
-import { IconCalendar, IconHistory, IconLibrary, IconSearch, IconSettings } from "./ui";
+import { IconCalendar, IconCheck, IconHistory, IconLibrary, IconSearch, IconSettings, Poster } from "./ui";
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -30,7 +34,7 @@ const MemoSettings = memo(Settings);
 
 const TABS = [
   { id: "library", label: "Library", Icon: IconLibrary },
-  { id: "upcoming", label: "Upcoming", Icon: IconCalendar },
+  { id: "upcoming", label: "Upcoming", shortLabel: "Calendar", Icon: IconCalendar },
   { id: "search", label: "Search", Icon: IconSearch },
   { id: "history", label: "History", Icon: IconHistory },
   { id: "settings", label: "Settings", Icon: IconSettings },
@@ -53,7 +57,7 @@ function LoadingScreen({ ready }: { ready: boolean }) {
     <div
       role="status"
       aria-live="polite"
-      className={`splash absolute inset-0 z-[60] flex items-center justify-center bg-black ${ready ? "pointer-events-none splash-leave" : ""}`}
+      className={`splash absolute inset-0 z-[60] flex items-center justify-center bg-bg ${ready ? "pointer-events-none splash-leave" : ""}`}
       onAnimationEnd={(e) => {
         if (e.target === e.currentTarget && ready) setGone(true);
       }}
@@ -87,6 +91,10 @@ export default function App() {
   // approached is mounted before it becomes visible (see onPagerScroll).
   const [mounted, setMounted] = useState<Tab[]>(["library"]);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [miniId, setMiniId] = useState<string | null>(null);
+  const miniScrollRef = useRef<HTMLDivElement | null>(null);
+  const miniJumping = useRef(false);
+  const miniJumpCleanup = useRef<(() => void) | null>(null);
   const [previewItem, setPreviewItem] = useState<Item | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [infoPage, setInfoPageState] = useState<DetailInfoPage>("info");
@@ -618,9 +626,65 @@ export default function App() {
     // the snapshot, so without this the auto-close effect would fire first.
     setPreviewItem({ ...item, deleted: false, preview: true, watched: {} });
     removeItem(item.id);
-    showToast(`${item.title} removed`);
+    showToast(`${item.title} removed`, () => restoreItem(item));
     haptic(8);
   }, []);
+
+  // Up Next mini-bar pool: Watching titles in the currently open folder
+  // (the Library's active-folder scope) that still have a next episode (or an
+  // unwatched aired movie), most recently active first. Swiping the bar
+  // cycles through this pool; selection is by item id so it survives episode
+  // changes and falls back to the pool head when the folder scope changes.
+  const activeFolderId = useActiveFolderId();
+  const folders = useFolders();
+  const upNextPool = useMemo(() => {
+    const validFolderIds = new Set(folders.map((f) => f.id));
+    const folderId = activeFolderId && validFolderIds.has(activeFolderId) ? activeFolderId : null;
+    const pool: { item: Item; data: EpData | undefined; label: string; name: string | null; markLabel: string }[] = [];
+    for (const item of filterByFolder(items, folderId, validFolderIds)) {
+      if (item.deleted || item.preview || item.status !== "watching") continue;
+      const data = eps[item.id];
+      const st = statsFor(item, data);
+      if (item.type === "movie") {
+        if (item.watched.m || st.aired === 0) continue;
+        pool.push({ item, data, label: "Movie", name: null, markLabel: `Mark ${item.title} watched` });
+      } else if (st.next) {
+        const label = formatEp(st.next);
+        pool.push({ item, data, label, name: st.next.name, markLabel: `Mark ${label} of ${item.title} watched` });
+      }
+    }
+    pool.sort((a, b) => b.item.updatedAt - a.item.updatedAt);
+    return pool;
+  }, [items, eps, folders, activeFolderId]);
+  const upNext = upNextPool.find((c) => c.item.id === miniId) ?? upNextPool[0] ?? null;
+
+  // The mini-bar is a native scroll-snap pager (the same mechanism as the
+  // main tabs): one full-width snap page per pool title, so dragging slides
+  // the next item itself into view under the finger. Scroll settles sync the
+  // selection by item id; external changes (folder switch, pool reorder)
+  // jump the scroller to the selected page via snapJump.
+  const onMiniScroll = () => {
+    const vp = miniScrollRef.current;
+    if (!vp || miniJumping.current || vp.clientWidth <= 0) return;
+    const next = upNextPool[snapIndex(vp, upNextPool.length)];
+    if (next && next.item.id !== miniId) setMiniId(next.item.id);
+  };
+  useEffect(() => {
+    const vp = miniScrollRef.current;
+    if (!vp || !upNext || vp.clientWidth <= 0) return;
+    const index = upNextPool.findIndex((c) => c.item.id === upNext.item.id);
+    if (index < 0 || snapIndex(vp, upNextPool.length) === index) return;
+    miniJumpCleanup.current?.();
+    miniJumping.current = true;
+    let settled = false;
+    const cleanup = snapJump(vp, "[data-mini-page]", index * vp.clientWidth, () => {
+      settled = true;
+      miniJumping.current = false;
+      miniJumpCleanup.current = null;
+    });
+    if (!settled) miniJumpCleanup.current = cleanup;
+  }, [upNext, upNextPool]);
+  useEffect(() => () => miniJumpCleanup.current?.(), []);
 
   const detail = detailId ? items.find((i) => i.id === detailId) ?? (previewItem?.id === detailId ? previewItem : undefined) : undefined;
   useEffect(() => {
@@ -799,7 +863,7 @@ export default function App() {
               >
                 <div
                   ref={id === "search" ? setSearchScroll : scrollRefs[id]}
-                  className="no-scrollbar h-full overflow-y-auto overscroll-y-contain pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+114px)] [touch-action:pan-x_pan-y]"
+                  className="no-scrollbar h-full overflow-y-auto overscroll-y-contain pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+112px)] [touch-action:pan-x_pan-y]"
                 >
                   {mounted.includes(id) ? (
                     id === "library" ? (
@@ -834,8 +898,55 @@ export default function App() {
         label="Main"
         aria-hidden={!!detail}
         inert={!!detail}
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+20px)]"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-30"
       />
+
+      {upNext && !detail ? (
+        <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+84px)] z-30 flex justify-center">
+          <div
+            ref={miniScrollRef}
+            onScroll={onMiniScroll}
+            role="group"
+            aria-label="Up next queue"
+            className="no-scrollbar pointer-events-auto mx-2 mb-1 flex w-full max-w-xl snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-lg bg-[#282828] shadow-lg"
+            style={{ touchAction: "pan-x pan-y" }}
+          >
+            {upNextPool.map((c) => (
+              <div
+                key={c.item.id}
+                data-mini-page
+                className="flex w-full shrink-0 snap-start snap-always items-center gap-3 px-3 py-2"
+                aria-hidden={upNext.item.id !== c.item.id}
+                inert={upNext.item.id !== c.item.id}
+              >
+                <button
+                  type="button"
+                  onClick={() => open(c.item.id)}
+                  aria-label={`${c.item.title}. Up next ${c.label}. Open details`}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                >
+                  <Poster path={c.item.poster} title={c.item.title} w={40} h={40} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-semibold text-white">{c.item.title}</span>
+                    <span className="block truncate text-xs text-dim">
+                      {c.label}
+                      {c.name ? ` · ${c.name}` : ""}
+                    </span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => quickWatch(c.item, c.data)}
+                  aria-label={c.markLabel}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-accent text-black"
+                >
+                  <IconCheck className="h-5 w-5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {detail ? (
         <Detail
@@ -855,7 +966,7 @@ export default function App() {
         />
       ) : null}
       <Toaster
-        bottomOffset={detail && !infoOpen ? "edge" : "nav"}
+        bottomOffset={detail && !infoOpen ? "edge" : !detail && upNext ? "mini" : "nav"}
         width="nav"
       />
     </div>

@@ -254,7 +254,7 @@ export default function Browse({
               type="button"
               onClick={() => selectMediaType(mediaType === "tv" ? "movie" : "tv")}
               aria-label={mediaType === "tv" ? "Showing TV. Switch to Movie" : "Showing Movie. Switch to TV"}
-              className="flex h-9 min-w-[74px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-raised px-3 text-[13px] font-medium text-fg transition-colors active:scale-95 active:bg-surface"
+              className="flex h-9 min-w-[64px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border-0 bg-chip px-2.5 text-xs font-semibold text-white transition-colors active:scale-[0.97] active:bg-raised"
             >
               <IconSwap className="size-3.5 text-accent" />
               <span>{mediaType === "tv" ? "TV" : "Movie"}</span>
@@ -281,14 +281,15 @@ export default function Browse({
                     onClick={() => selectCategory(index)}
                     onKeyDown={(e) => onPillKeyDown(e, index)}
                     className={cn(
-                      "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] active:scale-95",
-                      selected ? "bg-fg font-medium text-black" : "bg-surface text-dim active:bg-raised",
+                      "h-9 shrink-0 whitespace-nowrap rounded-full px-2.5 text-xs active:scale-[0.97]",
+                      selected ? "bg-accent font-semibold text-black hover:bg-accent-hover" : "bg-chip font-semibold text-white active:bg-raised",
                     )}
                   >
                     {shelfLabel(s.key, mediaType)}
                   </button>
                 );
               })}
+              <span aria-hidden="true" className="w-2 shrink-0" />
             </div>
           </div>
           <AnimatePresence mode="wait" initial={false}>
@@ -316,16 +317,17 @@ export default function Browse({
                         aria-checked={selected}
                         onClick={() => selectTimeFrame(shown.category as BrowseNonDiscoverCategory, opt.key)}
                         className={cn(
-                          "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] transition-colors active:scale-95",
+                          "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs transition-colors active:scale-[0.97]",
                           selected
-                            ? "bg-accent font-medium text-black"
-                            : "bg-surface text-dim active:bg-raised",
+                            ? "bg-accent font-semibold text-black hover:bg-accent-hover"
+                            : "bg-chip font-semibold text-white active:bg-raised",
                         )}
                       >
                         {opt.label}
                       </button>
                     );
                   })}
+                  <span aria-hidden="true" className="w-2 shrink-0" />
                 </div>
               </motion.div>
             ) : null}

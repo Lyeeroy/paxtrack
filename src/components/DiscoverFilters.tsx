@@ -69,7 +69,8 @@ const PAGES: readonly PagedDrawerPage<Page>[] = [
   { id: "history", label: "History", panelLabel: "History", Icon: IconHistory },
 ];
 
-const TYPES: FilterOption<DiscoverFilters["type"]>[] = [
+const TYPES: FilterOption<string>[] = [
+  { value: "all", label: "All" },
   { value: "tv", label: "TV series" },
   { value: "movie", label: "Movies" },
 ];
@@ -332,7 +333,7 @@ function HistoryEditRow({
           variant="ghost"
           type="button"
           onClick={onEditFilters}
-          className="h-9 shrink-0 gap-1.5 rounded-full border border-line bg-raised px-3 text-xs font-medium text-fg hover:bg-raised active:scale-95"
+          className="h-9 shrink-0 gap-1.5 rounded-full border border-line bg-raised px-3 text-xs font-semibold text-fg hover:bg-raised active:scale-[0.97]"
         >
           <IconPencil className="size-3.5 text-accent" />
           Edit filters
@@ -480,7 +481,7 @@ export function DiscoverFilterSheet({
           ? "Results update as you choose"
           : filters.providers.length || filters.sort !== "popularity"
             ? "Mixed TV & Movies · pick a type for more filters"
-            : "Pick TV or Movies to filter";
+            : "Type, genre, language, rating and years";
 
   return (
     <PagedDrawer
@@ -503,12 +504,13 @@ export function DiscoverFilterSheet({
               <FilterSection title="Type">
                 <FilterToggle
                   label="Type"
-                  value={filters.type}
+                  value={(filters.type || "all") as string}
                   options={TYPES}
-                  clearValue=""
-                  onChange={(type) =>
-                    type
-                      ? set({ type })
+                  clearValue="all"
+                  onChange={(raw) => {
+                    const type = raw === "all" ? "" : raw;
+                    return type
+                      ? set({ type: type as DiscoverFilters["type"] })
                       : set({
                           type: "",
                           genre: [],
@@ -516,8 +518,8 @@ export function DiscoverFilterSheet({
                           minRating: 0,
                           yearFrom: "",
                           yearTo: "",
-                        })
-                  }
+                        });
+                  }}
                 />
               </FilterSection>
 
@@ -580,7 +582,7 @@ export function DiscoverFilterSheet({
                 type="button"
                 onClick={() => onChange(DEFAULT_DISCOVER_FILTERS)}
                 disabled={count === 0}
-                className="mt-1 h-11 w-full shrink-0 rounded-xl bg-transparent px-0 text-[13px] font-normal text-dim hover:bg-transparent hover:text-fg active:bg-transparent active:opacity-70 disabled:text-faint/50 dark:hover:bg-transparent"
+                className="mt-1 h-11 w-full shrink-0 rounded-full bg-chip px-4 text-xs font-semibold text-white hover:bg-chip active:bg-raised disabled:bg-raised disabled:font-semibold disabled:text-faint disabled:opacity-100 dark:hover:bg-chip"
               >
                 Reset filters
               </Button>
@@ -632,7 +634,7 @@ export function DiscoverFilterSheet({
                         onClick={() => toggleProvider(p.id)}
                         aria-pressed={selected}
                         className={cn(
-                          "relative flex min-h-[88px] flex-col items-center justify-center gap-1.5 rounded-2xl border p-2 text-center transition-colors active:scale-95",
+                          "relative flex min-h-[88px] flex-col items-center justify-center gap-1.5 rounded-2xl border p-2 text-center transition-colors active:scale-[0.97]",
                           selected
                             ? "border-accent bg-accent/15 text-fg"
                             : "border-line/70 bg-raised text-dim hover:border-line hover:text-fg",
@@ -711,9 +713,9 @@ export function DiscoverFilterSheet({
                       }}
                       aria-pressed={isEditingHistory}
                       className={cn(
-                        "h-9 rounded-full px-3 text-xs font-medium",
+                        "h-9 rounded-full px-3 text-xs font-semibold",
                         isEditingHistory
-                          ? "bg-fg text-black hover:bg-fg hover:text-black"
+                          ? "bg-accent font-semibold text-black hover:bg-accent-hover hover:text-black"
                           : "border border-line bg-raised text-dim hover:bg-raised hover:text-fg",
                       )}
                     >
@@ -725,7 +727,7 @@ export function DiscoverFilterSheet({
                       onClick={clearUnstarredHistory}
                       disabled={recentHistory.length === 0}
                       aria-label="Clear unstarred history"
-                      className="h-9 gap-1 rounded-full border border-line bg-raised px-3 text-xs font-normal text-dim hover:bg-raised hover:text-fg active:bg-line disabled:opacity-40"
+                      className="h-9 gap-1 rounded-full border border-line bg-raised px-3 text-xs font-semibold text-dim hover:bg-raised hover:text-fg active:bg-line disabled:opacity-40"
                     >
                       <IconClose className="size-3.5" />
                       Clear recent

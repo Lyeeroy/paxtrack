@@ -189,7 +189,7 @@ function CalendarHeatmapGrid({
                 onSelect(b.key);
               }}
               className={cn(
-                "flex h-11 flex-col items-center justify-center rounded-lg tabular-nums transition-transform active:scale-95",
+                "flex h-11 flex-col items-center justify-center rounded-lg tabular-nums transition-transform active:scale-[0.97]",
                 tone,
                 isSelected
                   ? "ring-2 ring-fg"
@@ -425,7 +425,7 @@ export default function WatchStatsDrawer({
                       setTypeFilter("all");
                       setSelectedKey(null);
                     }}
-                    className="h-10 rounded-full border border-line bg-surface px-4 text-[13px] font-normal text-fg hover:bg-surface active:bg-raised"
+                    className="h-10 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-fg hover:bg-surface active:bg-raised"
                   >
                     Show all time
                   </Button>

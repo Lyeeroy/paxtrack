@@ -31,7 +31,7 @@ function ToastViewport({
   width = "default",
   ...props
 }: ToastPrimitive.Viewport.Props & {
-  bottomOffset?: "nav" | "edge"
+  bottomOffset?: "nav" | "edge" | "mini"
   width?: "default" | "nav"
 }) {
   return (
@@ -44,7 +44,9 @@ function ToastViewport({
           : "inset-x-4 max-w-sm",
         bottomOffset === "edge"
           ? "bottom-[calc(env(safe-area-inset-bottom)+16px)] supports-[-webkit-touch-callout:none]:bottom-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+16px)]"
-          : "bottom-[calc(env(safe-area-inset-bottom)+94px)] supports-[-webkit-touch-callout:none]:bottom-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+94px)]",
+          : bottomOffset === "mini"
+            ? "bottom-[calc(env(safe-area-inset-bottom)+160px)] supports-[-webkit-touch-callout:none]:bottom-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+160px)]"
+            : "bottom-[calc(env(safe-area-inset-bottom)+94px)] supports-[-webkit-touch-callout:none]:bottom-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+94px)]",
         className
       )}
       {...props}
@@ -234,7 +236,7 @@ function Toaster({
   width = "nav",
   ...props
 }: ToastPrimitive.Provider.Props & {
-  bottomOffset?: "nav" | "edge"
+  bottomOffset?: "nav" | "edge" | "mini"
   width?: "default" | "nav"
 }) {
   return (

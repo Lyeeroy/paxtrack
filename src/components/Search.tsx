@@ -184,7 +184,7 @@ export default function Search({
   }
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="flex min-h-full flex-col bg-gradient-to-b from-emerald-950/60 via-transparent to-transparent bg-[length:100%_280px] bg-no-repeat">
       {/* Pull down from the top: the whole Search screen lifts, chevron opens filters. */}
       <PullDownToOpen
         className="flex flex-1 flex-col"
@@ -207,7 +207,7 @@ export default function Search({
             aria-haspopup="dialog"
             aria-expanded={browsing ? discoverFilterOpen : filterOpen}
             className={cn(
-              "-mb-1 -mt-3.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:scale-95 active:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent",
+              "-mb-1 -mt-3.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:scale-[0.97] active:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent",
               headerFilterActive || (browsing ? discoverFilterOpen : filterOpen)
                 ? "text-accent hover:text-accent aria-expanded:text-accent"
                 : "text-dim hover:text-fg",
@@ -218,8 +218,8 @@ export default function Search({
         }
       />
       <div className="px-4 pb-3 pt-1">
-        <label className="flex h-11 items-center gap-2 overflow-hidden rounded-xl bg-surface px-3 text-dim focus-within:ring-1 focus-within:ring-accent/60">
-          <IconSearch className="h-5 w-5 shrink-0" />
+        <label className="flex h-12 items-center gap-2 overflow-hidden rounded-full bg-white px-4 text-black focus-within:ring-2 focus-within:ring-accent/70">
+          <IconSearch className="h-5 w-5 shrink-0 text-black" />
           <Input
             ref={inputRef}
             type="search"
@@ -234,7 +234,7 @@ export default function Search({
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
-            className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 py-0 text-[16px] text-fg outline-none placeholder:text-faint focus-visible:border-transparent focus-visible:ring-0 md:text-[16px] dark:bg-transparent"
+            className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 py-0 text-[16px] text-black outline-none placeholder:text-black/50 focus-visible:border-transparent focus-visible:ring-0 md:text-[16px] dark:bg-transparent"
           />
           {q ? (
             <Button
@@ -247,7 +247,7 @@ export default function Search({
                 inputRef.current?.focus();
               }}
               aria-label="Clear search"
-              className="-mr-2.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 text-dim hover:bg-transparent hover:text-fg active:bg-raised dark:hover:bg-transparent"
+              className="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 text-black/60 hover:bg-transparent hover:text-black active:bg-black/10 dark:hover:bg-transparent"
             >
               <IconClose className="size-5" />
             </Button>

@@ -66,18 +66,18 @@ const HistoryRow = memo(function HistoryRow({
         type="button"
         onClick={() => onOpen(entry.id)}
         aria-label={`${entry.title}. ${entry.label}, ${timeLabel}. Open details`}
-        className="flex min-h-[56px] w-full items-center gap-3 border-b border-line/60 px-4 py-2 text-left active:bg-surface"
+        className="flex min-h-[56px] w-full items-center gap-3 px-4 py-1.5 text-left active:bg-white/[0.04]"
       >
         <Poster path={entry.poster} title={entry.title} w={36} h={52} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-medium">{entry.title}</p>
+          <p className="truncate text-[15px] font-semibold text-white">{entry.title}</p>
           <div className="mt-0.5 flex items-center gap-2 text-xs text-dim">
             <TypeTag anime={entry.anime} type={entry.type} />
             <span className="truncate">{entry.label}</span>
           </div>
         </div>
         <time
-          className="shrink-0 text-xs tabular-nums text-faint"
+          className={cn("shrink-0 text-xs tabular-nums", isToday ? "font-medium text-accent" : "text-faint")}
           dateTime={new Date(entry.ts).toISOString()}
         >
           {timeLabel}
@@ -171,7 +171,7 @@ export default function History({
     : undefined;
 
   return (
-    <div className="flex min-h-full flex-col">
+    <div className="flex min-h-full flex-col bg-gradient-to-b from-emerald-950/60 via-transparent to-transparent bg-[length:100%_280px] bg-no-repeat">
       <PullDownToOpen
         className="flex flex-1 flex-col"
         canLoad={hasHistory && !statsOpen}
@@ -199,7 +199,7 @@ export default function History({
                   aria-haspopup="dialog"
                   aria-expanded={statsOpen}
                   className={cn(
-                    "-mb-1 -mt-3.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:scale-95 active:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent",
+                    "-mb-1 -mt-3.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:scale-[0.97] active:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent",
                     statsOpen
                       ? "text-accent hover:text-accent aria-expanded:text-accent"
                       : "text-dim hover:text-fg",
@@ -215,7 +215,7 @@ export default function History({
                   aria-expanded={barVisible}
                   aria-controls="history-filter-bar"
                   className={cn(
-                    "-mb-1 -mt-3.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:scale-95 active:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent",
+                    "-mb-1 -mt-3.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:scale-[0.97] active:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent",
                     barVisible || filterActive
                       ? "text-accent hover:text-accent aria-expanded:text-accent"
                       : "text-dim hover:text-fg",
@@ -236,7 +236,7 @@ export default function History({
           transition={{ duration: reduce ? 0 : 0.16, ease: "easeOut" }}
         >
           <div className="px-4 pb-2.5 pt-1">
-            <label className="flex h-11 items-center gap-2 overflow-hidden rounded-xl bg-surface px-3 text-dim focus-within:ring-1 focus-within:ring-accent/60">
+            <label className="flex h-11 items-center gap-2 overflow-hidden rounded-full bg-raised px-3.5 text-dim focus-within:ring-1 focus-within:ring-accent/60">
               <IconSearch className="h-5 w-5 shrink-0" />
               <Input
                 ref={inputRef}
@@ -294,10 +294,10 @@ export default function History({
                     setTypeFilter(opt.value);
                   }}
                   className={cn(
-                    "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] transition-colors active:scale-95",
+                    "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs transition-colors active:scale-[0.97]",
                     selected
-                      ? "bg-accent font-medium text-black"
-                      : "bg-surface text-dim active:bg-raised",
+                      ? "bg-accent font-semibold text-black hover:bg-accent-hover"
+                      : "bg-chip font-semibold text-white active:bg-raised",
                   )}
                 >
                   {opt.label}
@@ -324,7 +324,7 @@ export default function History({
               type="button"
               variant="ghost"
               onClick={resetFilters}
-              className="h-10 rounded-full border border-line bg-surface px-4 text-[13px] font-normal text-dim hover:bg-surface hover:text-dim active:bg-raised"
+              className="h-10 rounded-full border-0 bg-chip px-4 text-xs font-semibold text-white hover:bg-chip hover:text-white active:bg-raised"
             >
               Reset filter
             </Button>
@@ -357,7 +357,7 @@ export default function History({
               <Button
                 type="button"
                 onClick={() => setLimit((n) => n + 100)}
-                className="h-10 rounded-full border border-line bg-transparent px-5 font-normal text-dim hover:bg-transparent active:bg-raised"
+                className="h-10 rounded-full border-0 bg-chip px-5 text-xs font-semibold text-white hover:bg-chip active:bg-raised"
               >
                 Show more · {filteredEntries.length - limit} left
               </Button>

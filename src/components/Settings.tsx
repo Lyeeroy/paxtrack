@@ -146,7 +146,7 @@ export default function Settings() {
   };
 
   return (
-    <div className="pb-8">
+    <div className="bg-gradient-to-b from-emerald-950/60 via-transparent to-transparent bg-[length:100%_280px] bg-no-repeat pb-8">
       <ScreenHeader title="Settings" />
 
       <CloudSync />
@@ -251,7 +251,7 @@ export default function Settings() {
               <Button
                 type="button"
                 onClick={() => void confirmImport()}
-                className="h-10 flex-1 rounded-full bg-fg text-sm font-medium text-black hover:bg-fg active:opacity-80"
+                className="h-11 flex-1 rounded-full bg-accent text-sm font-bold text-black hover:bg-accent-hover active:opacity-80"
               >
                 Restore
               </Button>

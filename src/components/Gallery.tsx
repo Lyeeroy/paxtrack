@@ -46,7 +46,7 @@ function GalleryThumb({
       onClick={onOpen}
       aria-label={label}
       className={cn(
-        "group relative block w-full overflow-hidden rounded-xl bg-raised text-left transition-transform duration-150 active:scale-[0.98]",
+        "group relative block w-full overflow-hidden rounded-xl bg-raised text-left transition-transform duration-150 active:scale-[0.97]",
         className,
       )}
     >
@@ -237,7 +237,7 @@ function GalleryLightbox({
               onClick={goPrev}
               disabled={!canPrev}
               aria-label="Previous image"
-              className="flex h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-[13px] text-fg active:bg-raised disabled:opacity-40"
+              className="flex h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-fg active:bg-raised disabled:opacity-40"
             >
               <IconBack className="size-4" />
               <span>Prev</span>
@@ -250,7 +250,7 @@ function GalleryLightbox({
               onClick={goNext}
               disabled={!canNext}
               aria-label="Next image"
-              className="flex h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-[13px] text-fg active:bg-raised disabled:opacity-40"
+              className="flex h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-xs font-semibold text-fg active:bg-raised disabled:opacity-40"
             >
               <span>Next</span>
               <IconNext className="size-4" />
@@ -321,8 +321,8 @@ export default function GalleryPage({
                   setViewerIndex(null);
                 }}
                 className={cn(
-                  "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] tabular-nums transition-colors active:scale-95",
-                  active ? "bg-fg font-medium text-black" : "bg-raised text-dim active:bg-line",
+                  "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs font-semibold tabular-nums transition-colors active:scale-[0.97]",
+                  active ? "bg-accent font-semibold text-black hover:bg-accent-hover" : "bg-chip font-semibold text-white active:bg-raised",
                 )}
               >
                 {opt.label} {count}

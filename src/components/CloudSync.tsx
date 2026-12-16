@@ -164,8 +164,8 @@ export default function CloudSync() {
           <div className="px-4 py-3.5">
             <p className="text-[15px]">Cloud sync isn&apos;t configured</p>
             <p className="mt-0.5 text-xs leading-relaxed text-dim">
-              Add <code className="text-faint">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
-              <code className="text-faint">NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> to this deployment, then
+              Add <code className="text-dim">NEXT_PUBLIC_SUPABASE_URL</code> and{" "}
+              <code className="text-dim">NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY</code> to this deployment, then
               restart it. See the README for setup.
             </p>
           </div>
@@ -275,7 +275,7 @@ export default function CloudSync() {
                 <Button
                   type="submit"
                   disabled={passwordBusy}
-                  className="mt-4 h-10 w-full rounded-full bg-fg text-sm font-medium text-black hover:bg-fg/90 active:opacity-80 disabled:opacity-50"
+                  className="mt-4 h-11 w-full rounded-full bg-accent text-sm font-bold text-black hover:bg-accent-hover active:opacity-80 disabled:opacity-50"
                 >
                   {passwordBusy ? "Saving…" : "Change password"}
                 </Button>
@@ -373,7 +373,7 @@ export default function CloudSync() {
             <Button
               type="submit"
               disabled={busy}
-              className="mt-4 h-10 w-full rounded-full bg-fg text-sm font-medium text-black hover:bg-fg/90 active:opacity-80 disabled:opacity-50"
+              className="mt-4 h-11 w-full rounded-full bg-accent text-sm font-bold text-black hover:bg-accent-hover active:opacity-80 disabled:opacity-50"
             >
               {busy
                 ? "Working…"

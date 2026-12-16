@@ -129,7 +129,7 @@ function ProviderGroup({ title, names }: { title: string; names: string[] }) {
       <p className="text-[11px] uppercase tracking-wider text-faint">{title}</p>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {names.map((name) => (
-          <Badge key={name} variant="secondary" className="h-auto rounded-full bg-raised px-3 py-1.5 text-[13px] text-dim">
+          <Badge key={name} variant="secondary" className="h-auto rounded-full bg-raised px-3 py-1.5 text-xs font-semibold text-dim">
             {name}
           </Badge>
         ))}
@@ -241,7 +241,7 @@ function InfoPage({ item, info, infoResolved }: { item: Item; info: TitleInfo | 
       {info?.genres?.length ? (
         <div className="mt-4 flex flex-wrap gap-1.5">
           {info.genres.map((g) => (
-            <Badge key={g} variant="secondary" className="h-auto rounded-full bg-raised px-3 py-1.5 text-[13px] text-dim">
+            <Badge key={g} variant="secondary" className="h-auto rounded-full bg-raised px-3 py-1.5 text-xs font-semibold text-dim">
               {g}
             </Badge>
           ))}
@@ -616,9 +616,9 @@ function LinksPage({
               }}
               aria-pressed={isReordering}
               className={cn(
-                "h-8 rounded-full px-3 text-xs font-medium",
+                "h-8 rounded-full px-3 text-xs font-semibold",
                 isReordering
-                  ? "bg-fg text-black hover:bg-fg hover:text-black"
+                  ? "bg-accent font-semibold text-black hover:bg-accent-hover hover:text-black"
                   : "border border-line bg-raised text-dim hover:bg-raised hover:text-fg",
               )}
             >
@@ -634,9 +634,9 @@ function LinksPage({
             }}
             aria-pressed={showTransfer}
             className={cn(
-              "h-8 rounded-full px-3 text-xs font-medium",
+              "h-8 rounded-full px-3 text-xs font-semibold",
               showTransfer
-                ? "bg-fg text-black hover:bg-fg hover:text-black"
+                ? "bg-accent font-semibold text-black hover:bg-accent-hover hover:text-black"
                 : "border border-line bg-raised text-dim hover:bg-raised hover:text-fg",
             )}
           >
@@ -699,7 +699,7 @@ function LinksPage({
               variant="ghost"
               type="button"
               onClick={() => fileRef.current?.click()}
-              className="h-8 gap-1.5 rounded-full border border-line bg-raised px-3 text-xs font-normal text-dim hover:bg-raised hover:text-fg active:scale-95"
+              className="h-8 gap-1.5 rounded-full border border-line bg-raised px-3 text-xs font-normal text-dim hover:bg-raised hover:text-fg active:scale-[0.97]"
             >
               <IconUpload className="size-3.5" />
               Choose file
@@ -879,7 +879,7 @@ function LinksPage({
               type="button"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => insertToken(token)}
-              className="h-9 rounded-full bg-raised px-3 text-[13px] font-normal text-dim hover:bg-raised hover:text-fg active:scale-95 active:bg-line"
+              className="h-9 rounded-full bg-raised px-3 text-xs font-semibold text-dim hover:bg-raised hover:text-fg active:scale-[0.97] active:bg-line"
             >
               {token}
             </Button>

@@ -4,17 +4,22 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* AMOLED palette: true black base, near-black surfaces, one restrained accent.
-   Pure #000 pixels are switched off on OLED panels = real battery savings. */
+/* Spotify-inspired palette: deep charcoal #121212 base, layered #181818 /
+   #242424 surfaces, signature green #1DB954. Supersedes the old AMOLED pure-
+   black tokens — every component consumes these token names, so the redesign
+   cascades without touching wiring. */
 @theme {
-  --color-surface: #0c0c0d;
-  --color-raised: #151517;
-  --color-line: #1c1c1f;
-  --color-fg: #ededee;
-  --color-dim: #8a8a90;
-  --color-faint: #55555b;
-  --color-accent: #4ade80;
-  --color-brand: #1ed760; /* the icon green — launch splash only, never UI chrome */
+  --color-bg: #121212;
+  --color-surface: #181818;
+  --color-raised: #242424;
+  --color-chip: #2a2a2a;
+  --color-line: #262626;
+  --color-fg: #ffffff;
+  --color-dim: #b3b3b3;
+  --color-faint: #727272;
+  --color-accent: #1db954;
+  --color-accent-hover: #1ed760;
+  --color-brand: #1ed760; /* the icon green */
   --color-warn: #fbbf24;
   --color-danger: #f87171;
 }
@@ -33,7 +38,7 @@ html {
 
 html,
 body {
-  background: #000;
+  background: #121212;
   color: var(--color-fg);
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
@@ -58,7 +63,7 @@ body {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: #000;
+  background: #121212;
 }
 
 /* iOS 26 Safari clips position: fixed layers above the bottom floating chrome
@@ -139,6 +144,17 @@ input[type="search"]::-webkit-search-decoration {
 button {
   cursor: pointer;
   touch-action: manipulation;
+  transition: transform 160ms ease-out, scale 160ms ease-out;
+}
+
+/* Tactile press feedback (Spotify-style): every button visibly settles to
+   97% while pressed. Swipe rows are excluded — SwipeRow owns their transform
+   during a drag — as are slider thumbs, which are mid-drag. Reduced-motion
+   users get no scaling (the global rule below also collapses transitions). */
+@media (prefers-reduced-motion: no-preference) {
+  button:active:not(:disabled):not([data-slot="slider-thumb"]):not([data-swipe] button) {
+    scale: 0.97;
+  }
 }
 
 :focus-visible:not(.outline-none) {
@@ -201,7 +217,7 @@ button {
 .anim-slide {
   animation: slide-in 160ms ease-out;
 }
-/* Launch splash: pure black field with the icon's cube drawing itself. Starts
+/* Launch splash: charcoal field with the icon's cube drawing itself. Starts
    immediately opaque so it covers initial load from first paint. */
 .splash-leave {
   animation: splash-out 160ms ease-out forwards;
@@ -289,24 +305,24 @@ button {
    variants must still resolve to these same values. */
 :root,
 .dark {
-  --background: #000000;
-  --foreground: #ededee;
-  --card: #0c0c0d;
-  --card-foreground: #ededee;
-  --popover: #0c0c0d;
-  --popover-foreground: #ededee;
-  --primary: #4ade80;
+  --background: #121212;
+  --foreground: #ffffff;
+  --card: #181818;
+  --card-foreground: #ffffff;
+  --popover: #181818;
+  --popover-foreground: #ffffff;
+  --primary: #1db954;
   --primary-foreground: #000000;
-  --secondary: #151517;
-  --secondary-foreground: #ededee;
-  --muted: #151517;
-  --muted-foreground: #8a8a90;
-  --accent: #4ade80;
+  --secondary: #242424;
+  --secondary-foreground: #ffffff;
+  --muted: #242424;
+  --muted-foreground: #b3b3b3;
+  --accent: #1db954;
   --accent-foreground: #000000;
   --destructive: #f87171;
-  --border: #1c1c1f;
-  --input: #1c1c1f;
-  --ring: #4ade80;
+  --border: #262626;
+  --input: #262626;
+  --ring: #1db954;
   --radius: 0.625rem;
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }

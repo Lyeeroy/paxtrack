@@ -118,7 +118,7 @@ export function FilterDrawer({
                 variant="ghost"
                 onClick={onReset}
                 disabled={resetDisabled ?? activeCount === 0}
-                className="h-11 flex-1 rounded-xl text-dim"
+                className="h-11 flex-1 rounded-full bg-chip text-xs font-semibold text-white hover:bg-chip hover:text-white active:bg-raised disabled:bg-raised disabled:text-faint dark:hover:bg-chip"
               >
                 {resetLabel}
               </Button>
@@ -129,7 +129,7 @@ export function FilterDrawer({
               <DrawerClose
                 className={cn(
                   buttonVariants({ variant: "default" }),
-                  "h-11 flex-1 rounded-xl bg-fg text-black hover:bg-fg/90",
+                  "h-11 flex-1 rounded-full bg-accent font-bold text-black hover:bg-accent-hover",
                 )}
               >
                 Done
@@ -157,7 +157,7 @@ export function FilterSection({ title, children }: { title: string; children: Re
 
 /**
  * Segmented shadcn ToggleGroup: one connected row, selected segment in the
- * app's `bg-fg` / black treatment. Base UI emits an empty array when the active
+ * app's `bg-accent` / black treatment. Base UI emits an empty array when the active
  * segment is tapped again; `clearValue` turns that into a real toggle-off.
  */
 export function FilterToggle<T extends string>({
@@ -190,7 +190,7 @@ export function FilterToggle<T extends string>({
         <ToggleGroupItem
           key={option.value}
           value={option.value}
-          className="h-10 min-w-0 flex-1 rounded-[10px] px-1.5 text-[13px] text-dim aria-pressed:bg-fg aria-pressed:font-medium aria-pressed:text-black aria-pressed:hover:bg-fg aria-pressed:hover:text-black"
+          className="h-10 min-w-0 flex-1 rounded-[10px] px-1.5 text-xs font-semibold text-dim aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-black aria-pressed:hover:bg-accent-hover aria-pressed:hover:text-black disabled:opacity-60 disabled:aria-pressed:opacity-100"
         >
           <span className="truncate">{option.label}</span>
         </ToggleGroupItem>
@@ -355,7 +355,7 @@ export function FilterMultiCombobox({
               {picked.map((value) => (
                 <ComboboxChip
                   key={value.value}
-                  className="h-7 shrink-0 bg-fg/10 px-2 text-[13px] text-fg"
+                  className="h-7 shrink-0 bg-fg/10 px-2 text-xs font-semibold text-fg"
                 >
                   {value.label}
                 </ComboboxChip>
@@ -423,7 +423,7 @@ export function FilterYearRange({
             to: upper < MAX_YEAR ? String(upper) : "",
           });
         }}
-        className="px-1 [&_[data-slot=slider-thumb]]:size-4 [&_[data-slot=slider-thumb]]:bg-fg [&_[data-slot=slider-thumb]]:after:-inset-3"
+        className="px-1 [&_[data-slot=slider-thumb]]:size-[22px] [&_[data-slot=slider-thumb]]:bg-white [&_[data-slot=slider-thumb]]:shadow-[0_1px_4px_rgba(0,0,0,0.45)] [&_[data-slot=slider-thumb]]:after:-inset-3"
       />
     </div>
   );

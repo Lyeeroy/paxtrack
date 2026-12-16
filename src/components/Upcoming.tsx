@@ -45,27 +45,27 @@ const FreshItemRow = memo(function FreshItemRow({
       : `Mark ${formatEpKey(row.epKey)} of ${row.item.title} watched`;
 
   return (
-    <li className="cv border-b border-line/60">
+    <li className="cv">
       <SwipeRow
         onSwipeRight={() => quickWatchKey(row.item, row.epKey)}
         onSwipeLeft={() => quickUnwatch(row.item, data)}
         rightLabel="+1 watched"
         leftLabel="Undo last"
       >
-        <div className="flex items-center gap-3 px-4 py-2.5">
+        <div className="flex items-center gap-3 px-4 py-1.5">
           <button
             type="button"
             onClick={() => onOpen(row.item.id)}
-            className="flex min-w-0 flex-1 items-center gap-3 text-left active:opacity-80"
+            className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left active:bg-white/[0.05]"
             aria-label={`${row.item.title}. ${detailLabel}, ${row.relDate}. Open details`}
           >
             <Poster path={row.item.poster} title={row.item.title} w={36} h={52} />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-medium">{row.item.title}</p>
+              <p className="truncate text-[15px] font-semibold text-white">{row.item.title}</p>
               <div className="mt-0.5 flex items-center gap-2 text-xs text-dim">
                 <TypeTag anime={row.item.anime} type={row.item.type} />
                 <span className="truncate">{detailLabel}</span>
-                <span className="ml-auto shrink-0 text-faint">{row.relDate}</span>
+                <span className="ml-auto shrink-0 text-dim">{row.relDate}</span>
               </div>
             </div>
           </button>
@@ -76,7 +76,7 @@ const FreshItemRow = memo(function FreshItemRow({
               quickWatchKey(row.item, row.epKey);
             }}
             aria-label={markAction}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line text-accent active:bg-raised"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/20 text-accent transition-transform active:scale-[0.97] active:bg-white/10"
           >
             <IconPlus />
           </button>
@@ -104,22 +104,22 @@ const SoonItemRow = memo(function SoonItemRow({
   const statusLabel = row.item.status === "planned" ? "Planned" : "Watching";
 
   return (
-    <li className="cv border-b border-line/60">
+    <li className="cv">
       <Button
         type="button"
         onClick={() => onOpen(row.item.id)}
         aria-label={`${row.item.title}. ${detailLabel}, ${relDate}, ${statusLabel}. Open details`}
-        className="flex h-auto w-full items-center gap-3 rounded-none border-0 bg-transparent px-4 py-2.5 text-left font-normal text-inherit hover:bg-transparent active:bg-surface"
+        className="flex h-auto w-full items-center gap-3 rounded-none border-0 bg-transparent px-4 py-1.5 text-left font-normal text-inherit hover:bg-transparent active:bg-white/[0.04]"
       >
         <Poster path={row.item.poster} title={row.item.title} w={36} h={52} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-medium">{row.item.title}</p>
+          <p className="truncate text-[15px] font-semibold text-white">{row.item.title}</p>
           <div className="mt-0.5 flex items-center gap-2 text-xs text-dim">
             <TypeTag anime={row.item.anime} type={row.item.type} />
             <span className="truncate">{detailLabel}</span>
+            <span className="ml-auto shrink-0">{statusLabel}</span>
           </div>
         </div>
-        <span className="shrink-0 text-xs text-faint">{statusLabel}</span>
       </Button>
     </li>
   );
@@ -211,7 +211,7 @@ export default function Upcoming({
           : `${upcoming.soonCount} coming up`;
 
   return (
-    <div>
+    <div className="bg-gradient-to-b from-emerald-950/60 via-transparent to-transparent bg-[length:100%_280px] bg-no-repeat">
       <ScreenHeader
         title="Upcoming"
         sub={headerSub}
@@ -225,7 +225,7 @@ export default function Upcoming({
               aria-expanded={barVisible}
               aria-controls="upcoming-filter-bar"
               className={cn(
-                "-mb-1 -mt-3.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:scale-95 active:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent",
+                "-mb-1 -mt-3.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:scale-[0.97] active:bg-transparent aria-expanded:bg-transparent dark:hover:bg-transparent",
                 barVisible || filterActive
                   ? "text-accent hover:text-accent aria-expanded:text-accent"
                   : "text-dim hover:text-fg",
@@ -245,7 +245,7 @@ export default function Upcoming({
           transition={{ duration: reduce ? 0 : 0.16, ease: "easeOut" }}
         >
           <div className="px-4 pb-2.5 pt-1">
-            <label className="flex h-11 items-center gap-2 overflow-hidden rounded-xl bg-surface px-3 text-dim focus-within:ring-1 focus-within:ring-accent/60">
+            <label className="flex h-11 items-center gap-2 overflow-hidden rounded-full bg-raised px-3.5 text-dim focus-within:ring-1 focus-within:ring-accent/60">
               <IconSearch className="h-5 w-5 shrink-0" />
               <Input
                 ref={inputRef}
@@ -303,10 +303,10 @@ export default function Upcoming({
                     setTypeFilter(opt.value);
                   }}
                   className={cn(
-                    "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] transition-colors active:scale-95",
+                    "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs transition-colors active:scale-[0.97]",
                     selected
-                      ? "bg-accent font-medium text-black"
-                      : "bg-surface text-dim active:bg-raised",
+                      ? "bg-accent font-semibold text-black hover:bg-accent-hover"
+                      : "bg-chip font-semibold text-white active:bg-raised",
                   )}
                 >
                   {opt.label}
@@ -318,7 +318,7 @@ export default function Upcoming({
       ) : null}
 
       {supported && !notif && !denied && !bannerDismissed ? (
-        <div className="mx-4 mb-3 mt-1 flex h-11 items-center overflow-hidden rounded-xl bg-surface">
+        <div className="mx-4 mb-3 mt-1 flex h-11 items-center overflow-hidden rounded-2xl bg-raised">
           <Button
             type="button"
             variant="ghost"
@@ -408,7 +408,7 @@ export default function Upcoming({
               type="button"
               variant="ghost"
               onClick={resetFilters}
-              className="h-10 rounded-full border border-line bg-surface px-4 text-[13px] font-normal text-dim hover:bg-surface hover:text-dim active:bg-raised"
+              className="h-10 rounded-full border-0 bg-chip px-4 text-xs font-semibold text-white hover:bg-chip hover:text-white active:bg-raised"
             >
               Reset filter
             </Button>
