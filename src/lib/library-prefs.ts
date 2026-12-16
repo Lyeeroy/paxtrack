@@ -19,6 +19,7 @@ export const LIBRARY_EPISODE_DISPLAY_OPTIONS: readonly { value: LibraryEpisodeDi
 export interface LibraryPrefs {
   sort: LibrarySort;
   episodeDisplay: LibraryEpisodeDisplay;
+  upNextBar: boolean;
 }
 
 const KEY = "tracker:library-prefs";
@@ -26,6 +27,7 @@ const KEY = "tracker:library-prefs";
 export const DEFAULT_LIBRARY_PREFS: LibraryPrefs = {
   sort: "smart",
   episodeDisplay: "next",
+  upNextBar: true,
 };
 
 const VALID_SORTS = new Set<LibrarySort>(["smart", "recent", "added", "title"]);
@@ -41,7 +43,8 @@ export function normalizeLibraryPrefs(raw: unknown): LibraryPrefs {
   const episodeDisplay = VALID_EPISODE_DISPLAYS.has(candidate.episodeDisplay as LibraryEpisodeDisplay)
     ? (candidate.episodeDisplay as LibraryEpisodeDisplay)
     : DEFAULT_LIBRARY_PREFS.episodeDisplay;
-  return { sort, episodeDisplay };
+  const upNextBar = typeof candidate.upNextBar === "boolean" ? candidate.upNextBar : DEFAULT_LIBRARY_PREFS.upNextBar;
+  return { sort, episodeDisplay, upNextBar };
 }
 
 function load(): LibraryPrefs {
@@ -64,7 +67,7 @@ function commit(next: LibraryPrefs, touch = true) {
   prefs = next;
   if (typeof window !== "undefined") {
     try {
-      if (next.sort === DEFAULT_LIBRARY_PREFS.sort && next.episodeDisplay === DEFAULT_LIBRARY_PREFS.episodeDisplay) {
+      if (next.sort === DEFAULT_LIBRARY_PREFS.sort && next.episodeDisplay === DEFAULT_LIBRARY_PREFS.episodeDisplay && next.upNextBar === DEFAULT_LIBRARY_PREFS.upNextBar) {
         localStorage.removeItem(KEY);
       } else {
         localStorage.setItem(KEY, JSON.stringify(next));
@@ -89,10 +92,16 @@ export function setLibraryEpisodeDisplay(episodeDisplay: LibraryEpisodeDisplay):
   commit({ ...current, episodeDisplay });
 }
 
+export function setUpNextBar(upNextBar: boolean): void {
+  const current = getLibraryPrefs();
+  if (current.upNextBar === upNextBar) return;
+  commit({ ...current, upNextBar });
+}
+
 export function applyRemoteLibraryPrefs(raw: unknown): void {
   const next = normalizeLibraryPrefs(raw);
   const current = getLibraryPrefs();
-  if (current.sort === next.sort && current.episodeDisplay === next.episodeDisplay) return;
+  if (current.sort === next.sort && current.episodeDisplay === next.episodeDisplay && current.upNextBar === next.upNextBar) return;
   commit(next, false);
 }
 

@@ -1,4 +1,4 @@
-# 0019 — Spotify palette, docked tab bar, in-flow drawer nav
+# 0019 — Spotify palette, docked tab bar, floating drawer nav
 
 - Date: 2026-12-16
 - Status: accepted
@@ -37,10 +37,11 @@ capsule covered scrolling content.
   `#b3b3b3`. The Upcoming tab shows the short label "Calendar". Tab scrollers
   carry `pb-28` (+ safe-area) bottom padding so scroll-end content always
   clears the fade zone.
-- **Drawer switcher in flow.** `PagedDrawer`'s `NavCapsule variant="tab"` (the
-  sliding solid-green pill) now sits in its own strip below the pager instead
-  of floating over content, so drawer content can never be severed behind it;
-  page scrollers keep a modest bottom padding.
+- **Drawer switcher floats over content.** `PagedDrawer`'s `NavCapsule
+  variant="tab"` (the sliding solid-green pill) floats over the bottom of the
+  drawer like the original capsule: page scrollers run full-height behind it
+  (items scroll underneath it) with `+114px` bottom padding so scroll-end
+  content always clears the capsule instead of being severed by it.
 - **No-clipping chip rows.** Category/season chips are compact (`text-xs`,
   `px-2.5`) so the last named pill ("Top rated", "Season 5") is fully legible at
   390px, and scroll strips end with a spacer so the final pill clears the right
@@ -50,7 +51,9 @@ capsule covered scrolling content.
   open folder, poster + next episode, one-tap green check via `quickWatch`;
   it is a native scroll-snap pager — the same mechanism as the main tabs — so
   dragging slides the next/previous pool item itself into view, with no
-  chevron buttons or swipe labels); Detail's sticky header gains
+  chevron buttons or swipe labels), and can be turned off in Settings →
+  Library → Up Next bar (a synced library pref, default on); Detail's sticky
+  header gains
   a compact green Watch Next pill once the hero scrolls past (adaptive
   threshold so short pages still trigger it); every button press settles to
   97% via one global CSS rule (swipe rows and slider thumbs excluded); and
@@ -66,5 +69,6 @@ capsule covered scrolling content.
 - Future palette tweaks stay one-place changes in `globals.css` `@theme` plus
   the `:root, .dark` shadcn mapping; hard-coded `#121212`/`#1DB954` literals in
   components should remain rare (dock-bar gradient, Detail fade endpoint).
-- The floating capsule survives only inside drawers, now anchored in flow;
-  do not re-float it over drawer content.
+- The floating capsule survives only inside drawers, floating over
+  full-height content; keep its scroll-end clearance padding intact so the
+  last row can always scroll clear of it.

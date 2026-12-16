@@ -96,6 +96,7 @@ test("folders, custom links, and settings sync with LWW and zero remote-apply ec
     assert.deepEqual(getSyncedSettings(), {
       sort: "title",
       episodeDisplay: "next",
+      upNextBar: true,
       watchRegion: "CZ",
       notif: true,
     });
@@ -134,6 +135,7 @@ test("folders, custom links, and settings sync with LWW and zero remote-apply ec
     assert.deepEqual(getSyncedSettings(), {
       sort: "smart",
       episodeDisplay: "next",
+      upNextBar: true,
       watchRegion: null,
       notif: false,
     });

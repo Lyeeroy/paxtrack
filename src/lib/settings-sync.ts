@@ -23,6 +23,7 @@ import {
 export interface SyncedSettings {
   sort: LibrarySort;
   episodeDisplay: LibraryEpisodeDisplay;
+  upNextBar: boolean;
   watchRegion: string | null;
   notif: boolean;
 }
@@ -39,10 +40,11 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 }
 
 export function getSyncedSettings(): SyncedSettings {
-  const { sort, episodeDisplay } = getLibraryPrefs();
+  const { sort, episodeDisplay, upNextBar } = getLibraryPrefs();
   return {
     sort,
     episodeDisplay,
+    upNextBar,
     watchRegion: getPreferredWatchRegion(),
     notif: getNotificationPref(),
   };
@@ -53,6 +55,7 @@ export function hasNonDefaultSettings(): boolean {
   return (
     current.sort !== DEFAULT_LIBRARY_PREFS.sort ||
     current.episodeDisplay !== DEFAULT_LIBRARY_PREFS.episodeDisplay ||
+    current.upNextBar !== DEFAULT_LIBRARY_PREFS.upNextBar ||
     current.watchRegion !== null ||
     current.notif
   );
@@ -60,11 +63,11 @@ export function hasNonDefaultSettings(): boolean {
 
 export function normalizeSyncedSettings(raw: unknown): SyncedSettings | null {
   if (!isPlainObject(raw)) return null;
-  const { sort, episodeDisplay } = normalizeLibraryPrefs(raw);
+  const { sort, episodeDisplay, upNextBar } = normalizeLibraryPrefs(raw);
   const rawRegion = typeof raw.watchRegion === "string" ? raw.watchRegion.trim().toUpperCase() : "";
   const watchRegion = isValidRegionCode(rawRegion) ? rawRegion : null;
   const notif = raw.notif === true;
-  return { sort, episodeDisplay, watchRegion, notif };
+  return { sort, episodeDisplay, upNextBar, watchRegion, notif };
 }
 
 export function ensureLegacyPrefTimestamps(): void {
@@ -86,7 +89,7 @@ export function applyRemoteSettings(raw: unknown, updatedAt: number): boolean {
   if (updatedAt <= getPrefUpdatedAt("settings")) return false;
   const next = normalizeSyncedSettings(raw);
   if (!next) return false;
-  applyRemoteLibraryPrefs({ sort: next.sort, episodeDisplay: next.episodeDisplay });
+  applyRemoteLibraryPrefs({ sort: next.sort, episodeDisplay: next.episodeDisplay, upNextBar: next.upNextBar });
   applyRemoteWatchRegion(next.watchRegion);
   applyRemoteNotificationPref(next.notif);
   setPrefUpdatedAt("settings", updatedAt);

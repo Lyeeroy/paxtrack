@@ -8,6 +8,7 @@ import {
   LIBRARY_SORT_OPTIONS,
   setLibraryEpisodeDisplay,
   setLibrarySort,
+  setUpNextBar,
   useLibraryPrefs,
   type LibraryEpisodeDisplay,
   type LibrarySort,
@@ -71,7 +72,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export default function Settings() {
   const { notif, setNotif, supported } = useNotificationSettings();
-  const { sort, episodeDisplay } = useLibraryPrefs();
+  const { sort, episodeDisplay, upNextBar } = useLibraryPrefs();
   const [pending, setPending] = useState<PendingBackup | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -181,6 +182,21 @@ export default function Settings() {
               }}
             />
           </div>
+        </div>
+        <div className="flex items-center justify-between px-4 py-3.5">
+          <div>
+            <p className="text-[15px]">Up Next bar</p>
+            <p className="mt-0.5 text-xs text-dim">Floating bar above the bottom nav with your next episode.</p>
+          </div>
+          <Switch
+            checked={upNextBar}
+            aria-checked={upNextBar}
+            aria-label="Up Next bar"
+            onClick={() => {
+              haptic(8);
+              setUpNextBar(!upNextBar);
+            }}
+          />
         </div>
       </Section>
 

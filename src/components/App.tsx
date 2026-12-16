@@ -6,6 +6,7 @@ import { initAuth } from "@/lib/auth";
 import { createDetailHistoryController, type DetailInfoPage } from "@/lib/detail-history";
 import { useActiveFolderId, useFolders } from "@/lib/folders";
 import { filterByFolder } from "@/lib/library-filter";
+import { useLibraryPrefs } from "@/lib/library-prefs";
 import { checkNotifications, notificationsEnabled, registerPeriodic } from "@/lib/notify";
 import { refreshStale } from "@/lib/refresh";
 import { snapIndex, snapJump } from "@/lib/snap";
@@ -95,6 +96,7 @@ export default function App() {
   const miniScrollRef = useRef<HTMLDivElement | null>(null);
   const miniJumping = useRef(false);
   const miniJumpCleanup = useRef<(() => void) | null>(null);
+  const { upNextBar } = useLibraryPrefs();
   const [previewItem, setPreviewItem] = useState<Item | null>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [infoPage, setInfoPageState] = useState<DetailInfoPage>("info");
@@ -657,6 +659,7 @@ export default function App() {
     return pool;
   }, [items, eps, folders, activeFolderId]);
   const upNext = upNextPool.find((c) => c.item.id === miniId) ?? upNextPool[0] ?? null;
+  const showMini = upNextBar && !!upNext;
 
   // The mini-bar is a native scroll-snap pager (the same mechanism as the
   // main tabs): one full-width snap page per pool title, so dragging slides
@@ -901,7 +904,7 @@ export default function App() {
         className="pointer-events-none absolute inset-x-0 bottom-0 z-30"
       />
 
-      {upNext && !detail ? (
+      {showMini && !detail ? (
         <div className="pointer-events-none absolute inset-x-0 bottom-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+84px)] z-30 flex justify-center">
           <div
             ref={miniScrollRef}
@@ -966,7 +969,7 @@ export default function App() {
         />
       ) : null}
       <Toaster
-        bottomOffset={detail && !infoOpen ? "edge" : !detail && upNext ? "mini" : "nav"}
+        bottomOffset={detail && !infoOpen ? "edge" : !detail && showMini ? "mini" : "nav"}
         width="nav"
       />
     </div>

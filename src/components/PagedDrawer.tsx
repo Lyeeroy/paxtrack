@@ -229,7 +229,7 @@ export default function PagedDrawer<T extends string>({
               aria-hidden={page !== id}
             >
               <div
-                className="no-scrollbar h-full overflow-y-auto overscroll-contain px-4 pt-[76px] pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+32px)] scroll-pt-[76px]"
+                className="no-scrollbar h-full overflow-y-auto overscroll-contain px-4 pt-[76px] pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+114px)] scroll-pt-[76px]"
                 style={{ touchAction: "pan-x pan-y" }}
                 role="tabpanel"
                 aria-label={panelLabel}
@@ -251,7 +251,7 @@ export default function PagedDrawer<T extends string>({
             goToPage(id);
           }}
           label={navLabel}
-          className="relative z-10 flex justify-center px-3 pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+12px)] pt-2.5"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center px-3 pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+20px)]"
         />
       </DrawerContent>
     </Drawer>
