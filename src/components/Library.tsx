@@ -475,7 +475,7 @@ export default function Library({
                       className={cn(
                         "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-xs transition-colors active:scale-[0.97]",
                         selected
-                          ? "bg-accent font-semibold text-black hover:bg-accent-hover"
+                          ? "bg-white font-semibold text-black hover:bg-white/90 active:bg-white/90"
                           : "bg-chip font-semibold text-white active:bg-raised",
                       )}
                     >
