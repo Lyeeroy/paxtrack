@@ -259,6 +259,7 @@ export function SwipeRow({
   rightLabel,
   leftLabel,
   leftTone = "warn",
+  reveal = "soft",
   contentClassName = "bg-black",
 }: {
   children: ReactNode;
@@ -267,6 +268,7 @@ export function SwipeRow({
   rightLabel?: string;
   leftLabel?: string;
   leftTone?: "warn" | "danger";
+  reveal?: "soft" | "solid";
   contentClassName?: string;
 }) {
   const content = useRef<HTMLDivElement>(null);
@@ -437,7 +439,16 @@ export function SwipeRow({
   return (
     <div data-swipe data-base-ui-swipe-ignore="x" className="relative overflow-hidden">
       {onSwipeRight ? (
-        <div ref={bgR} aria-hidden className="absolute inset-0 flex items-center bg-accent/15 px-5 text-sm font-medium text-accent opacity-0">
+        <div
+          ref={bgR}
+          aria-hidden
+          className={cn(
+            "absolute inset-0 flex items-center opacity-0",
+            reveal === "solid"
+              ? "bg-accent pl-4 text-xs font-semibold text-black"
+              : "bg-accent/15 px-5 text-sm font-medium text-accent",
+          )}
+        >
           {rightLabel}
         </div>
       ) : null}
@@ -446,8 +457,12 @@ export function SwipeRow({
           ref={bgL}
           aria-hidden
           className={cn(
-            "absolute inset-0 flex items-center justify-end px-5 text-sm font-medium opacity-0",
-            leftTone === "danger" ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn",
+            "absolute inset-0 flex items-center justify-end opacity-0",
+            reveal === "solid"
+              ? "bg-accent pr-4 text-xs font-semibold text-black"
+              : leftTone === "danger"
+                ? "bg-danger/15 px-5 text-sm font-medium text-danger"
+                : "bg-warn/15 px-5 text-sm font-medium text-warn",
           )}
         >
           {leftLabel}

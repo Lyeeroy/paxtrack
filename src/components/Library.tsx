@@ -1,10 +1,11 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { formatEp, relDay, statsFor } from "@/lib/episodes";
 import { quickUnwatch, quickWatch } from "@/lib/actions";
+import { backdropUrl } from "@/lib/gallery";
 import { setActiveFolderId, useActiveFolderId, useFolders } from "@/lib/folders";
 import {
   countByFolder,
@@ -25,18 +26,13 @@ import FolderDrawer from "./FolderDrawer";
 import PullDownToOpen from "./PullDownToOpen";
 import {
   Empty,
-  IconCheck,
   IconClose,
   IconFilterList,
   IconFolder,
-  IconPlus,
   IconSearch,
-  Poster,
-  Progress,
   ScreenHeader,
   SectionHeading,
   SwipeRow,
-  TypeTag,
 } from "./ui";
 
 let lastFilter: Status = "watching";
@@ -53,66 +49,128 @@ const Card = memo(function Card({
   onOpen: (id: string) => void;
 }) {
   const st = statsFor(item, data);
+  const leftSuffix = st.backlog > 0 ? ` · ${st.backlog} left` : "";
   let sub: string;
+  let subNode: ReactNode;
   if (item.type === "movie") {
     sub = item.watched.m ? "Watched" : item.releaseDate && st.aired === 0 ? `Releases ${relDay(item.releaseDate)}` : "Not watched";
+    subNode = sub;
   } else if (!data) {
     sub = "Loading episodes…";
+    subNode = sub;
   } else if (episodeDisplay === "last") {
     if (st.lastWatched) {
-      sub = `Last seen ${formatEp(st.lastWatched)}${st.backlog > 1 ? ` · ${st.backlog} behind` : ""}`;
+      sub = `Last seen ${formatEp(st.lastWatched)}${leftSuffix}`;
+      subNode = (
+        <>
+          Last seen <span className="text-fg/90">{formatEp(st.lastWatched)}</span>
+          {st.backlog > 0 ? (
+            <>
+              {" · "}
+              <span className="text-accent">{st.backlog} left</span>
+            </>
+          ) : null}
+        </>
+      );
     } else if (st.total === 0) {
       sub = "No episodes";
+      subNode = sub;
     } else if (st.upcoming?.air && st.aired === 0) {
       sub = `${formatEp(st.upcoming)} · ${relDay(st.upcoming.air)}`;
+      subNode = sub;
     } else {
       sub = "Not started";
+      subNode = sub;
     }
   } else if (st.next) {
-    sub = `Next ${formatEp(st.next)}${st.backlog > 1 ? ` · ${st.backlog} behind` : ""}`;
+    sub = `Next ${formatEp(st.next)}${leftSuffix}`;
+    subNode = (
+      <>
+        Next <span className="text-fg/90">{formatEp(st.next)}</span>
+        {st.backlog > 0 ? (
+          <>
+            {" · "}
+            <span className="text-accent">{st.backlog} left</span>
+          </>
+        ) : null}
+      </>
+    );
   } else if (st.upcoming?.air) {
     sub = `${formatEp(st.upcoming)} · ${relDay(st.upcoming.air)}`;
+    subNode = sub;
   } else {
     sub = st.watched >= st.total && st.total > 0 ? "Caught up" : "No episodes";
+    subNode = sub;
   }
-  const canWatch = item.type === "movie" ? !item.watched.m && st.aired > 0 : !!st.next;
-  const count = item.type === "movie" ? "" : `${st.watched}/${st.aired || st.total}`;
+  const caughtUp = st.backlog === 0;
+  const count = `${st.watched}/${st.aired || st.total}`;
+  const backdrop = backdropUrl(item.backdrop, 300);
+  const compactSub = caughtUp ? `${sub} · ${item.anime ? "Anime" : item.type === "tv" ? "TV" : "Movie"}` : sub;
 
   return (
-    <li className="cv border-b border-line/60">
-      <SwipeRow
-        onSwipeRight={() => quickWatch(item, data)}
-        onSwipeLeft={() => quickUnwatch(item, data)}
-        rightLabel="+1 watched"
-        leftLabel="Undo last"
-      >
-        <div className="flex items-center gap-3 px-4 py-2.5">
-          <button onClick={() => onOpen(item.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left" aria-label={`${item.title}. ${sub}. Open details`}>
-            <Poster path={item.poster} title={item.title} />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <p className="truncate text-[15px] font-medium">{item.title}</p>
-              </div>
-              <div className="mt-0.5 flex items-center gap-2 text-xs text-dim">
-                <TypeTag anime={item.anime} type={item.type} />
-                <span className="truncate">{sub}</span>
-                {count ? <span className="ml-auto shrink-0 tabular-nums text-faint">{count}</span> : null}
-              </div>
-              <div className="mt-2">
-                <Progress value={st.progress} label={`${item.title} progress`} />
-              </div>
-            </div>
+    <li className="cv overflow-hidden rounded-2xl">
+      {caughtUp ? (
+        <div className="relative flex h-[64px] items-center justify-between gap-3 overflow-hidden rounded-2xl border border-line/80 bg-surface/75 px-3.5">
+          <button onClick={() => onOpen(item.id)} className="min-w-0 flex-1 text-left">
+            <p className="truncate text-[15px] font-medium text-fg">{item.title}</p>
+            <p className="mt-0.5 truncate text-xs text-dim">{compactSub}</p>
           </button>
-          <button
-            onClick={() => quickWatch(item, data)}
-            disabled={!canWatch}
-            aria-label={item.type === "movie" ? `Mark ${item.title} watched` : `Mark next episode of ${item.title} watched`}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line text-accent active:bg-raised disabled:text-faint disabled:opacity-40"
-          >
-            {item.type === "movie" && item.watched.m ? <IconCheck /> : <IconPlus />}
-          </button>
+          <span className="shrink-0 text-xs tabular-nums text-dim">{count}</span>
         </div>
-      </SwipeRow>
+      ) : (
+        <SwipeRow
+          onSwipeRight={() => quickWatch(item, data)}
+          onSwipeLeft={() => quickUnwatch(item, data)}
+          rightLabel="+1 ep"
+          leftLabel="-1 ep"
+          reveal="solid"
+          contentClassName="bg-surface"
+        >
+          <div className="relative h-[74px] overflow-hidden rounded-2xl border border-line bg-surface">
+            {backdrop ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={backdrop}
+                alt=""
+                aria-hidden
+                loading="lazy"
+                decoding="async"
+                draggable={false}
+                className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
+              />
+            ) : null}
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 bg-linear-to-r from-surface via-surface/90 to-transparent"
+            />
+            <div className="relative z-10 flex h-full items-center gap-3 px-3.5">
+              <button
+                onClick={() => onOpen(item.id)}
+                className="flex h-full min-w-0 flex-1 items-center text-left"
+                aria-label={`${item.title}. ${sub}. Open details`}
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-[15px] font-semibold text-fg">{item.title}</p>
+                  <p className="mt-0.5 truncate text-xs text-dim">{subNode}</p>
+                </div>
+              </button>
+              <span className="shrink-0 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium tabular-nums text-fg backdrop-blur-sm">
+                {count}
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label={`${item.title} progress`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(st.progress * 100)}
+              className="absolute inset-x-0 bottom-0 h-[2.5px] bg-raised"
+            >
+              <div className="h-full origin-left bg-accent transition-transform duration-300" style={{ transform: `scaleX(${st.progress})` }} />
+            </div>
+          </div>
+        </SwipeRow>
+      )}
     </li>
   );
 });
@@ -490,20 +548,21 @@ export default function Library({
             {splitWatching ? (
               <>
                 <section>
-                  <SectionHeading as="h2" tone="accent" className="px-4 pb-1 pt-2">
-                    Ready to watch · {readyList.length}
-                  </SectionHeading>
-                  <ul>
+                  <div className="flex items-center justify-between px-4 pb-2 pt-2">
+                    <SectionHeading as="h2" tone="accent">Ready to watch · {readyList.length}</SectionHeading>
+                    <span className="text-[10.5px] text-faint">Swipe ↔ ep</span>
+                  </div>
+                  <ul className="space-y-2 px-4">
                     {readyList.map((i) => (
                       <Card key={i.id} item={i} data={eps[i.id]} episodeDisplay={episodeDisplay} onOpen={onOpen} />
                     ))}
                   </ul>
                 </section>
                 <section>
-                  <SectionHeading as="h2" className="px-4 pb-1 pt-4">
+                  <SectionHeading as="h2" className="px-4 pb-2 pt-5 text-dim">
                     Caught up · {caughtUpList.length}
                   </SectionHeading>
-                  <ul>
+                  <ul className="space-y-2 px-4">
                     {caughtUpList.map((i) => (
                       <Card key={i.id} item={i} data={eps[i.id]} episodeDisplay={episodeDisplay} onOpen={onOpen} />
                     ))}
@@ -511,7 +570,7 @@ export default function Library({
                 </section>
               </>
             ) : (
-              <ul>
+              <ul className="space-y-2 px-4">
                 {list.map((i) => (
                   <Card key={i.id} item={i} data={eps[i.id]} episodeDisplay={episodeDisplay} onOpen={onOpen} />
                 ))}

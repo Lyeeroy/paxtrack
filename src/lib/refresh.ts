@@ -3,6 +3,9 @@ import type { CastMember, GalleryImage, Item, SearchResult, TitlePayload, WatchI
 
 const inflight = new Map<string, Promise<void>>();
 
+/** Max titles per boot refresh that get a missing backdrop fetched. */
+const ART_BACKFILL_LIMIT = 12;
+
 /** Descriptive metadata shown in the info drawer. Session-only; never persisted. */
 export interface TitleInfo {
   overview: string | null;
@@ -126,8 +129,21 @@ export async function refreshStale(maxAge = 6 * 3600_000) {
     }
     return !i.refreshedAt || now - i.refreshedAt > maxAge;
   });
+  // Backfill artwork for titles saved before `backdrop` existed. Bounded so a
+  // large library cannot hammer TMDB at boot; queued after stale refreshes.
+  const dueIds = new Set(due.map((i) => i.id));
+  const artBackfill = items
+    .filter(
+      (i) =>
+        i.backdrop === undefined &&
+        !i.deleted &&
+        i.status !== "completed" &&
+        i.status !== "dropped" &&
+        !dueIds.has(i.id),
+    )
+    .slice(0, ART_BACKFILL_LIMIT);
   // small concurrency pool: friendly to budget devices & rate limits
-  const queue = [...due];
+  const queue = [...due, ...artBackfill];
   const worker = async () => {
     for (let it = queue.shift(); it; it = queue.shift()) {
       if (getStoreEpoch() !== startedEpoch) return;
