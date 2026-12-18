@@ -124,7 +124,7 @@ const Card = memo(function Card({
           rightLabel="+1 ep"
           leftLabel="-1 ep"
           reveal="solid"
-          contentClassName="bg-surface"
+          contentClassName=""
         >
           <div className="relative h-[74px] overflow-hidden rounded-2xl border border-line bg-surface">
             {backdrop ? (
