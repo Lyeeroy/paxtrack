@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { filterGallery, galleryCounts, galleryFrom, galleryFullUrl, galleryOriginalUrl, galleryThumbUrl } from "./gallery";
+import { backdropUrl, filterGallery, galleryCounts, galleryFrom, galleryFullUrl, galleryOriginalUrl, galleryThumbUrl } from "./gallery";
 
 test("galleryFrom extracts, deduplicates, normalizes, and caps backdrops and posters", () => {
   const backdrops = Array.from({ length: 30 }, (_, i) => ({
@@ -61,4 +61,13 @@ test("gallery URL builders validate paths and pick appropriate TMDB sizes", () =
   assert.equal(galleryOriginalUrl("/abc.jpg"), "https://image.tmdb.org/t/p/original/abc.jpg");
   assert.equal(galleryThumbUrl("bad.jpg", "backdrop"), null);
   assert.equal(galleryOriginalUrl("/"), null);
+});
+
+test("backdropUrl defaults to w300 and validates the path", () => {
+  assert.equal(backdropUrl("/abc.jpg"), "https://image.tmdb.org/t/p/w300/abc.jpg");
+  assert.equal(backdropUrl("/abc.jpg", 780), "https://image.tmdb.org/t/p/w780/abc.jpg");
+  assert.equal(backdropUrl("/abc.jpg", 1280), "https://image.tmdb.org/t/p/w1280/abc.jpg");
+  assert.equal(backdropUrl(null), null);
+  assert.equal(backdropUrl(undefined), null);
+  assert.equal(backdropUrl(""), null);
 });

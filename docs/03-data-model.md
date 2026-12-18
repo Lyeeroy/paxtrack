@@ -14,6 +14,7 @@ Defined in `src/lib/types.ts`.
 | `tmdbId` | `number` | TMDB id. |
 | `type` | `"tv" \| "movie"` | Drives almost every branch in the UI. |
 | `title`, `poster` | `string`, `string \| null` | Cached TMDB display data. Poster is a path, not a URL. |
+| `backdrop` | `string \| null \| undefined` | Optional TMDB backdrop path (never a URL), stored right after `poster`. `undefined` = never fetched (legacy rows), `null` = fetched and TMDB has none; renderers treat both as absent. |
 | `anime` | `boolean` | Genre/language heuristic from TMDB; only used for the label and search. |
 | `status` | `Status` | `watching` / `planned` / `completed` / `dropped`. |
 | `folderId` | `string \| undefined` | Optional library folder id (`Folder.id`); omitted means the default Library. |
@@ -28,8 +29,8 @@ Defined in `src/lib/types.ts`.
 ### Other types
 
 - `EpData` — `{ id, seasons: { n, eps: { e, name, air }[] }[] }`. Stored separately from `Item` because a full episode list is large and rarely changes. `air` is `YYYY-MM-DD` or `null` (TBA).
-- `SearchResult` — lightweight TMDB search row (`tmdbId`, `type`, `title`, `year`, `poster`, `anime`).
-- `TitlePayload` — the full metadata response used by `saveTitle()`. Its optional `overview`, `genres`, `voteAverage` and `runtime` fields are descriptive extras for the info sheet: they are injected into an in-memory cache by `refresh.ts` (`cachedInfo` / `loadInfo`) and are **not** copied onto `Item`, so they are never persisted or synced. The TMDB title route returns them for both movies and TV (TV runtime is the episode runtime).
+- `SearchResult` — lightweight TMDB search row (`tmdbId`, `type`, `title`, `year`, `poster`, optional `backdrop`, `anime`). `toSearchResult()` maps TMDB's `backdrop_path` to `backdrop` (`null` when TMDB has none).
+- `TitlePayload` — the full metadata response used by `saveTitle()`. Its optional `overview`, `genres`, `voteAverage` and `runtime` fields are descriptive extras for the info sheet: they are injected into an in-memory cache by `refresh.ts` (`cachedInfo` / `loadInfo`) and are **not** copied onto `Item`, so they are never persisted or synced. The TMDB title route returns them for both movies and TV (TV runtime is the episode runtime). It also carries the canonical `backdrop` path (same optional semantics as `Item.backdrop`) so `saveTitle()` can persist it.
 - `Backup` — `{ version: 1, exportedAt, items, eps, folders? }`.
 - `Folder` — `{ id, name }`. Optional user-created library folders stored in `localStorage["tracker:folders"]`.
 - `Ep` (derived, `episodes.ts`) — flattened episode with `key` (`${s}x${e}`) plus `s`, `e`, `name`, `air`. `flatEps()` memoizes per `EpData` object with a `WeakMap`.
@@ -47,6 +48,7 @@ Opened in `src/lib/idb.ts`. Three object stores, all keyed by `id`:
 
 Important behaviours:
 
+- The store is schemaless: adding an optional `Item` field such as `backdrop` needs **no IndexedDB version bump** (the database stays version 1), and since `tracked_items.data` is `jsonb`, **no Supabase schema change** either.
 - `idbPutIfNewer()` reads and writes inside **one transaction**, so a cloud pull cannot overwrite a local edit that lands while it is being applied.
 - All write helpers register their promise in `pendingWrites`; `idbFlush()` waits for them. This is used before clearing stores on an account switch.
 - `navigator.storage.persist()` is requested at boot so the browser is less likely to evict the library.
@@ -111,4 +113,4 @@ Defined in `supabase/schema.sql` (idempotent; safe to re-run).
 
 ## Backup format
 
-`createBackup()` produces the `Backup` shape above with pretty-printed JSON. `parseBackup()` accepts current and older `{ items }`-only files, validates every field, rejects files over 10 MB, and deduplicates ids newest-wins. Merge decisions are made in `planBackupMerge()` / `importBackup()` using watched counts, not timestamps (see [02-architecture.md](./02-architecture.md#backup-importexport)).
+`createBackup()` produces the `Backup` shape above with pretty-printed JSON. `parseBackup()` accepts current and older `{ items }`-only files, validates every field, rejects files over 10 MB, and deduplicates ids newest-wins. `parseItem()` preserves `backdrop` when it is a string or `null` (and leaves it absent otherwise), so an older backup without the field still restores as "never fetched". Merge decisions are made in `planBackupMerge()` / `importBackup()` using watched counts, not timestamps (see [02-architecture.md](./02-architecture.md#backup-importexport)).

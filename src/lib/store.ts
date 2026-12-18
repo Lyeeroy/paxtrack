@@ -258,6 +258,7 @@ export function createPreview(r: SearchResult): Item {
     type: r.type,
     title: r.title,
     poster: r.poster,
+    backdrop: r.backdrop ?? null,
     anime: r.anime,
     status: "planned",
     watched: {},
@@ -308,6 +309,7 @@ export function saveTitle(id: string, p: TitlePayload, today = todayStr()) {
     ...item,
     title: p.title || item.title,
     poster: p.poster ?? item.poster,
+    backdrop: p.backdrop ?? item.backdrop,
     anime: p.anime,
     tvStatus: p.status ?? item.tvStatus,
     releaseDate: p.releaseDate !== undefined ? p.releaseDate : item.releaseDate,
@@ -335,6 +337,7 @@ export function addItem(r: SearchResult, status: Status): Item {
   const item: Item = existing
     ? {
         ...existing,
+        backdrop: existing.backdrop ?? r.backdrop,
         deleted: false,
         status,
         ...(existing.deleted ? { folderId: undefined } : {}),
@@ -345,6 +348,7 @@ export function addItem(r: SearchResult, status: Status): Item {
         type: r.type,
         title: r.title,
         poster: r.poster,
+        backdrop: r.backdrop ?? null,
         anime: r.anime,
         status,
         watched: {},

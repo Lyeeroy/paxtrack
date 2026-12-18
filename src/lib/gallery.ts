@@ -68,16 +68,22 @@ export function galleryFrom(
   return [...backdrops, ...posters];
 }
 
-export function galleryThumbUrl(path: string, kind: GalleryImage["kind"]): string | null {
+/** TMDB backdrop URL. `null`/`undefined`/empty paths return null so callers can fall back. */
+export function backdropUrl(path: string | null | undefined, w: 300 | 780 | 1280 = 300): string | null {
   if (!isImagePath(path)) return null;
-  const size = kind === "backdrop" ? "w780" : "w342";
-  return `https://image.tmdb.org/t/p/${size}${path}`;
+  return `https://image.tmdb.org/t/p/w${w}${path}`;
+}
+
+export function galleryThumbUrl(path: string, kind: GalleryImage["kind"]): string | null {
+  if (kind === "backdrop") return backdropUrl(path, 780);
+  if (!isImagePath(path)) return null;
+  return `https://image.tmdb.org/t/p/w342${path}`;
 }
 
 export function galleryFullUrl(path: string, kind: GalleryImage["kind"]): string | null {
+  if (kind === "backdrop") return backdropUrl(path, 1280);
   if (!isImagePath(path)) return null;
-  const size = kind === "backdrop" ? "w1280" : "w780";
-  return `https://image.tmdb.org/t/p/${size}${path}`;
+  return `https://image.tmdb.org/t/p/w780${path}`;
 }
 
 export function galleryOriginalUrl(path: string): string | null {

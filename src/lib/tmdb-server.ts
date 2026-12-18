@@ -34,6 +34,7 @@ type TmdbResult = {
   release_date?: string;
   first_air_date?: string;
   poster_path?: string | null;
+  backdrop_path?: string | null;
   genre_ids?: number[];
   original_language?: string;
   origin_country?: string[];
@@ -49,6 +50,7 @@ export function toSearchResult(r: TmdbResult, fallbackType?: MediaType): SearchR
     title: (r.title ?? r.name ?? "") as string,
     year: String(r.release_date ?? r.first_air_date ?? "").slice(0, 4),
     poster: (r.poster_path ?? null) as string | null,
+    backdrop: r.backdrop_path ?? null,
     anime: isAnime(r.genre_ids, r.original_language, r.origin_country),
   };
 }

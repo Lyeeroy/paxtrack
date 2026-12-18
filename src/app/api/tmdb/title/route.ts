@@ -117,6 +117,7 @@ export async function GET(req: Request) {
         tmdbId: id,
         title: m.title,
         poster: m.poster_path ?? null,
+        backdrop: m.backdrop_path ?? null,
         releaseDate: m.release_date || null,
         runtime: m.runtime ?? null,
         overview: m.overview || null,
@@ -167,6 +168,7 @@ export async function GET(req: Request) {
       tmdbId: id,
       title: d.name,
       poster: d.poster_path ?? null,
+      backdrop: d.backdrop_path ?? null,
       anime: isAnime(
         (d.genres ?? []).map((g: any) => g.id as number),
         d.original_language,

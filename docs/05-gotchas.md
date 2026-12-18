@@ -23,6 +23,7 @@ The root `AGENTS.md` block is generated and re-added by `next dev`. It points to
 - **Server Components cannot write cookies.** That's why `createClient()`'s `setAll` swallows errors; `src/proxy.ts` is responsible for refreshing session cookies.
 - **PGRST205** ("table not found in schema cache") after running or updating the schema: re-run `supabase/schema.sql` (which creates both `public.tracked_items` and `public.user_settings` idempotently) or execute `notify pgrst, 'reload schema';`. Also confirm the project ref matches `NEXT_PUBLIC_SUPABASE_URL` — people often run the script against a local CLI project by mistake.
 - **Stale upserts are silently ignored.** Both `tracked_items_lww` and `user_settings_lww` triggers drop rows where `new.updated_at <= old.updated_at`. `commit()` and `touchPrefUpdatedAt()` compensate with `Math.max(Date.now(), old + 1)`; never bypass them.
+- **Rows are whole-object JSON.** `tracked_items.data` stores the entire `Item`, so a last-write-wins winner written by a client that does not know a field (an older app version, or a field added later such as `backdrop`) silently drops it. Treat new fields as optional everywhere, render both `undefined` and `null` as absent, and let the value self-heal on the next metadata refresh. Do **not** force-refresh every TV title just to backfill a new field — it burns TMDB quota and thrashes the in-memory title cache; the normal 6 h staleness refresh fills it in.
 - **Pull before push**, and never advance `tracker:since:<uid>` or `tracker:settings-since:<uid>` before persisting pulled rows. Reordering either causes data loss, not just a stale UI.
 - **`server_ts` is microseconds, `updatedAt` is milliseconds.** The 5-second overlap (`PULL_OVERLAP_US = 5_000_000`) exists because server rows written in the same clock tick could otherwise be skipped. Don't "simplify" it to zero.
 - **Account switching is hostile to async code.** `resetLocalData()` bumps `epoch`, flushes in-flight IndexedDB writes, and clears items, episodes, folders, custom links, and preferences. Any new async feature that touches the library must capture `getStoreEpoch()` and abort if it changed (see `04-conventions.md`). Sync also re-checks `getCurrentUser()` after pulling `user_settings` before mutating local preferences.
@@ -42,7 +43,7 @@ The root `AGENTS.md` block is generated and re-added by `next dev`. It points to
 - **`public/sw.js` duplicates the release-detection logic from `src/lib/notify.ts`.** It opens IndexedDB itself (it cannot import app modules). Any change to "releases in the last two days", filtering by status, or event ids must be made in both places.
 - **Notification dedupe is persisted**, in the `kv` store under `notified`, capped at 600 ids. Clearing site data re-notifies everything.
 - **Periodic Background Sync is Chromium-only.** On iOS, notifications require adding the app to the Home Screen first. The UI disables the switch when the APIs are missing.
-- **TMDB posters are cached by the service worker**, not by the app. The 400-entry trim keeps the cache bounded.
+- **TMDB images are cached by the service worker**, not by the app: posters and backdrops share the `IMAGES` cache, and the 400-entry trim keeps it bounded.
 
 ## Overlays and the drawer
 

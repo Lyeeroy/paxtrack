@@ -24,6 +24,7 @@ export interface Item {
   type: MediaType;
   title: string;
   poster: string | null;
+  backdrop?: string | null;
   anime: boolean;
   status: Status;
   /** Optional custom library folder id; omitted means the default Library. */
@@ -52,6 +53,7 @@ export interface SearchResult {
   title: string;
   year: string;
   poster: string | null;
+  backdrop?: string | null;
   anime: boolean;
 }
 
@@ -84,6 +86,7 @@ export interface TitlePayload {
   tmdbId: number;
   title: string;
   poster: string | null;
+  backdrop?: string | null;
   anime: boolean;
   status?: string;
   releaseDate?: string | null;
