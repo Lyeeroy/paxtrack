@@ -31,9 +31,9 @@ const MemoSettings = memo(Settings);
 const TABS = [
   { id: "library", label: "Library", Icon: IconLibrary },
   { id: "upcoming", label: "Upcoming", Icon: IconCalendar },
-  { id: "search", label: "Search", Icon: IconSearch },
   { id: "history", label: "History", Icon: IconHistory },
   { id: "settings", label: "Settings", Icon: IconSettings },
+  { id: "search", label: "Search", Icon: IconSearch },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
