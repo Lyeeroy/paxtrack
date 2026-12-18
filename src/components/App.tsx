@@ -832,6 +832,7 @@ export default function App() {
         value={tab}
         onNavigate={selectTab}
         label="Main"
+        separateId="search"
         aria-hidden={!!detail}
         inert={!!detail}
         className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+20px)]"

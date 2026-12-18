@@ -14,8 +14,10 @@ export interface NavEntry<T extends string> {
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /**
- * The app's one sliding-pill capsule. Used by the main tab bar and by the
- * expanded info drawer's section menu so both look and behave identically.
+ * The app's one nav component. The main tab bar (`variant="page"`) is a split
+ * pill: four icon+label tabs plus a separate circular Search control. The
+ * expanded info drawer's section menu (`variant="tab"`) keeps the measured
+ * sliding capsule.
  */
 export default function NavCapsule<T extends string>({
   items,
@@ -24,6 +26,7 @@ export default function NavCapsule<T extends string>({
   label,
   variant = "page",
   idPrefix,
+  separateId,
   className = "",
   ...navProps
 }: {
@@ -34,6 +37,12 @@ export default function NavCapsule<T extends string>({
   variant?: "page" | "tab";
   /** When set, buttons get `${idPrefix}-${id}` ids for tabpanel labelling. */
   idPrefix?: string;
+  /**
+   * Page variant only: the entry rendered as the separate circular control
+   * beside the pill instead of as one of its tabs. Falls back to the pill when
+   * no entry matches.
+   */
+  separateId?: T;
 } & Omit<ComponentProps<"nav">, "children">) {
   const list = useRef<HTMLUListElement | null>(null);
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
@@ -42,6 +51,7 @@ export default function NavCapsule<T extends string>({
   const index = Math.max(0, items.findIndex((entry) => entry.id === value));
 
   useIsoLayoutEffect(() => {
+    if (variant !== "tab") return;
     const ul = list.current;
     const highlight = pill.current;
     const button = buttons.current[index];
@@ -62,43 +72,94 @@ export default function NavCapsule<T extends string>({
     const observer = new ResizeObserver(place);
     observer.observe(ul);
     return () => observer.disconnect();
-  }, [index, items.length]);
+  }, [index, items.length, variant]);
 
   return (
     <nav aria-label={label} className={className} {...navProps}>
-      <ul
-        ref={list}
-        role={variant === "tab" ? "tablist" : undefined}
-        className="pointer-events-auto relative flex w-auto max-w-full touch-none items-center gap-0.5 rounded-full border border-line bg-raised/90 px-[18px] py-2 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-md"
-      >
-        <span
-          ref={pill}
-          aria-hidden
-          className="pointer-events-none absolute inset-y-2 left-0 w-0 rounded-full bg-accent/15 transition-[transform,width] duration-200 ease-out"
-        />
-        {items.map(({ id, label: name, Icon }, i) => {
-          const active = value === id;
-          return (
-            <li key={id} className="min-w-0 flex-auto sm:flex-none">
-              <button
-                ref={(node) => { buttons.current[i] = node; }}
-                type="button"
-                id={idPrefix ? `${idPrefix}-${id}` : undefined}
-                onClick={() => onNavigate(id)}
-                role={variant === "tab" ? "tab" : undefined}
-                aria-selected={variant === "tab" ? active : undefined}
-                aria-current={variant === "page" && active ? "page" : undefined}
-                aria-label={name}
-                className={`relative z-10 flex h-12 w-[56px] max-w-full items-center justify-center rounded-full px-2 transition-[color,transform] duration-200 active:scale-95 sm:w-[60px] ${
-                  active ? "text-accent" : "text-faint hover:text-dim"
-                }`}
-              >
-                <Icon className="h-[22px] w-[22px] shrink-0" />
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      {variant === "tab" ? (
+        <ul
+          ref={list}
+          role="tablist"
+          className="pointer-events-auto relative flex w-auto max-w-full touch-none items-center gap-0.5 rounded-full border border-line bg-raised/90 px-[18px] py-2 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-md"
+        >
+          <span
+            ref={pill}
+            aria-hidden
+            className="pointer-events-none absolute inset-y-2 left-0 w-0 rounded-full bg-accent/15 transition-[transform,width] duration-200 ease-out"
+          />
+          {items.map(({ id, label: name, Icon }, i) => {
+            const active = value === id;
+            return (
+              <li key={id} className="min-w-0 flex-auto sm:flex-none">
+                <button
+                  ref={(node) => { buttons.current[i] = node; }}
+                  type="button"
+                  id={idPrefix ? `${idPrefix}-${id}` : undefined}
+                  onClick={() => onNavigate(id)}
+                  role="tab"
+                  aria-selected={active}
+                  aria-label={name}
+                  className={`relative z-10 flex h-12 w-[56px] max-w-full items-center justify-center rounded-full px-2 transition-[color,transform] duration-200 active:scale-95 sm:w-[60px] ${
+                    active ? "text-accent" : "text-faint hover:text-dim"
+                  }`}
+                >
+                  <Icon className="h-[22px] w-[22px] shrink-0" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <div className="flex w-full max-w-xl items-center gap-2.5">
+          <ul className="pointer-events-auto relative flex min-w-0 flex-1 touch-none items-center rounded-full border border-white/15 bg-surface/80 p-1.5 backdrop-blur-xl">
+            {items
+              .filter((entry) => entry.id !== separateId)
+              .map(({ id, label: name, Icon }) => {
+                const active = value === id;
+                return (
+                  <li key={id} className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(id)}
+                      aria-current={active ? "page" : undefined}
+                      className={`flex h-full min-h-[51px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-full px-1 py-2 transition-[color,background-color,transform] duration-200 active:scale-95 ${
+                        active
+                          ? "bg-accent font-semibold text-black"
+                          : "font-medium text-dim hover:text-fg"
+                      }`}
+                    >
+                      <Icon className="h-5 w-5 shrink-0" />
+                      <span className="max-w-full truncate text-[10px] leading-none min-[390px]:text-[11px]">
+                        {name}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+          </ul>
+          {items
+            .filter((entry) => entry.id === separateId)
+            .map(({ id, label: name, Icon }) => {
+              const active = value === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onNavigate(id)}
+                  aria-label={name}
+                  aria-current={active ? "page" : undefined}
+                  className={`pointer-events-auto flex h-[62px] w-[62px] shrink-0 items-center justify-center rounded-full border backdrop-blur-xl transition-[color,border-color,background-color,transform] duration-200 active:scale-95 ${
+                    active
+                      ? "border-transparent bg-accent text-black"
+                      : "border-white/15 bg-surface/80 text-fg hover:border-accent/50 hover:text-accent"
+                  }`}
+                >
+                  <Icon className="h-5 w-5" />
+                </button>
+              );
+            })}
+        </div>
+      )}
     </nav>
   );
 }
