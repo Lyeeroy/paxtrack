@@ -166,6 +166,7 @@ export function FilterToggle<T extends string>({
   options,
   clearValue,
   onChange,
+  inline,
 }: {
   label: string;
   value: T;
@@ -173,6 +174,8 @@ export function FilterToggle<T extends string>({
   /** Emitted when the active segment is tapped again (e.g. "" or "all"). */
   clearValue?: T;
   onChange: (value: T) => void;
+  /** Size to the segment labels instead of filling the row (for inline use). */
+  inline?: boolean;
 }) {
   return (
     <ToggleGroup
@@ -184,13 +187,16 @@ export function FilterToggle<T extends string>({
         else if (clearValue !== undefined) onChange(clearValue);
       }}
       spacing={0}
-      className="flex w-full rounded-xl bg-raised p-0.5"
+      className={cn("flex rounded-xl bg-raised p-0.5", inline ? "w-auto shrink-0" : "w-full")}
     >
       {options.map((option) => (
         <ToggleGroupItem
           key={option.value}
           value={option.value}
-          className="h-10 min-w-0 flex-1 rounded-[10px] px-1.5 text-[13px] text-dim aria-pressed:bg-fg aria-pressed:font-medium aria-pressed:text-black aria-pressed:hover:bg-fg aria-pressed:hover:text-black"
+          className={cn(
+            "h-10 rounded-[10px] text-[13px] text-dim aria-pressed:bg-fg aria-pressed:font-medium aria-pressed:text-black aria-pressed:hover:bg-fg aria-pressed:hover:text-black",
+            inline ? "flex-none px-2.5" : "min-w-0 flex-1 px-1.5",
+          )}
         >
           <span className="truncate">{option.label}</span>
         </ToggleGroupItem>

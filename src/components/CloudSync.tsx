@@ -19,7 +19,7 @@ import {
 import { syncNow, useSyncState } from "@/lib/sync";
 import { showToast } from "@/lib/toast";
 import { INPUT_CLASS_H10, validatePassword } from "./auth-styles";
-import { SectionHeading } from "./ui";
+import { IconLock, IconLogout } from "./ui";
 
 type Mode = "signin" | "signup" | "reset";
 
@@ -40,18 +40,14 @@ export default function CloudSync() {
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
-  const statusText =
+  const syncSummary =
     sync.status === "syncing"
       ? "Syncing…"
       : sync.status === "offline"
         ? "Offline · will sync later"
         : sync.status === "error"
           ? "Sync failed · try again"
-          : sync.status === "unconfigured"
-            ? "Cloud sync isn't configured"
-            : sync.at
-              ? `Synced ${new Date(sync.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`
-              : "Not synced yet";
+          : "Cloud sync active · Supabase";
 
   const switchMode = (next: Mode) => {
     setMode(next);
@@ -156,10 +152,8 @@ export default function CloudSync() {
   };
 
   return (
-    <section className="px-4 pt-5">
-      <SectionHeading as="h2" className="pb-2">Cloud sync</SectionHeading>
-
-      <div className="divide-y divide-line/70 overflow-hidden rounded-2xl bg-surface">
+    <section className="px-4 pt-3">
+      <div className="overflow-hidden rounded-2xl border border-line bg-surface">
         {!auth.configured ? (
           <div className="px-4 py-3.5">
             <p className="text-[15px]">Cloud sync isn&apos;t configured</p>
@@ -172,58 +166,55 @@ export default function CloudSync() {
         ) : !auth.ready ? (
           <div className="px-4 py-3.5 text-sm text-dim">Checking account…</div>
         ) : auth.user ? (
-          <>
-            <div className="flex items-center justify-between gap-3 px-4 py-3.5">
-              <div className="min-w-0">
-                <p className="text-[15px]">Signed in</p>
-                <p className="mt-0.5 truncate text-xs text-dim">{displayName(auth.user)}</p>
+          <div className="p-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <div
+                  aria-hidden="true"
+                  className="flex size-10 shrink-0 items-center justify-center rounded-full bg-raised text-sm font-semibold text-fg ring-1 ring-line"
+                >
+                  {displayName(auth.user).slice(0, 1).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-[15px] font-medium text-fg">{displayName(auth.user)}</p>
+                  <p className="truncate text-xs text-dim">{syncSummary}</p>
+                </div>
               </div>
               <Button
-                variant="ghost"
-                onClick={() => void doSignOut()}
-                className="h-10 shrink-0 rounded-full border border-line px-4 text-sm font-normal text-dim hover:bg-transparent hover:text-dim dark:hover:bg-transparent active:bg-raised"
-              >
-                Sign out
-              </Button>
-            </div>
-            <div className="flex items-center justify-between gap-3 px-4 py-3.5">
-              <div>
-                <p className="text-[15px]">Backup &amp; sync</p>
-                <p className="mt-0.5 text-xs text-dim" aria-live="polite">
-                  {statusText}
-                </p>
-              </div>
-              <Button
-                variant="ghost"
+                type="button"
                 onClick={() => void syncNow()}
                 disabled={sync.status === "syncing"}
-                className="h-10 shrink-0 rounded-full border border-line px-4 text-sm font-normal text-accent hover:bg-transparent hover:text-accent dark:hover:bg-transparent active:bg-raised disabled:opacity-50"
+                className="h-9 shrink-0 rounded-full bg-accent/15 px-3.5 text-[13px] font-medium text-accent hover:bg-accent/15 hover:text-accent dark:hover:bg-accent/15 active:scale-95 disabled:opacity-50"
               >
                 Sync now
               </Button>
             </div>
-            <div className="flex items-center justify-between gap-3 px-4 py-3.5">
-              <div>
-                <p className="text-[15px]">Password</p>
-                <p className="mt-0.5 text-xs text-dim">Change the password for this account.</p>
-              </div>
+            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line/70 pt-3">
               <Button
                 type="button"
-                variant="ghost"
                 onClick={() => {
                   setChangingPassword((v) => !v);
                   setPasswordError(null);
                 }}
-                className="h-10 shrink-0 rounded-full border border-line px-4 text-sm font-normal text-accent hover:bg-transparent hover:text-accent dark:hover:bg-transparent active:bg-raised"
+                className="flex h-9 items-center justify-center gap-1.5 rounded-xl bg-raised text-[13px] font-medium text-fg hover:bg-raised hover:text-fg dark:hover:bg-raised active:bg-line"
               >
-                {changingPassword ? "Cancel" : "Change"}
+                <IconLock className="size-3.5 text-dim" />
+                {changingPassword ? "Cancel" : "Password"}
+              </Button>
+              <Button
+                type="button"
+                onClick={() => void doSignOut()}
+                className="flex h-9 items-center justify-center gap-1.5 rounded-xl bg-raised text-[13px] font-medium text-dim hover:bg-raised hover:text-dim dark:hover:bg-raised active:bg-line"
+              >
+                <IconLogout className="size-3.5 text-dim" />
+                Sign out
               </Button>
             </div>
             {changingPassword ? (
-              <form onSubmit={submitPasswordChange} className="px-4 py-3.5">
+              <form onSubmit={submitPasswordChange} className="mt-1">
                 <FieldGroup className="gap-0">
                   <Field className="gap-0">
-                    <FieldLabel htmlFor="current-password" className="block w-full text-xs font-normal leading-normal text-dim">
+                    <FieldLabel htmlFor="current-password" className="mt-3 block w-full text-xs font-normal leading-normal text-dim">
                       Current password
                     </FieldLabel>
                     <Input
@@ -281,7 +272,7 @@ export default function CloudSync() {
                 </Button>
               </form>
             ) : null}
-          </>
+          </div>
         ) : (
           <form onSubmit={submit} className="px-4 py-3.5">
             <p className="text-[15px]">

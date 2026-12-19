@@ -57,6 +57,8 @@ import {
   Trash2,
   Play,
   Bookmark,
+  Lock,
+  LogOut,
 } from "lucide-react";
 
 type IconProps = { className?: string };
@@ -98,6 +100,8 @@ export const IconStats = appIcon(ChartColumn);
 export const IconTrash = appIcon(Trash2);
 export const IconPlay = appIcon(Play);
 export const IconBookmark = appIcon(Bookmark);
+export const IconLock = appIcon(Lock);
+export const IconLogout = appIcon(LogOut);
 
 function findChangedTouch(list: TouchList, id: number) {
   for (let i = 0; i < list.length; i++) {
