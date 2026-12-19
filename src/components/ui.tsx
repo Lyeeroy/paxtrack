@@ -48,7 +48,7 @@ import {
   ExternalLink,
   Images,
   ArrowDown,
-  ArrowLeftRight,
+  ChevronsUpDown,
   Pencil,
   Star,
   Folder,
@@ -89,7 +89,7 @@ export const IconExpandUp = appIcon(ChevronUp);
 export const IconExpandDown = appIcon(ChevronDown);
 export const IconExternal = appIcon(ExternalLink);
 export const IconArrowDown = appIcon(ArrowDown);
-export const IconSwap = appIcon(ArrowLeftRight);
+export const IconSwap = appIcon(ChevronsUpDown);
 export const IconPencil = appIcon(Pencil);
 export const IconStar = appIcon(Star);
 export const IconFolder = appIcon(Folder);

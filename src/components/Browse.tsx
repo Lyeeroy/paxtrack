@@ -249,47 +249,54 @@ export default function Browse({
     <div className="flex flex-1 flex-col">
       {filterOn ? null : (
         <>
-          <div className="flex items-center gap-2 pb-2 pl-4 pt-1">
+          <div className="flex items-center pb-2 pt-1">
+            <div className="relative min-w-0 flex-1">
+              <div
+                role="tablist"
+                aria-label="Browse categories"
+                className="no-scrollbar flex gap-1.5 overflow-x-auto overscroll-x-contain pl-4 pr-6"
+              >
+                {SHELVES.map((s, index) => {
+                  const selected = index === active;
+                  return (
+                    <button
+                      key={s.key}
+                      ref={(el) => {
+                        pillRefs.current[index] = el;
+                      }}
+                      type="button"
+                      role="tab"
+                      id={`browse-tab-${s.key}`}
+                      aria-controls="browse-panel"
+                      aria-selected={selected}
+                      tabIndex={selected ? 0 : -1}
+                      onClick={() => selectCategory(index)}
+                      onKeyDown={(e) => onPillKeyDown(e, index)}
+                      className={cn(
+                        "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] active:scale-95",
+                        selected ? "bg-fg font-medium text-black" : "bg-surface text-dim active:bg-raised",
+                      )}
+                    >
+                      {shelfLabel(s.key, mediaType)}
+                    </button>
+                  );
+                })}
+              </div>
+              <div
+                className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-background to-transparent"
+                aria-hidden="true"
+              />
+            </div>
             <button
               type="button"
               onClick={() => selectMediaType(mediaType === "tv" ? "movie" : "tv")}
               aria-label={mediaType === "tv" ? "Showing TV. Switch to Movie" : "Showing Movie. Switch to TV"}
-              className="flex h-9 min-w-[74px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-raised px-3 text-[13px] font-medium text-fg transition-colors active:scale-95 active:bg-surface"
+              className="mr-4 flex h-9 shrink-0 items-center gap-1.5 border-l border-line pl-3 text-[13px] font-medium text-fg active:opacity-70"
             >
-              <IconSwap className="size-3.5 text-accent" />
+              <span className="size-1.5 rounded-full bg-accent" aria-hidden="true" />
               <span>{mediaType === "tv" ? "TV" : "Movie"}</span>
+              <IconSwap className="size-3.5 text-faint" />
             </button>
-            <div
-              role="tablist"
-              aria-label="Browse categories"
-              className="no-scrollbar flex min-w-0 flex-1 gap-1.5 overflow-x-auto overscroll-x-contain pr-4"
-            >
-              {SHELVES.map((s, index) => {
-                const selected = index === active;
-                return (
-                  <button
-                    key={s.key}
-                    ref={(el) => {
-                      pillRefs.current[index] = el;
-                    }}
-                    type="button"
-                    role="tab"
-                    id={`browse-tab-${s.key}`}
-                    aria-controls="browse-panel"
-                    aria-selected={selected}
-                    tabIndex={selected ? 0 : -1}
-                    onClick={() => selectCategory(index)}
-                    onKeyDown={(e) => onPillKeyDown(e, index)}
-                    className={cn(
-                      "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] active:scale-95",
-                      selected ? "bg-fg font-medium text-black" : "bg-surface text-dim active:bg-raised",
-                    )}
-                  >
-                    {shelfLabel(s.key, mediaType)}
-                  </button>
-                );
-              })}
-            </div>
           </div>
           <AnimatePresence mode="wait" initial={false}>
             {timeFrameOptions.length > 0 ? (
