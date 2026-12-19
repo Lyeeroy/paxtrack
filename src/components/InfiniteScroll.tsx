@@ -148,7 +148,7 @@ export default function InfiniteScroll({
           role="status"
           aria-live="polite"
           aria-label="Loading next page"
-          className="px-4 [overflow-anchor:none]"
+          className="mt-2 px-4 [overflow-anchor:none]"
         >
           <SkeletonRows count={skeletonCount} />
         </div>

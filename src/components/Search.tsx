@@ -277,11 +277,11 @@ export default function Search({
             </motion.div>
           ) : null}
 
-          <ul>
+          <ul className="space-y-2 px-4">
             {visibleResults.map((r) => {
               const id = itemId(r.type, r.tmdbId);
               return (
-                <li key={id} className="cv px-4">
+                <li key={id} className="cv overflow-hidden rounded-2xl">
                   <MediaRow result={r} have={tracked.get(id)} onOpen={onOpen} />
                 </li>
               );

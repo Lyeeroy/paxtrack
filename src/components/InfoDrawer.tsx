@@ -324,11 +324,11 @@ function SimilarPage({
     );
   }
   return (
-    <ul>
+    <ul className="space-y-2">
       {similar.map((r) => {
         const id = itemId(r.type, r.tmdbId);
         return (
-          <li key={id} className="cv">
+          <li key={id} className="cv overflow-hidden rounded-2xl">
             <MediaRow result={r} have={tracked.get(id)} onOpen={onOpenTitle} surface="drawer" />
           </li>
         );

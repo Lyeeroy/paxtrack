@@ -4,7 +4,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { quickUnwatch, quickWatchKey } from "@/lib/actions";
-import { formatEpKey, todayStr } from "@/lib/episodes";
+import { todayStr } from "@/lib/episodes";
 import { TYPE_FILTER_OPTIONS } from "@/lib/library-filter";
 import { setNotificationsEnabled } from "@/lib/notify";
 import { haptic } from "@/lib/toast";
@@ -13,14 +13,13 @@ import { buildUpcoming, filterUpcoming, type FreshRow, type SoonRow } from "@/li
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import MediaCardRow from "./MediaCardRow";
 import { useNotificationSettings } from "./useNotificationSettings";
 import {
   Empty,
   IconClose,
   IconFilterList,
-  IconPlus,
   IconSearch,
-  Poster,
   ScreenHeader,
   SectionHeading,
   SwipeRow,
@@ -39,48 +38,31 @@ const FreshItemRow = memo(function FreshItemRow({
   onOpen: (id: string) => void;
 }) {
   const detailLabel = row.epName ? `${row.label} · ${row.epName}` : row.label;
-  const markAction =
-    row.epKey === "m"
-      ? `Mark ${row.item.title} watched`
-      : `Mark ${formatEpKey(row.epKey)} of ${row.item.title} watched`;
 
   return (
-    <li className="cv border-b border-line/60">
+    <li className="cv overflow-hidden rounded-2xl">
       <SwipeRow
         onSwipeRight={() => quickWatchKey(row.item, row.epKey)}
         onSwipeLeft={() => quickUnwatch(row.item, data)}
-        rightLabel="+1 watched"
-        leftLabel="Undo last"
+        rightLabel="+1 Episode"
+        leftLabel="-1 Episode"
+        reveal="solid"
+        contentClassName=""
       >
-        <div className="flex items-center gap-3 px-4 py-2.5">
-          <button
-            type="button"
-            onClick={() => onOpen(row.item.id)}
-            className="flex min-w-0 flex-1 items-center gap-3 text-left active:opacity-80"
-            aria-label={`${row.item.title}. ${detailLabel}, ${row.relDate}. Open details`}
-          >
-            <Poster path={row.item.poster} title={row.item.title} w={36} h={52} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-medium">{row.item.title}</p>
-              <div className="mt-0.5 flex items-center gap-2 text-xs text-dim">
-                <TypeTag anime={row.item.anime} type={row.item.type} />
-                <span className="truncate">{detailLabel}</span>
-                <span className="ml-auto shrink-0 text-faint">{row.relDate}</span>
-              </div>
-            </div>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              haptic();
-              quickWatchKey(row.item, row.epKey);
-            }}
-            aria-label={markAction}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line text-accent active:bg-raised"
-          >
-            <IconPlus />
-          </button>
-        </div>
+        <MediaCardRow
+          title={row.item.title}
+          poster={row.item.poster}
+          backdrop={row.item.backdrop}
+          subtitle={
+            <>
+              <TypeTag anime={row.item.anime} type={row.item.type} />
+              <span className="ml-1.5">{detailLabel}</span>
+            </>
+          }
+          trailing={row.relDate}
+          onOpen={() => onOpen(row.item.id)}
+          openLabel={`${row.item.title}. ${detailLabel}, ${row.relDate}. Open details`}
+        />
       </SwipeRow>
     </li>
   );
@@ -104,23 +86,22 @@ const SoonItemRow = memo(function SoonItemRow({
   const statusLabel = row.item.status === "planned" ? "Planned" : "Watching";
 
   return (
-    <li className="cv border-b border-line/60">
-      <Button
-        type="button"
-        onClick={() => onOpen(row.item.id)}
-        aria-label={`${row.item.title}. ${detailLabel}, ${relDate}, ${statusLabel}. Open details`}
-        className="flex h-auto w-full items-center gap-3 rounded-none border-0 bg-transparent px-4 py-2.5 text-left font-normal text-inherit hover:bg-transparent active:bg-surface"
-      >
-        <Poster path={row.item.poster} title={row.item.title} w={36} h={52} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-medium">{row.item.title}</p>
-          <div className="mt-0.5 flex items-center gap-2 text-xs text-dim">
+    <li className="cv overflow-hidden rounded-2xl">
+      <MediaCardRow
+        title={row.item.title}
+        poster={row.item.poster}
+        backdrop={row.item.backdrop}
+        subtitle={
+          <>
             <TypeTag anime={row.item.anime} type={row.item.type} />
-            <span className="truncate">{detailLabel}</span>
-          </div>
-        </div>
-        <span className="shrink-0 text-xs text-faint">{statusLabel}</span>
-      </Button>
+            <span className="ml-1.5">{detailLabel}</span>
+          </>
+        }
+        trailing={statusLabel}
+        muted
+        onOpen={() => onOpen(row.item.id)}
+        openLabel={`${row.item.title}. ${detailLabel}, ${relDate}, ${statusLabel}. Open details`}
+      />
     </li>
   );
 });
@@ -342,7 +323,7 @@ export default function Upcoming({
 
       {visible.fresh.length ? (
         <section>
-          <div className="flex items-baseline justify-between px-4 pb-1 pt-3">
+          <div className="flex items-baseline justify-between px-4 pb-2 pt-3">
             <SectionHeading as="h2" tone="accent">
               New to watch
             </SectionHeading>
@@ -350,7 +331,7 @@ export default function Upcoming({
               {visible.fresh.length} ready
             </span>
           </div>
-          <ul>
+          <ul className="space-y-2 px-4">
             {visible.fresh.map((r) => (
               <FreshItemRow
                 key={r.item.id}
@@ -365,7 +346,7 @@ export default function Upcoming({
 
       {visible.groups.map((g) => (
         <section key={g.date}>
-          <div className="flex items-baseline justify-between px-4 pb-1 pt-4">
+          <div className="flex items-baseline justify-between px-4 pb-2 pt-4">
             <SectionHeading as="h2">{g.relDate}</SectionHeading>
             {g.daysUntil >= 2 ? (
               <span className="text-[11px] tabular-nums text-faint">
@@ -373,7 +354,7 @@ export default function Upcoming({
               </span>
             ) : null}
           </div>
-          <ul>
+          <ul className="space-y-2 px-4">
             {g.rows.map((r) => (
               <SoonItemRow
                 key={r.item.id}

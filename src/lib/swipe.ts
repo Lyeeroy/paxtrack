@@ -4,6 +4,9 @@ export const SWIPE_LOCK_X = 8;
 export const SWIPE_LOCK_Y = 16;
 export const SWIPE_SUPPRESS_CLICK = 12;
 
+/** Which persistent action tray a reveal row has open (if any). */
+export type SwipeRevealSide = "left" | "right" | null;
+
 export const EDGE_BACK_WIDTH = 32;
 export const EDGE_BACK_THRESHOLD = 70;
 export const EDGE_BACK_FLICK_DISTANCE = 36;
@@ -60,5 +63,27 @@ export function swipeOutcome(dx: number, lock: SwipeLock): "right" | "left" | nu
   if (lock !== 1) return null;
   if (dx >= SWIPE_THRESHOLD) return "right";
   if (dx <= -SWIPE_THRESHOLD) return "left";
+  return null;
+}
+
+/** Keep a persistent tray drag between the two reveal widths. */
+export function clampSwipeReveal(offset: number, leftWidth: number, rightWidth: number): number {
+  return Math.max(-rightWidth, Math.min(leftWidth, offset));
+}
+
+/**
+ * Settle a persistent tray drag. Closed rows need a deliberate drag past the
+ * tray's commit point; open rows stay open until dragged back past half.
+ */
+export function swipeRevealOutcome(
+  offset: number,
+  open: SwipeRevealSide,
+  leftWidth: number,
+  rightWidth: number,
+): SwipeRevealSide {
+  if (open === "left") return offset > leftWidth / 2 ? "left" : null;
+  if (open === "right") return offset < -rightWidth / 2 ? "right" : null;
+  if (offset > Math.min(leftWidth * 0.35, 90)) return "left";
+  if (offset < -Math.min(rightWidth * 0.5, 35)) return "right";
   return null;
 }

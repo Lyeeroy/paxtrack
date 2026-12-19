@@ -1,4 +1,4 @@
-import { regionFromTag } from "./discover";
+import { GENRES, regionFromTag } from "./discover";
 import type { MediaType, SearchResult } from "./types";
 
 const BASE = "https://api.themoviedb.org/3";
@@ -24,6 +24,17 @@ export async function tmdb<T = any>(path: string, params: Record<string, string>
 export function isAnime(genreIds: number[] | undefined, lang: string | undefined, country?: string[]) {
   const animation = (genreIds ?? []).includes(16);
   return animation && (lang === "ja" || (country ?? []).includes("JP"));
+}
+
+/** Map TMDB genre ids to display labels; the type-specific list wins over movie fallbacks. */
+function genreLabels(ids: number[] | undefined, type: MediaType): string[] {
+  if (!ids?.length) return [];
+  const labels = new Map<string, string>();
+  for (const g of [...GENRES.movie, ...GENRES[type]]) labels.set(g.id, g.label);
+  return ids
+    .map((id) => labels.get(String(id)))
+    .filter((label): label is string => !!label)
+    .slice(0, 2);
 }
 
 type TmdbResult = {
@@ -52,6 +63,7 @@ export function toSearchResult(r: TmdbResult, fallbackType?: MediaType): SearchR
     poster: (r.poster_path ?? null) as string | null,
     backdrop: r.backdrop_path ?? null,
     anime: isAnime(r.genre_ids, r.original_language, r.origin_country),
+    genres: genreLabels(r.genre_ids, type),
   };
 }
 

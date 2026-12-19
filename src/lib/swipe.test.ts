@@ -6,11 +6,13 @@ import {
   SWIPE_MAX_OFFSET,
   SWIPE_THRESHOLD,
   clampSwipeOffset,
+  clampSwipeReveal,
   isEdgeBackStart,
   nextSwipeLock,
   shouldCommitEdgeBack,
   swipeHintOpacity,
   swipeOutcome,
+  swipeRevealOutcome,
   swipeVisualTransform,
 } from "./swipe";
 
@@ -70,4 +72,24 @@ test("swipeOutcome triggers only when locked horizontal past threshold", () => {
   assert.equal(swipeOutcome(SWIPE_THRESHOLD - 1, 1), null);
   assert.equal(swipeOutcome(SWIPE_THRESHOLD + 20, 2), null);
   assert.equal(swipeOutcome(SWIPE_THRESHOLD + 20, 0), null);
+});
+
+test("clampSwipeReveal keeps a tray drag inside its two widths", () => {
+  assert.equal(clampSwipeReveal(300, 256, 70), 256);
+  assert.equal(clampSwipeReveal(-300, 256, 70), -70);
+  assert.equal(clampSwipeReveal(40, 256, 70), 40);
+});
+
+test("swipeRevealOutcome opens closed rows deliberately and closes open rows past half", () => {
+  // Closed: the status tray needs ~90 px, the narrow remove tray only 35 px.
+  assert.equal(swipeRevealOutcome(90, null, 256, 70), "left");
+  assert.equal(swipeRevealOutcome(89, null, 256, 70), null);
+  assert.equal(swipeRevealOutcome(-36, null, 256, 70), "right");
+  assert.equal(swipeRevealOutcome(-35, null, 256, 70), null);
+  // Open: drag back past half to dismiss, otherwise stay open.
+  assert.equal(swipeRevealOutcome(200, "left", 256, 70), "left");
+  assert.equal(swipeRevealOutcome(100, "left", 256, 70), null);
+  assert.equal(swipeRevealOutcome(-40, "right", 256, 70), "right");
+  assert.equal(swipeRevealOutcome(-35, "right", 256, 70), null);
+  assert.equal(swipeRevealOutcome(-20, "right", 256, 70), null);
 });

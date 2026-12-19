@@ -55,6 +55,8 @@ export interface SearchResult {
   poster: string | null;
   backdrop?: string | null;
   anime: boolean;
+  /** First couple of TMDB genre labels, for the editorial search row. */
+  genres?: string[];
 }
 
 export interface CastMember {

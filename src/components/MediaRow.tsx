@@ -1,15 +1,47 @@
 "use client";
 
-import { memo, useState, type CSSProperties } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import { refreshItem } from "@/lib/refresh";
 import { STATUS_OPTIONS } from "@/lib/status";
 import { addItem, createPreview, removeItem } from "@/lib/store";
 import { haptic, showToast } from "@/lib/toast";
 import { itemId, type Item, type SearchResult, type Status } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { useTapAgain } from "./useTapAgain";
-import { IconPlus, Poster, TypeTag } from "./ui";
+import {
+  IconBookmark,
+  IconCheck,
+  IconClose,
+  IconPlay,
+  IconTrash,
+  Poster,
+  SwipeReveal,
+} from "./ui";
 
-/** A searchable title row: the poster/name rolls out and four statuses roll in, in place. */
+const ACTION_WIDTH = 58;
+const ACTION_GAP = 4;
+const TRAY_PAD = 12; // px-1.5 on both sides
+const STATUS_TRAY_WIDTH =
+  STATUS_OPTIONS.length * ACTION_WIDTH + (STATUS_OPTIONS.length - 1) * ACTION_GAP + TRAY_PAD;
+const REMOVE_TRAY_WIDTH = ACTION_WIDTH + TRAY_PAD;
+
+/** Only one search/browse row tray stays open at a time. */
+let closeOpenTray: (() => void) | null = null;
+
+function StatusIcon({ status, className }: { status: Status; className?: string }) {
+  if (status === "watching") return <IconPlay className={className} />;
+  if (status === "planned") return <IconBookmark className={className} />;
+  if (status === "completed") return <IconCheck className={className} />;
+  return <IconClose className={className} />;
+}
+
+/**
+ * Editorial search/browse row: poster card with title, "In library" pill,
+ * type/year meta and genre line. Swiping right opens the status tray and
+ * swiping left opens Remove; tapping the card opens details (or closes an open
+ * tray). Inside the info drawer there is no swipe tray so the pager keeps
+ * horizontal drags.
+ */
 function MediaRow({
   result,
   have,
@@ -21,23 +53,43 @@ function MediaRow({
   onOpen: (id: string, preview?: Item) => void;
   surface?: "page" | "drawer";
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const { armed: confirmStatus, arm, disarm } = useTapAgain<Status>();
+  const [open, setOpen] = useState<"left" | "right" | null>(null);
+  const { armed: confirm, arm, disarm } = useTapAgain<Status | "remove">();
   const id = itemId(result.type, result.tmdbId);
+  const inLibrary = !!have && !have.deleted;
+  const canSwipe = surface === "page";
+  // A remove tray cannot stay open once the title leaves the library.
+  const shownOpen = open === "right" && !inLibrary ? null : open;
 
-  const add = (status: Status) => {
-    haptic();
-    const item = addItem(result, status);
-    showToast(`${result.title} · added to ${STATUS_OPTIONS.find((s) => s.id === status)?.label}`);
-    void refreshItem(item);
-    setExpanded(false);
-  };
+  const closeTray = useCallback(() => {
+    disarm();
+    setOpen(null);
+  }, [disarm]);
 
-  // Tapping the status you already have mirrors Detail: arm "Tap again" for 3 s,
-  // then remove the title instead of re-adding it.
+  const changeOpen = useCallback(
+    (next: "left" | "right" | null) => {
+      if (!next) disarm();
+      if (next) {
+        if (closeOpenTray && closeOpenTray !== closeTray) closeOpenTray();
+        closeOpenTray = closeTray;
+      } else if (closeOpenTray === closeTray) {
+        closeOpenTray = null;
+      }
+      setOpen(next);
+    },
+    [closeTray, disarm],
+  );
+
+  useEffect(
+    () => () => {
+      if (closeOpenTray === closeTray) closeOpenTray = null;
+    },
+    [closeTray],
+  );
+
   const pick = (status: Status) => {
-    const active = !!have && !have.deleted && have.status === status;
-    if (active && confirmStatus !== status) {
+    const active = inLibrary && have.status === status;
+    if (active && confirm !== status) {
       haptic();
       arm(status);
       return;
@@ -46,94 +98,155 @@ function MediaRow({
       haptic(8);
       removeItem(id);
       showToast(`${result.title} removed`);
-      disarm();
-      setExpanded(false);
+      changeOpen(null);
       return;
     }
     disarm();
-    add(status);
+    haptic();
+    const label = STATUS_OPTIONS.find((s) => s.id === status)?.label ?? "";
+    const item = addItem(result, status);
+    showToast(`${result.title} · ${inLibrary ? "moved to" : "added to"} ${label}`);
+    void refreshItem(item);
+    changeOpen(null);
   };
 
-  const front: CSSProperties = {
-    transform: expanded ? "translateX(-20px) rotateY(-18deg)" : "translateX(0) rotateY(0deg)",
-    opacity: expanded ? 0 : 1,
+  const remove = () => {
+    if (confirm !== "remove") {
+      haptic();
+      arm("remove");
+      return;
+    }
+    haptic(8);
+    removeItem(id);
+    showToast(`${result.title} removed`);
+    changeOpen(null);
   };
-  const back: CSSProperties = {
-    transform: expanded ? "translateX(0) rotateY(0deg)" : "translateX(20px) rotateY(18deg)",
-    opacity: expanded ? 1 : 0,
-  };
+
+  const typeLabel = result.anime ? "Anime" : result.type === "tv" ? "TV" : "Movie";
+  const meta = result.year ? `${typeLabel} · ${result.year}` : typeLabel;
+  const genres = result.genres?.slice(0, 2) ?? [];
+  const openLabel = `${result.title}${result.year ? `, ${result.year}` : ""}${
+    genres.length ? `, ${genres.join(", ")}` : ""
+  }${inLibrary ? ", in library" : ""}. Open details`;
+
+  const card = (
+    <button
+      type="button"
+      onClick={() => onOpen(id, have ? undefined : createPreview(result))}
+      aria-label={openLabel}
+      className={cn(
+        "flex w-full items-center gap-3.5 rounded-2xl px-3 py-2 text-left transition-colors active:bg-raised",
+        surface === "drawer"
+          ? "border border-line bg-raised"
+          : cn(
+              "bg-surface",
+              shownOpen === "left" && "border-l border-line",
+              shownOpen === "right" && "border-r border-line",
+            ),
+      )}
+    >
+      <Poster
+        path={result.poster}
+        title={result.title}
+        w={46}
+        h={66}
+        frameClassName="rounded-lg ring-1 ring-white/10"
+      />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center justify-between gap-2">
+          <span className="truncate text-[14px] font-semibold text-fg">{result.title}</span>
+          {inLibrary ? (
+            <span className="shrink-0 rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-medium text-accent">
+              In library
+            </span>
+          ) : null}
+        </span>
+        <span className="mt-0.5 block truncate text-xs text-dim">{meta}</span>
+        {genres.length ? (
+          <span className="mt-1 block truncate text-[11px] text-faint">{genres.join(", ")}</span>
+        ) : null}
+      </span>
+    </button>
+  );
+
+  if (!canSwipe) return card;
+
+  const statusActions = (
+    <div
+      role="group"
+      aria-label={`Status for ${result.title}`}
+      className="flex items-center gap-1 px-1.5"
+    >
+      {STATUS_OPTIONS.map((s) => {
+        const active = inLibrary && have.status === s.id;
+        const armed = confirm === s.id;
+        return (
+          <button
+            key={s.id}
+            type="button"
+            tabIndex={shownOpen === "left" ? 0 : -1}
+            aria-label={
+              armed ? `Tap again to remove ${result.title}` : `Set ${result.title} to ${s.label}`
+            }
+            aria-pressed={active}
+            onClick={() => pick(s.id)}
+            className={cn(
+              "flex h-[70px] w-[58px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-line bg-surface text-[10px] font-medium leading-none active:scale-95",
+              armed ? "border-danger/40 bg-danger/15 text-danger" : active ? "text-accent" : "text-fg",
+            )}
+          >
+            {armed ? (
+              <IconTrash className="size-4" />
+            ) : (
+              <StatusIcon status={s.id} className="size-4" />
+            )}
+            <span>{armed ? "Remove?" : s.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const removeActions = inLibrary ? (
+    <div
+      role="group"
+      aria-label={`Remove ${result.title}`}
+      className="flex items-center px-1.5"
+    >
+      <button
+        type="button"
+        tabIndex={shownOpen === "right" ? 0 : -1}
+        onClick={remove}
+        aria-label={
+          confirm === "remove"
+            ? `Tap again to remove ${result.title} from library`
+            : `Remove ${result.title} from library`
+        }
+        className={cn(
+          "flex h-[70px] w-[58px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl border text-[10px] font-medium leading-none active:scale-95",
+          confirm === "remove"
+            ? "border-danger/40 bg-danger/15 text-danger"
+            : "border-line bg-surface text-danger",
+        )}
+      >
+        <IconTrash className="size-4" />
+        <span>{confirm === "remove" ? "Tap again" : "Remove"}</span>
+      </button>
+    </div>
+  ) : undefined;
 
   return (
-    <div className="border-b border-line/60">
-      <div className="flex items-center gap-3 py-2.5">
-        <div className="relative h-16 min-w-0 flex-1" style={{ perspective: 600 }}>
-          <div
-            aria-hidden={expanded}
-            className={`absolute inset-0 flex items-center gap-3 transition-[transform,opacity] duration-200 ease-out ${expanded ? "pointer-events-none" : ""}`}
-            style={front}
-          >
-            <button
-              onClick={() => onOpen(id, have ? undefined : createPreview(result))}
-              className="flex min-w-0 flex-1 items-center gap-3 text-left"
-              aria-label={`${result.title}, open details`}
-            >
-              <Poster path={result.poster} title={result.title} />
-              <div className="min-w-0">
-                <p className="truncate text-[15px] font-medium">{result.title}</p>
-                <p className="mt-1 flex items-center gap-2 text-xs text-dim">
-                  <TypeTag anime={result.anime} type={result.type} />
-                  <span>{result.year}</span>
-                  {have && !have.deleted ? <span className="text-accent">In library</span> : null}
-                </p>
-              </div>
-            </button>
-          </div>
-          <div
-            aria-hidden={!expanded}
-            className={`absolute inset-0 flex items-center gap-1.5 transition-[transform,opacity] duration-200 ease-out ${
-              expanded ? "" : "pointer-events-none"
-            }`}
-            style={back}
-          >
-            {STATUS_OPTIONS.map((s) => {
-              const armed = confirmStatus === s.id;
-              return (
-                <button
-                  key={s.id}
-                  onClick={() => pick(s.id)}
-                  tabIndex={expanded ? 0 : -1}
-                  aria-label={armed ? `Tap again to remove ${result.title}` : undefined}
-                  className={`h-9 flex-1 rounded-full px-1 text-[11px] active:opacity-80 ${
-                    armed
-                      ? "bg-danger/15 text-danger"
-                      : have && !have.deleted && have.status === s.id
-                        ? "bg-accent/15 text-accent"
-                        : surface === "drawer"
-                          ? "bg-raised text-dim active:bg-line"
-                          : "bg-surface text-dim active:bg-raised"
-                  }`}
-                >
-                  {armed ? "Tap again" : s.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-        <button
-          onClick={() => {
-            if (expanded) disarm();
-            setExpanded(!expanded);
-          }}
-          aria-expanded={expanded}
-          aria-label={`${expanded ? "Hide" : "Show"} status options for ${result.title}`}
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line text-accent transition-all duration-200 active:bg-raised ${
-            expanded ? "rotate-45 bg-accent/15" : ""
-          }`}
-        >
-          <IconPlus className="h-5 w-5" />
-        </button>
-      </div>
-    </div>
+    <SwipeReveal
+      className="rounded-2xl border border-line bg-raised"
+      leftWidth={STATUS_TRAY_WIDTH}
+      rightWidth={inLibrary ? REMOVE_TRAY_WIDTH : 0}
+      leftActions={statusActions}
+      rightActions={removeActions}
+      open={shownOpen}
+      onOpenChange={changeOpen}
+    >
+      {card}
+    </SwipeReveal>
   );
 }
 

@@ -44,7 +44,9 @@ src/components/              All UI, every file "use client"
   FolderDrawer.tsx           Optional library folder management drawer (create/rename/reorder/remove)
   WatchStatsDrawer.tsx       Expandable watch stats drawer (7d/30d/All time, streaks, heatmap, top titles)
   NavCapsule.tsx             Shared sliding-pill capsule for app tabs and drawer pages
-  ui.tsx                     Icons and shared primitives (Poster, Progress, SwipeRow, …)
+  MediaCardRow.tsx           Shared artwork row card (backdrop + title/subtitle; poster hidden behind SHOW_POSTER) for Library and Upcoming
+  MediaRow.tsx               Editorial Search/Browse result row (poster card + SwipeReveal status/Remove trays)
+  ui.tsx                     Icons and shared primitives (Poster, RowBackdrop, Progress, SwipeRow, SwipeReveal, …)
 src/lib/                     State and side effects
   store.ts                   In-memory library + IndexedDB persistence (the source of truth)
   idb.ts                     IndexedDB wrapper

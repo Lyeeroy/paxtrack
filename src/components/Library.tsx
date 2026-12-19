@@ -5,7 +5,6 @@ import { flushSync } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { formatEp, relDay, statsFor } from "@/lib/episodes";
 import { quickUnwatch, quickWatch } from "@/lib/actions";
-import { backdropUrl } from "@/lib/gallery";
 import { setActiveFolderId, useActiveFolderId, useFolders } from "@/lib/folders";
 import {
   countByFolder,
@@ -23,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import FolderDrawer from "./FolderDrawer";
+import MediaCardRow from "./MediaCardRow";
 import PullDownToOpen from "./PullDownToOpen";
 import {
   Empty,
@@ -104,71 +104,40 @@ const Card = memo(function Card({
   }
   const caughtUp = st.backlog === 0;
   const count = `${st.watched}/${st.aired || st.total}`;
-  const backdrop = backdropUrl(item.backdrop, 300);
   const compactSub = caughtUp ? `${sub} · ${item.anime ? "Anime" : item.type === "tv" ? "TV" : "Movie"}` : sub;
 
   return (
     <li className="cv overflow-hidden rounded-2xl">
       {caughtUp ? (
-        <div className="relative flex h-[64px] items-center justify-between gap-3 overflow-hidden rounded-2xl border border-line/80 bg-surface/75 px-3.5">
-          <button onClick={() => onOpen(item.id)} className="min-w-0 flex-1 text-left">
-            <p className="truncate text-[15px] font-medium text-fg">{item.title}</p>
-            <p className="mt-0.5 truncate text-xs text-dim">{compactSub}</p>
-          </button>
-          <span className="shrink-0 text-xs tabular-nums text-dim">{count}</span>
-        </div>
+        <MediaCardRow
+          title={item.title}
+          poster={item.poster}
+          backdrop={item.backdrop}
+          subtitle={compactSub}
+          muted
+          onOpen={() => onOpen(item.id)}
+          trailing={count}
+        />
       ) : (
         <SwipeRow
           onSwipeRight={() => quickWatch(item, data)}
           onSwipeLeft={() => quickUnwatch(item, data)}
-          rightLabel="+1 ep"
-          leftLabel="-1 ep"
+          rightLabel="+1 Episode"
+          leftLabel="-1 Episode"
           reveal="solid"
           contentClassName=""
         >
-          <div className="relative h-[74px] overflow-hidden rounded-2xl border border-line bg-surface">
-            {backdrop ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={backdrop}
-                alt=""
-                aria-hidden
-                loading="lazy"
-                decoding="async"
-                draggable={false}
-                className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-35"
-              />
-            ) : null}
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0 bg-linear-to-r from-surface via-surface/90 to-transparent"
-            />
-            <div className="relative z-10 flex h-full items-center gap-3 px-3.5">
-              <button
-                onClick={() => onOpen(item.id)}
-                className="flex h-full min-w-0 flex-1 items-center text-left"
-                aria-label={`${item.title}. ${sub}. Open details`}
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-[15px] font-semibold text-fg">{item.title}</p>
-                  <p className="mt-0.5 truncate text-xs text-dim">{subNode}</p>
-                </div>
-              </button>
-              <span className="shrink-0 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium tabular-nums text-fg backdrop-blur-sm">
-                {count}
-              </span>
-            </div>
-            <div
-              role="progressbar"
-              aria-label={`${item.title} progress`}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(st.progress * 100)}
-              className="absolute inset-x-0 bottom-0 h-[2.5px] bg-raised"
-            >
-              <div className="h-full origin-left bg-accent transition-transform duration-300" style={{ transform: `scaleX(${st.progress})` }} />
-            </div>
-          </div>
+          <MediaCardRow
+            title={item.title}
+            poster={item.poster}
+            backdrop={item.backdrop}
+            subtitle={subNode}
+            progress={st.progress}
+            progressLabel={`${item.title} progress`}
+            onOpen={() => onOpen(item.id)}
+            openLabel={`${item.title}. ${sub}. Open details`}
+            trailing={count}
+          />
         </SwipeRow>
       )}
     </li>

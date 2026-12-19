@@ -29,7 +29,7 @@ Defined in `src/lib/types.ts`.
 ### Other types
 
 - `EpData` — `{ id, seasons: { n, eps: { e, name, air }[] }[] }`. Stored separately from `Item` because a full episode list is large and rarely changes. `air` is `YYYY-MM-DD` or `null` (TBA).
-- `SearchResult` — lightweight TMDB search row (`tmdbId`, `type`, `title`, `year`, `poster`, optional `backdrop`, `anime`). `toSearchResult()` maps TMDB's `backdrop_path` to `backdrop` (`null` when TMDB has none).
+- `SearchResult` — lightweight TMDB search/browse row (`tmdbId`, `type`, `title`, `year`, `poster`, optional `backdrop`, `anime`, optional `genres`). `toSearchResult()` maps TMDB's `backdrop_path` to `backdrop` (`null` when TMDB has none) and maps the first two `genre_ids` to display labels via `GENRES` for the editorial row's genre line.
 - `TitlePayload` — the full metadata response used by `saveTitle()`. Its optional `overview`, `genres`, `voteAverage` and `runtime` fields are descriptive extras for the info sheet: they are injected into an in-memory cache by `refresh.ts` (`cachedInfo` / `loadInfo`) and are **not** copied onto `Item`, so they are never persisted or synced. The TMDB title route returns them for both movies and TV (TV runtime is the episode runtime). It also carries the canonical `backdrop` path (same optional semantics as `Item.backdrop`) so `saveTitle()` can persist it.
 - `Backup` — `{ version: 1, exportedAt, items, eps, folders? }`.
 - `Folder` — `{ id, name }`. Optional user-created library folders stored in `localStorage["tracker:folders"]`.

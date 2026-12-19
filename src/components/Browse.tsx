@@ -347,13 +347,13 @@ export default function Browse({
             <SkeletonRows count={20} />
           </div>
         ) : list.length ? (
-          <ul>
+          <ul className="space-y-2 px-4">
             {list.map((r, i) => {
               const id = itemId(r.type, r.tmdbId);
               // TMDB repeats titles across pages, so the id alone is not
               // unique here. Pages only append, making the position stable.
               return (
-                <li key={`${i}-${id}`} className="cv px-4">
+                <li key={`${i}-${id}`} className="cv overflow-hidden rounded-2xl">
                   <MediaRow result={r} have={tracked.get(id)} onOpen={openFromRow} />
                 </li>
               );
