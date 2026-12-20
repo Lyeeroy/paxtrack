@@ -48,7 +48,45 @@ export default function NavCapsule<T extends string>({
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   const pill = useRef<HTMLSpanElement | null>(null);
   const placed = useRef(false);
+  const separateButton = useRef<HTMLButtonElement | null>(null);
+  const separateFlash = useRef<HTMLSpanElement | null>(null);
+  const separateAnims = useRef<Animation[]>([]);
   const index = Math.max(0, items.findIndex((entry) => entry.id === value));
+
+  // Click-only pulse on the separate circle (Search): it pops larger and
+  // flashes lighter for 200 ms, then settles. Web Animations instead of a CSS
+  // class so a tap retriggers mid-flight without React's next className write
+  // (the active state changes on the same click) cancelling the animation.
+  const popSeparate = () => {
+    const button = separateButton.current;
+    const flash = separateFlash.current;
+    if (!button || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    separateAnims.current.forEach((anim) => anim.cancel());
+    const timing: KeyframeAnimationOptions = { duration: 200, easing: "ease-out" };
+    const peak = 0.35;
+    separateAnims.current = [
+      button.animate(
+        [
+          { transform: "scale(1)" },
+          { transform: "scale(1.12)", offset: peak },
+          { transform: "scale(1)" },
+        ],
+        timing,
+      ),
+      ...(flash
+        ? [
+            flash.animate(
+              [
+                { opacity: 0 },
+                { opacity: 0.28, offset: peak },
+                { opacity: 0 },
+              ],
+              timing,
+            ),
+          ]
+        : []),
+    ];
+  };
 
   useIsoLayoutEffect(() => {
     if (variant !== "tab") return;
@@ -144,17 +182,26 @@ export default function NavCapsule<T extends string>({
               return (
                 <button
                   key={id}
+                  ref={separateButton}
                   type="button"
-                  onClick={() => onNavigate(id)}
+                  onClick={() => {
+                    popSeparate();
+                    onNavigate(id);
+                  }}
                   aria-label={name}
                   aria-current={active ? "page" : undefined}
-                  className={`pointer-events-auto flex h-[62px] w-[62px] shrink-0 items-center justify-center rounded-full border backdrop-blur-xl transition-[color,border-color,background-color,transform] duration-200 active:scale-95 ${
+                  className={`pointer-events-auto relative flex h-[62px] w-[62px] shrink-0 items-center justify-center rounded-full border backdrop-blur-xl transition-[color,border-color,background-color,transform] duration-200 active:scale-95 ${
                     active
                       ? "border-transparent bg-accent text-black"
                       : "border-white/15 bg-surface/80 text-fg hover:border-accent/50 hover:text-accent"
                   }`}
                 >
                   <Icon className="h-5 w-5" />
+                  <span
+                    ref={separateFlash}
+                    aria-hidden
+                    className="pointer-events-none absolute inset-0 rounded-full bg-white opacity-0"
+                  />
                 </button>
               );
             })}
