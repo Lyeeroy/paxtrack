@@ -194,7 +194,7 @@ export default function Upcoming({
   return (
     <div>
       <ScreenHeader
-        title="Upcoming"
+        title="Airing"
         sub={headerSub}
         right={
           hasUpcoming ? (
@@ -202,7 +202,7 @@ export default function Upcoming({
               variant="ghost"
               type="button"
               onClick={toggleFilterBar}
-              aria-label={barVisible ? "Close upcoming filter" : "Filter upcoming"}
+              aria-label={barVisible ? "Close airing filter" : "Filter airing"}
               aria-expanded={barVisible}
               aria-controls="upcoming-filter-bar"
               className={cn(
@@ -242,8 +242,8 @@ export default function Upcoming({
                     inputRef.current?.blur();
                   }
                 }}
-                placeholder="Filter upcoming"
-                aria-label="Filter upcoming"
+                placeholder="Filter airing"
+                aria-label="Filter airing"
                 enterKeyHint="search"
                 autoComplete="off"
                 autoCorrect="off"
@@ -258,7 +258,7 @@ export default function Upcoming({
                     setQuery("");
                     inputRef.current?.focus();
                   }}
-                  aria-label="Clear upcoming filter"
+                  aria-label="Clear airing filter"
                   className="-mr-2.5 flex size-11 shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0 text-dim hover:bg-transparent hover:text-fg active:bg-raised dark:hover:bg-transparent"
                 >
                   <IconClose className="size-5" />
