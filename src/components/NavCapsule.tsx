@@ -62,15 +62,14 @@ export default function NavCapsule<T extends string>({
     const flash = separateFlash.current;
     if (!button || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     separateAnims.current.forEach((anim) => anim.cancel());
-    const timing: KeyframeAnimationOptions = { duration: 220, easing: "ease-out" };
+    const timing: KeyframeAnimationOptions = { duration: 200, easing: "ease-out" };
     const peak = 0.35;
-    const peakScale = 1.2;
+    const peakScale = 1.12;
     separateAnims.current = [
       button.animate(
         [
           { transform: "scale(1)" },
           { transform: `scale(${peakScale})`, offset: peak },
-          { transform: `scale(${peakScale})`, offset: 0.55 },
           { transform: "scale(1)" },
         ],
         timing,
