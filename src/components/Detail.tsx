@@ -1274,36 +1274,6 @@ export default function Detail({
 
       <div className="pointer-events-none sticky bottom-0 z-20 bg-[linear-gradient(to_top,rgba(0,0,0,0.88)_0%,rgba(0,0,0,0.45)_58%,rgba(0,0,0,0)_100%)] px-3 pt-[18px] pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+14px)]">
         <div className="pointer-events-auto mx-auto flex max-w-xl items-center gap-2.5">
-          {inLibrary ? (
-            <Button
-              variant="ghost"
-              type="button"
-              onClick={() => {
-                if (!confirm) {
-                  disarmUntrack();
-                  armRemove(true);
-                  return;
-                }
-                disarmRemove();
-                disarmUntrack();
-                onUntrack(item);
-              }}
-              aria-label={
-                confirm
-                  ? `Tap again to remove ${item.title} from library`
-                  : `Remove ${item.title} from library`
-              }
-              className={cn(
-                flatButton,
-                "flex size-14 shrink-0 items-center justify-center rounded-full border shadow-[0_8px_24px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-[background-color,border-color,color,transform] duration-150 active:scale-95",
-                confirm
-                  ? "border-danger/40 bg-danger/15 text-danger hover:border-danger/40 hover:bg-danger/15 hover:text-danger dark:hover:bg-danger/15"
-                  : "border-white/15 bg-[rgba(12,12,13,0.88)] text-fg hover:border-white/25 hover:bg-[rgba(12,12,13,0.96)] hover:text-fg dark:hover:bg-[rgba(12,12,13,0.96)]",
-              )}
-            >
-              <IconTrash className="size-5" />
-            </Button>
-          ) : null}
           <Button
             variant="ghost"
             type="button"
@@ -1342,6 +1312,36 @@ export default function Detail({
           >
             <IconInfo className="size-5" />
           </Button>
+          {inLibrary ? (
+            <Button
+              variant="ghost"
+              type="button"
+              onClick={() => {
+                if (!confirm) {
+                  disarmUntrack();
+                  armRemove(true);
+                  return;
+                }
+                disarmRemove();
+                disarmUntrack();
+                onUntrack(item);
+              }}
+              aria-label={
+                confirm
+                  ? `Tap again to remove ${item.title} from library`
+                  : `Remove ${item.title} from library`
+              }
+              className={cn(
+                flatButton,
+                "flex size-14 shrink-0 items-center justify-center rounded-full border shadow-[0_8px_24px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-[background-color,border-color,color,transform] duration-150 active:scale-95",
+                confirm
+                  ? "border-danger/40 bg-danger/15 text-danger hover:border-danger/40 hover:bg-danger/15 hover:text-danger dark:hover:bg-danger/15"
+                  : "border-white/15 bg-[rgba(12,12,13,0.88)] text-fg hover:border-white/25 hover:bg-[rgba(12,12,13,0.96)] hover:text-fg dark:hover:bg-[rgba(12,12,13,0.96)]",
+              )}
+            >
+              <IconTrash className="size-5" />
+            </Button>
+          ) : null}
         </div>
         {confirm ? (
           <p role="status" className="sr-only">
