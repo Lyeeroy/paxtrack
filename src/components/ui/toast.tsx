@@ -40,8 +40,8 @@ function ToastViewport({
         width === "nav"
           ? "inset-x-3 max-w-xl"
           : "inset-x-4 max-w-sm",
-        // Clears both the main tab bar and Detail's floating action bar (70 px tall + inset + gap).
-        "bottom-[calc(env(safe-area-inset-bottom)+94px)] supports-[-webkit-touch-callout:none]:bottom-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+94px)]",
+        // Clears both the main tab bar and Detail's floating action bar (content + 24 px gap, no extra padding above the safe area).
+        "bottom-[calc(max(14px,env(safe-area-inset-bottom))+80px)] supports-[-webkit-touch-callout:none]:bottom-[calc(max(14px,var(--app-bottom-inset,env(safe-area-inset-bottom)))+80px)]",
         className
       )}
       {...props}

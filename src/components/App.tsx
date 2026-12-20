@@ -835,7 +835,7 @@ export default function App() {
         separateId="search"
         aria-hidden={!!detail}
         inert={!!detail}
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center px-3 pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+12px)]"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex justify-center bg-[linear-gradient(to_top,rgba(0,0,0,0.88)_0%,rgba(0,0,0,0.45)_58%,rgba(0,0,0,0)_100%)] px-3 pt-[18px] pb-[max(12px,var(--app-bottom-inset,env(safe-area-inset-bottom)))]"
       />
 
       {detail ? (

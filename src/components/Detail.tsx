@@ -936,7 +936,7 @@ export default function Detail({
         style={gradientStyle}
       />
       <PullDownToOpen
-        className="relative z-[1] min-h-[calc(100%_-_88px_-_var(--app-bottom-inset,env(safe-area-inset-bottom)))]"
+        className="relative z-[1] min-h-[calc(100%_-_74px_-_max(14px,var(--app-bottom-inset,env(safe-area-inset-bottom))))]"
         canLoad={!infoOpen}
         onLoad={openInfoFromPull}
         resetKey={infoOpen ? "open" : "closed"}
@@ -1272,7 +1272,7 @@ export default function Detail({
         </div>
       </PullDownToOpen>
 
-      <div className="pointer-events-none sticky bottom-0 z-20 bg-[linear-gradient(to_top,rgba(0,0,0,0.88)_0%,rgba(0,0,0,0.45)_58%,rgba(0,0,0,0)_100%)] px-3 pt-[18px] pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+14px)]">
+      <div className="pointer-events-none sticky bottom-0 z-20 bg-[linear-gradient(to_top,rgba(0,0,0,0.88)_0%,rgba(0,0,0,0.45)_58%,rgba(0,0,0,0)_100%)] px-3 pt-[18px] pb-[max(14px,var(--app-bottom-inset,env(safe-area-inset-bottom)))]">
         <div className="pointer-events-auto mx-auto flex max-w-xl items-center gap-2.5">
           <Button
             variant="ghost"
