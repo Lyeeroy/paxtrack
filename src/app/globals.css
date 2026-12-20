@@ -170,8 +170,8 @@ button {
 }
 
 /* Pull-down indicator: portaled to body so the page transform cannot move it.
-   It lives in the band between the safe-area top and the descending sticky
-   header — above the header text, above the detail (40) and below the sheet (45). */
+   It lives in the band between the safe-area top and the descending header —
+   above the header text, above the detail (40) and below the sheet (45). */
 .pull-indicator {
   position: fixed;
   left: 50%;

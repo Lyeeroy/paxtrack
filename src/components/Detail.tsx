@@ -162,7 +162,7 @@ const EpRow = memo(function EpRow({
   buttonRef?: Ref<HTMLButtonElement>;
 }) {
   return (
-    <li className="cv border-b border-line/60 last:border-b-0">
+    <li className="border-b border-line/60 last:border-b-0">
       <SwipeRow
         onSwipeRight={() => {
           markUpTo(id, ep.key);
@@ -299,7 +299,6 @@ export default function Detail({
   const onCloseInfoRef = useRef(onCloseInfo);
   const infoOpenRef = useRef(infoOpen);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const headerRef = useRef<HTMLDivElement | null>(null);
   const seasonStripRef = useRef<HTMLDivElement | null>(null);
   const seasonTabRefs = useRef(new Map<number, HTMLButtonElement | null>());
   const didCenterSeasonRef = useRef(false);
@@ -802,19 +801,6 @@ export default function Detail({
   }, [infoOpen, info, item]);
 
   useEffect(() => {
-    const scroller = scrollRef.current;
-    const header = headerRef.current;
-    if (!scroller || !header) return;
-    const syncHeaderBg = () => {
-      const alpha = Math.min(0.92, Math.max(0, (scroller.scrollTop - 16) / 80) * 0.92);
-      header.style.backgroundColor = alpha > 0.01 ? `rgba(0, 0, 0, ${alpha.toFixed(3)})` : "transparent";
-    };
-    syncHeaderBg();
-    scroller.addEventListener("scroll", syncHeaderBg, { passive: true });
-    return () => scroller.removeEventListener("scroll", syncHeaderBg);
-  }, []);
-
-  useEffect(() => {
     const path = item.poster;
     if (!path || cachedPosterPalette(path) !== undefined) return;
     let alive = true;
@@ -945,10 +931,7 @@ export default function Detail({
         busyLabel="Opening details"
       >
         <div className="relative z-[1] mx-auto w-full min-w-0 max-w-xl pb-4">
-          <div
-            ref={headerRef}
-            className="sticky top-0 z-10 flex items-center px-2 pt-[calc(env(safe-area-inset-top)+16px)]"
-          >
+          <div className="flex items-center px-2 pt-[calc(env(safe-area-inset-top)+16px)]">
             <Button
               variant="ghost"
               onClick={onClose}

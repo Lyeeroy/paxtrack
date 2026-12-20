@@ -280,7 +280,7 @@ export default function PullDownToOpen({
 
       const ind = indicatorRef.current;
       if (ind) {
-        // The content and its sticky header slide down by `lift`, opening a
+        // The content and its header slide down by `lift`, opening a
         // band between the safe-area top and the header. Center the chevron in
         // that band so it never sits over the header text.
         ind.style.bottom = "auto";
