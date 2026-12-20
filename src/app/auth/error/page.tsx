@@ -1,6 +1,6 @@
 import { AuthHomeLink } from "@/components/auth-styles";
 
-export const metadata = { title: "Sign-in error · Tracker" };
+export const metadata = { title: "Sign-in error · Paxtr" };
 
 export default async function AuthError({
   searchParams,

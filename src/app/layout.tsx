@@ -3,10 +3,10 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Tracker",
+  title: "Paxtr",
   description: "Minimal episode tracker for anime, TV and movies. Offline-first with cloud sync.",
-  applicationName: "Tracker",
-  appleWebApp: { capable: true, title: "Tracker", statusBarStyle: "black-translucent" },
+  applicationName: "Paxtr",
+  appleWebApp: { capable: true, title: "Paxtr", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
 };
 

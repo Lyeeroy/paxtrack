@@ -80,7 +80,7 @@ export function parseBackup(text: string): ParsedBackup {
   } catch {
     throw new Error("That file isn't valid JSON.");
   }
-  if (!isRecord(raw) || !Array.isArray(raw.items)) throw new Error("That file isn't a Tracker backup.");
+  if (!isRecord(raw) || !Array.isArray(raw.items)) throw new Error("That file isn't a Paxtr backup.");
 
   const items = new Map<string, Item>();
   for (const entry of raw.items) {

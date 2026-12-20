@@ -1,4 +1,4 @@
--- Tracker cloud-sync schema for Supabase.
+-- Paxtr cloud-sync schema for Supabase.
 --
 -- Run this once in the Supabase dashboard: SQL Editor -> New query -> paste
 -- this file -> Run. It is idempotent, so running it again is safe.

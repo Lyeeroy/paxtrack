@@ -2,7 +2,7 @@
 
 ## What this app is
 
-**Tracker** is a small, offline-first episode tracker for anime, TV shows and movies. The library lives in the browser first (IndexedDB), so the app keeps working without a connection. Signing in with a Supabase account optionally backs it up and syncs it across devices. Metadata and artwork come from TMDB through this app's own server routes.
+**Paxtr** is a small, offline-first episode tracker for anime, TV shows and movies. The library lives in the browser first (IndexedDB), so the app keeps working without a connection. Signing in with a Supabase account optionally backs it up and syncs it across devices. Metadata and artwork come from TMDB through this app's own server routes.
 
 It is a mobile-first single-page PWA: one `max-w-xl` column, a fixed bottom tab bar, and a detail view that slides over the current screen. There is no router-driven navigation inside the app — tabs are React state.
 

@@ -10,7 +10,7 @@ const inputTail =
 export const INPUT_CLASS_H10 = `mt-1.5 h-10 placeholder:text-faint ${inputTail}`;
 export const INPUT_CLASS_H11 = `mt-1.5 h-11 ${inputTail}`;
 
-/** The one "Back to Tracker" link used by the auth error and reset pages. */
+/** The one "Back to Paxtr" link used by the auth error and reset pages. */
 export function AuthHomeLink({ className, hoverClass = "hover:bg-fg/90" }: { className?: string; hoverClass?: string }) {
   return (
     <Link
@@ -23,7 +23,7 @@ export function AuthHomeLink({ className, hoverClass = "hover:bg-fg/90" }: { cla
         className,
       )}
     >
-      Back to Tracker
+      Back to Paxtr
     </Link>
   );
 }

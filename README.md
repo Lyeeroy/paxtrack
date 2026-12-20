@@ -1,4 +1,4 @@
-# Tracker
+# Paxtr
 
 A small, offline-first episode tracker for anime, TV shows and movies. Your library lives in the browser first, so it keeps working without a connection. Sign in with a Supabase account to back it up and sync it across devices.
 
@@ -32,8 +32,8 @@ A small, offline-first episode tracker for anime, TV shows and movies. Your libr
 ## 1. Clone and install
 
 ```bash
-git clone <your-repo-url> tracker
-cd tracker
+git clone <your-repo-url> paxtr
+cd paxtr
 npm install
 ```
 
@@ -186,7 +186,7 @@ Data that only ever lived in the old server-side sync vault is not migrated auto
 - Your library is stored in your browser's IndexedDB and, when signed in, in your Supabase project.
 - TMDB requests go through this app's server routes so the API key stays private.
 - There is no analytics or third-party tracking in the app.
-- Settings → **Export backup (JSON)** has two actions: download a `tracker-backup.json` file, or copy the JSON to your clipboard. The backup contains your titles and their episode data, so watched progress is restored even offline.
+- Settings → **Export backup (JSON)** has two actions: download a `paxtr-backup.json` file, or copy the JSON to your clipboard. The backup contains your titles and their episode data, so watched progress is restored even offline.
 - Settings → **Import backup (JSON)** merges a backup into the library after a confirmation step that shows how many titles will be added, replaced and kept. A confirmation is required because restored titles overwrite current progress and sync to your other devices. The rule is based on watched episodes, not timestamps: a title only in the backup is added, one only in the library is kept, and for a title in both the version with more watched episodes wins (the backup wins ties). An older backup can therefore restore older progress. Restored titles get a fresh update time so cloud sync accepts them despite its last-write-wins protection. Both the current backup format and older backups that contain only `items` are accepted.
 - Settings → **Cloud sync → Password → Change** updates your password after you enter the current one. In email mode, the "Forgot password?" email flow is still available for when you are signed out.
 

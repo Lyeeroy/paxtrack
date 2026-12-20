@@ -1,5 +1,5 @@
 {
-  "name": "tracker",
+  "name": "paxtr",
   "private": true,
   "engines": {
     "node": ">=20.9.0"

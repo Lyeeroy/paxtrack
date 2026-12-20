@@ -133,7 +133,7 @@ export default function Settings() {
     const blob = new Blob([backupJson()], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "tracker-backup.json";
+    a.download = "paxtr-backup.json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };

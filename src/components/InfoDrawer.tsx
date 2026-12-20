@@ -563,7 +563,7 @@ function LinksPage({
     const blob = new Blob([payload], { type: isJson ? "application/json" : "text/plain" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = isJson ? "tracker-links.json" : "tracker-links.txt";
+    a.download = isJson ? "paxtr-links.json" : "paxtr-links.txt";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     haptic(8);

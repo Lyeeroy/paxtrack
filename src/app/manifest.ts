@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Tracker",
-    short_name: "Tracker",
+    name: "Paxtr",
+    short_name: "Paxtr",
     description: "Episode tracker for anime, TV and movies",
     start_url: "/",
     scope: "/",

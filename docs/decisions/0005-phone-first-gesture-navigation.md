@@ -5,7 +5,7 @@
 
 ## Context
 
-Tracker is used almost entirely on a phone, often one-handed and sometimes offline or on a slow connection. Traditional web patterns — pages, hover menus, blocking confirmations, waiting for the server before showing a result — make every small action feel expensive. The product's value is checking off an episode or seeing what's next in seconds, so interaction cost is the main constraint, not feature breadth.
+Paxtr is used almost entirely on a phone, often one-handed and sometimes offline or on a slow connection. Traditional web patterns — pages, hover menus, blocking confirmations, waiting for the server before showing a result — make every small action feel expensive. The product's value is checking off an episode or seeing what's next in seconds, so interaction cost is the main constraint, not feature breadth.
 
 ## Decision
 
