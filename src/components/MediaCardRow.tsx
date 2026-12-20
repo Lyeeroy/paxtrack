@@ -5,16 +5,8 @@ import { cn } from "@/lib/utils";
 import { Poster, RowBackdrop } from "./ui";
 
 /**
- * Poster switch for the shared row. The rows are backdrop-only again, as they
- * were before this component was extracted. Flipping this to `true` restores
- * the poster everywhere; while `false` the `Poster` is not mounted at all, so
- * the browser never requests its TMDB image.
- */
-const SHOW_POSTER = false;
-
-/**
  * The shared Library-style artwork row: a rounded card with a w300 backdrop +
- * legibility scrim, an optional poster (see `SHOW_POSTER`), title and subtitle,
+ * legibility scrim, an optional poster (see `showPoster`), title and subtitle,
  * an optional trailing slot, and an optional 2.5 px progress track. Callers own
  * the `li` (`.cv overflow-hidden rounded-2xl`) and any `SwipeRow` wrapper.
  */
@@ -27,6 +19,7 @@ export default function MediaCardRow({
   progress,
   progressLabel,
   muted = false,
+  showPoster = false,
   onOpen,
   openLabel,
 }: {
@@ -40,6 +33,11 @@ export default function MediaCardRow({
   progressLabel?: string;
   /** Caught-up / future tone: subtler border and surface, dimmer backdrop, medium title. */
   muted?: boolean;
+  /**
+   * Mount the poster thumbnail. Off by default so the browser never requests
+   * its TMDB image; Library opts in, Upcoming stays backdrop-only.
+   */
+  showPoster?: boolean;
   onOpen: () => void;
   /** Accessible label for the open-details button; visible text is used when omitted. */
   openLabel?: string;
@@ -59,7 +57,7 @@ export default function MediaCardRow({
           aria-label={openLabel}
           className="flex h-full min-w-0 flex-1 items-center gap-3 text-left"
         >
-          {SHOW_POSTER ? (
+          {showPoster ? (
             <Poster path={poster} title={title} w={40} h={56} className="saturate-[0.75]" />
           ) : null}
           <div className="min-w-0">

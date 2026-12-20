@@ -115,6 +115,7 @@ const Card = memo(function Card({
           backdrop={item.backdrop}
           subtitle={compactSub}
           muted
+          showPoster
           onOpen={() => onOpen(item.id)}
           trailing={count}
         />
@@ -134,6 +135,7 @@ const Card = memo(function Card({
             subtitle={subNode}
             progress={st.progress}
             progressLabel={`${item.title} progress`}
+            showPoster
             onOpen={() => onOpen(item.id)}
             openLabel={`${item.title}. ${sub}. Open details`}
             trailing={count}
