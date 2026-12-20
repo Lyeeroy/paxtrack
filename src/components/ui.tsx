@@ -48,6 +48,7 @@ import {
   ExternalLink,
   Images,
   ArrowDown,
+  CornerDownRight,
   ChevronsUpDown,
   Pencil,
   Star,
@@ -95,6 +96,7 @@ export const IconSwap = appIcon(ChevronsUpDown);
 export const IconPencil = appIcon(Pencil);
 export const IconStar = appIcon(Star);
 export const IconFolder = appIcon(Folder);
+export const IconCornerDownRight = appIcon(CornerDownRight);
 export const IconSimilar = appIcon(Compass);
 export const IconStats = appIcon(ChartColumn);
 export const IconTrash = appIcon(Trash2);

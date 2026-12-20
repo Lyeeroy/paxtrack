@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, memo, type CSSProperties, type Ref } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, memo, type CSSProperties, type Ref } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { quickWatch } from "@/lib/actions";
 import { flatEps, formatEp, relDay, seasonStatsFor, statsFor, todayStr, type Ep } from "@/lib/episodes";
@@ -8,7 +8,7 @@ import { useFolders } from "@/lib/folders";
 import { cachedPosterPalette, loadPosterPalette, type PosterPalette } from "@/lib/poster-color";
 import { cachedInfo, loadInfo, type TitleInfo, refreshItem } from "@/lib/refresh";
 import { STATUS_OPTIONS } from "@/lib/status";
-import { markUpTo, removeItem, setItemFolder, setSeason, setStatus, toggleEpisode, unmarkFrom } from "@/lib/store";
+import { markUpTo, setItemFolder, setSeason, setStatus, toggleEpisode, unmarkFrom } from "@/lib/store";
 import { SWIPE_LOCK_X, isEdgeBackStart, shouldCommitEdgeBack, type SwipeLock } from "@/lib/swipe";
 import { copyText } from "@/lib/clipboard";
 import { haptic, showToast } from "@/lib/toast";
@@ -20,7 +20,20 @@ import { Skeleton } from "@/components/ui/skeleton";
 import InfoDrawer, { type InfoDrawerPage } from "./InfoDrawer";
 import PullDownToOpen from "./PullDownToOpen";
 import { useTapAgain } from "./useTapAgain";
-import { IconArrowDown, IconBack, IconCheck, IconInfo, IconTrash, Poster, Progress, SectionHeading, SwipeRow, TypeTag } from "./ui";
+import {
+  IconArrowDown,
+  IconBack,
+  IconCheck,
+  IconCornerDownRight,
+  IconInfo,
+  IconPlay,
+  IconTrash,
+  Poster,
+  Progress,
+  SectionHeading,
+  SwipeRow,
+  TypeTag,
+} from "./ui";
 
 type EdgeDrag = {
   mode: "touch" | "pointer";
@@ -42,6 +55,97 @@ type EdgeDrag = {
 const flatButton =
   "border-0 bg-transparent p-0 text-inherit transition-none hover:bg-transparent hover:text-inherit active:not-aria-[haspopup]:translate-y-0";
 
+type PixelRect = readonly [x: number, y: number, width: number, height: number, fill: string, opacity: number];
+
+// Pixel-art snow and icicles along the status track (crisp edges, no blur).
+const SNOW_RECTS: readonly PixelRect[] = [
+  // Left snow drift
+  [6, 3, 24, 3, "#ffffff", 0.88],
+  [10, 1, 14, 2, "#ffffff", 0.95],
+  [14, 0, 6, 1, "#e0f2fe", 0.9],
+  [8, 6, 10, 2, "#bae6fd", 0.45],
+  [22, 6, 4, 3, "#bae6fd", 0.4],
+  // Mid-left snow tuft
+  [52, 4, 16, 2, "#ffffff", 0.85],
+  [56, 2, 8, 2, "#e0f2fe", 0.9],
+  [58, 6, 4, 2, "#bae6fd", 0.38],
+  // Center snow drift
+  [106, 3, 34, 3, "#ffffff", 0.88],
+  [112, 1, 20, 2, "#ffffff", 0.95],
+  [118, 0, 8, 1, "#e0f2fe", 0.9],
+  [110, 6, 12, 2, "#bae6fd", 0.42],
+  [130, 6, 4, 4, "#bae6fd", 0.45],
+  // Mid-right snow drift
+  [182, 4, 22, 2, "#ffffff", 0.82],
+  [186, 2, 12, 2, "#e0f2fe", 0.88],
+  [190, 6, 6, 2, "#bae6fd", 0.38],
+  // Right snow drift
+  [248, 3, 28, 3, "#ffffff", 0.88],
+  [254, 1, 16, 2, "#ffffff", 0.95],
+  [258, 0, 8, 1, "#e0f2fe", 0.9],
+  [252, 6, 8, 2, "#bae6fd", 0.42],
+  [266, 6, 4, 3, "#bae6fd", 0.4],
+  // Far-right snow cap
+  [308, 4, 26, 2, "#ffffff", 0.85],
+  [314, 2, 14, 2, "#e0f2fe", 0.9],
+  [320, 6, 6, 2, "#bae6fd", 0.4],
+];
+
+const ICE_RECTS: readonly PixelRect[] = [
+  // Left icicle cluster
+  [8, 0, 16, 2, "#bae6fd", 0.72],
+  [10, 2, 10, 2, "#7dd3fc", 0.7],
+  [12, 4, 6, 2, "#e0f2fe", 0.85],
+  [14, 6, 2, 3, "#e0f2fe", 0.9],
+  // Small icicle under the Watching/Planned gap
+  [74, 0, 10, 2, "#bae6fd", 0.65],
+  [76, 2, 6, 2, "#7dd3fc", 0.68],
+  [78, 4, 2, 2, "#e0f2fe", 0.82],
+  // Center icicle cluster
+  [136, 0, 20, 2, "#bae6fd", 0.72],
+  [140, 2, 12, 2, "#7dd3fc", 0.7],
+  [142, 4, 6, 2, "#e0f2fe", 0.85],
+  [144, 6, 2, 3, "#e0f2fe", 0.9],
+  [150, 4, 2, 2, "#bae6fd", 0.7],
+  // Mid-right small icicle
+  [218, 0, 12, 2, "#bae6fd", 0.68],
+  [220, 2, 8, 2, "#7dd3fc", 0.68],
+  [222, 4, 4, 2, "#e0f2fe", 0.82],
+  // Right icicle cluster
+  [284, 0, 18, 2, "#bae6fd", 0.72],
+  [288, 2, 10, 2, "#7dd3fc", 0.7],
+  [290, 4, 4, 2, "#e0f2fe", 0.85],
+  [291, 6, 2, 3, "#e0f2fe", 0.9],
+  // Far-right tiny icicle
+  [324, 0, 10, 2, "#bae6fd", 0.65],
+  [326, 2, 6, 2, "#7dd3fc", 0.68],
+  [328, 4, 2, 2, "#e0f2fe", 0.82],
+];
+
+function PixelLine({ viewBox, rects, className }: { viewBox: string; rects: readonly PixelRect[]; className: string }) {
+  return (
+    <svg
+      viewBox={viewBox}
+      preserveAspectRatio="none"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+      className={className}
+    >
+      {rects.map(([x, y, width, height, fill, opacity]) => (
+        <rect
+          key={`${x}-${y}-${width}-${height}`}
+          x={x}
+          y={y}
+          width={width}
+          height={height}
+          fill={fill}
+          fillOpacity={opacity}
+        />
+      ))}
+    </svg>
+  );
+}
+
 const EpRow = memo(function EpRow({
   id,
   ep,
@@ -58,7 +162,7 @@ const EpRow = memo(function EpRow({
   buttonRef?: Ref<HTMLButtonElement>;
 }) {
   return (
-    <li className="cv border-b border-line/60">
+    <li className="cv border-b border-line/60 last:border-b-0">
       <SwipeRow
         onSwipeRight={() => {
           markUpTo(id, ep.key);
@@ -79,7 +183,7 @@ const EpRow = memo(function EpRow({
           }}
           aria-pressed={watched}
           aria-label={`${formatEp(ep)} ${ep.name}${ep.air ? ", " + ep.air : ""}${watched ? ", watched" : ""}${isNext ? ", up next" : ""}`}
-          className={`flex min-h-[52px] w-full items-center gap-3 px-4 py-2 text-left active:bg-surface ${aired ? "" : "opacity-50"}`}
+          className={`flex min-h-[52px] w-full items-center gap-3 px-4 py-2 text-left active:bg-surface ${aired ? "" : "opacity-85"}`}
         >
           <span className={cn("w-8 shrink-0 text-center text-xs tabular-nums", isNext ? "font-medium text-accent" : "text-faint")}>{ep.e}</span>
           <span className="min-w-0 flex-1">
@@ -96,7 +200,7 @@ const EpRow = memo(function EpRow({
           </span>
           <span
             className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
-              watched ? "border-accent bg-accent text-black" : "border-line text-transparent"
+              watched ? "border-accent bg-accent text-black" : "border-white/[0.14] text-transparent"
             }`}
           >
             <IconCheck className="h-3.5 w-3.5" />
@@ -794,6 +898,26 @@ export default function Detail({
     };
   }, [palette]);
 
+  const movieWatched = item.type === "movie" && !!item.watched.m;
+  const watchDisabled = item.type === "tv" && (loadingEpisodes || !st.next);
+  let watchLabel: string;
+  let WatchIcon: typeof IconPlay = IconPlay;
+  if (item.type === "movie") {
+    watchLabel = movieWatched ? "Watched · tap to undo" : "Mark as watched";
+    if (movieWatched) WatchIcon = IconCheck;
+  } else if (loadingEpisodes) {
+    watchLabel = "Loading episodes…";
+  } else if (!data) {
+    watchLabel = "No episodes available";
+  } else if (st.next) {
+    watchLabel = `Watch ${formatEp(st.next)}`;
+  } else if (st.upcoming?.air) {
+    watchLabel = `Next: ${formatEp(st.upcoming)} · ${relDay(st.upcoming.air)}`;
+  } else {
+    watchLabel = "All caught up";
+    WatchIcon = IconCheck;
+  }
+
   return (
     <div
       ref={scrollRef}
@@ -812,7 +936,7 @@ export default function Detail({
         style={gradientStyle}
       />
       <PullDownToOpen
-        className="relative z-[1] min-h-full"
+        className="relative z-[1] min-h-[calc(100%_-_88px_-_var(--app-bottom-inset,env(safe-area-inset-bottom)))]"
         canLoad={!infoOpen}
         onLoad={openInfoFromPull}
         resetKey={infoOpen ? "open" : "closed"}
@@ -820,61 +944,23 @@ export default function Detail({
         actionLabel="open details"
         busyLabel="Opening details"
       >
-        <div className="relative z-[1] mx-auto w-full min-w-0 max-w-xl pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+32px)]">
+        <div className="relative z-[1] mx-auto w-full min-w-0 max-w-xl pb-4">
           <div
             ref={headerRef}
-            className="sticky top-0 z-10 flex items-center px-2 pt-[calc(env(safe-area-inset-top)+19px)]"
+            className="sticky top-0 z-10 flex items-center px-2 pt-[calc(env(safe-area-inset-top)+16px)]"
           >
             <Button
               variant="ghost"
               onClick={onClose}
               aria-label="Back"
-              className={cn(flatButton, "flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-fg has-data-[icon=inline-start]:pl-0 hover:text-fg active:bg-surface")}
+              className={cn(
+                flatButton,
+                "flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-fg hover:text-fg active:scale-95 active:bg-surface",
+              )}
             >
               <IconBack className="size-6" data-icon="inline-start" />
             </Button>
-            <p className={cn("min-w-0 flex-1 truncate pr-2 text-sm", palette ? "text-fg/80" : "text-dim")}>{item.title}</p>
-            <div className="flex shrink-0 items-center">
-              {inLibrary ? (
-                <Button
-                  variant="ghost"
-                  type="button"
-                  onClick={() => {
-                    if (!inLibrary) return;
-                    disarmRemove();
-                    disarmUntrack();
-                    onUntrack(item);
-                  }}
-                  aria-label={`Remove ${item.title} from library`}
-                  className={cn(
-                    flatButton,
-                    "flex h-12 w-12 shrink-0 items-center justify-center rounded-full hover:text-danger active:scale-95 active:bg-surface active:text-danger dark:hover:bg-transparent",
-                    palette ? "text-fg/75" : "text-dim",
-                  )}
-                >
-                  <IconTrash className="size-5" />
-                </Button>
-              ) : null}
-              <Button
-                variant="ghost"
-                type="button"
-                onClick={() => openInfoPage("info")}
-                aria-haspopup="dialog"
-                aria-expanded={infoOpen}
-                aria-label={`Info for ${item.title}`}
-                className={cn(
-                  flatButton,
-                  "flex h-12 w-12 shrink-0 items-center justify-center rounded-full active:scale-95 active:bg-surface aria-expanded:bg-transparent dark:hover:bg-transparent",
-                  infoOpen
-                    ? "text-accent hover:text-accent aria-expanded:text-accent"
-                    : palette
-                      ? "text-fg/75 hover:text-fg"
-                      : "text-dim hover:text-fg",
-                )}
-              >
-                <IconInfo className="size-5" />
-              </Button>
-            </div>
+            <p className="min-w-0 flex-1 truncate pr-4 text-sm font-medium text-fg/80">{item.title}</p>
           </div>
   
           <div className="flex min-w-0 gap-4 px-4 pt-2">
@@ -886,8 +972,7 @@ export default function Detail({
               aria-label={`Gallery for ${item.title}`}
               className={cn(
                 flatButton,
-                "h-auto shrink-0 self-start rounded-md aria-expanded:bg-transparent aria-expanded:text-inherit active:opacity-80",
-                palette ? "shadow-[0_14px_34px_rgba(0,0,0,0.6)]" : "",
+                "h-auto shrink-0 self-start rounded-md shadow-[0_14px_34px_rgba(0,0,0,0.6)] aria-expanded:bg-transparent aria-expanded:text-inherit active:scale-[0.98] active:opacity-80",
               )}
             >
               <Poster path={item.poster} title={item.title} w={80} h={120} />
@@ -942,7 +1027,16 @@ export default function Detail({
             </div>
           </div>
   
-          <div role="radiogroup" aria-label="Status" className="mt-5 grid grid-cols-4 gap-1.5 px-4">
+          <div
+            role="radiogroup"
+            aria-label="Status"
+            className="relative mx-3 mt-5 grid grid-cols-4 gap-[3px] rounded-xl border border-white/[0.09] p-[3px]"
+          >
+            <PixelLine
+              viewBox="0 0 350 12"
+              rects={SNOW_RECTS}
+              className="pointer-events-none absolute top-[-5px] left-2 z-[2] h-3 w-[calc(100%_-_16px)] [image-rendering:pixelated]"
+            />
             {STATUS_OPTIONS.map((s) => {
               const active = !item.preview && item.status === s.id;
               const armed = active && confirmUntrack;
@@ -952,6 +1046,7 @@ export default function Detail({
                   role="radio"
                   aria-checked={active}
                   onClick={() => {
+                    disarmRemove();
                     if (active && st.watched > 0 && !confirmUntrack) {
                       armUntrack(true);
                       return;
@@ -961,18 +1056,23 @@ export default function Detail({
                     else setStatus(item.id, s.id);
                   }}
                   className={cn(
-                    "h-10 rounded-xl border text-[13px] backdrop-blur-md transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98]",
+                    "h-9 rounded-[9px] text-[13px] transition-[background-color,color,transform] duration-150 active:scale-[0.98]",
                     armed
-                      ? "border-danger/35 bg-danger/20 font-medium text-danger active:bg-danger/25"
+                      ? "bg-danger/20 font-medium text-danger active:bg-danger/25"
                       : active
-                        ? "border-white/30 bg-white/[0.22] font-semibold text-white shadow-[0_4px_14px_rgba(0,0,0,0.3)] active:bg-white/[0.28]"
-                        : "border-white/[0.1] bg-white/[0.07] text-fg/80 active:bg-white/[0.14]",
+                        ? "bg-accent font-semibold text-black active:bg-accent"
+                        : "text-dim active:bg-white/[0.06]",
                   )}
                 >
                   {armed ? "Tap again" : s.label}
                 </button>
               );
             })}
+            <PixelLine
+              viewBox="0 0 346 10"
+              rects={ICE_RECTS}
+              className="pointer-events-none absolute bottom-[-9px] left-2.5 z-[2] h-2.5 w-[calc(100%_-_20px)] [image-rendering:pixelated]"
+            />
           </div>
           <AnimatePresence mode="wait" initial={false}>
             {showFolders ? (
@@ -987,28 +1087,40 @@ export default function Detail({
                 <div
                   role="group"
                   aria-label="Folder"
-                  className="no-scrollbar flex gap-1.5 overflow-x-auto overscroll-x-contain px-4 pt-2.5"
+                  className="no-scrollbar flex items-center gap-1.5 overflow-x-auto overscroll-x-contain px-4 pt-2.5"
                 >
-                  {folders.map((folder) => {
+                  <span
+                    aria-hidden="true"
+                    className="mr-0.5 inline-flex shrink-0 select-none items-center justify-center text-white opacity-[0.16]"
+                  >
+                    <IconCornerDownRight className="size-3.5" />
+                  </span>
+                  {folders.map((folder, index) => {
                     const selected = item.folderId === folder.id;
                     return (
-                      <button
-                        key={folder.id}
-                        type="button"
-                        aria-pressed={selected}
-                        onClick={() => {
-                          haptic(8);
-                          setItemFolder(item.id, selected ? undefined : folder.id);
-                        }}
-                        className={cn(
-                          "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] backdrop-blur-sm transition-colors active:scale-95",
-                          selected
-                            ? "bg-white/90 font-medium text-black active:bg-white"
-                            : "bg-white/[0.08] text-fg/75 active:bg-white/[0.14]",
-                        )}
-                      >
-                        {folder.name}
-                      </button>
+                      <Fragment key={folder.id}>
+                        {index > 0 ? (
+                          <span aria-hidden="true" className="shrink-0 select-none text-xs text-white/[0.16]">
+                            /
+                          </span>
+                        ) : null}
+                        <button
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => {
+                            haptic(8);
+                            setItemFolder(item.id, selected ? undefined : folder.id);
+                          }}
+                          className={cn(
+                            "h-9 shrink-0 whitespace-nowrap rounded-full text-[13px] transition-[background-color,color,transform] duration-150 active:scale-95",
+                            selected
+                              ? "bg-white/90 px-3.5 font-medium text-black active:bg-white"
+                              : "px-2 text-dim active:bg-white/[0.06] active:text-fg",
+                          )}
+                        >
+                          {folder.name}
+                        </button>
+                      </Fragment>
                     );
                   })}
                 </div>
@@ -1016,52 +1128,11 @@ export default function Detail({
             ) : null}
           </AnimatePresence>
           {confirmUntrack && st.watched > 0 ? (
-            <p role="status" className="px-4 pt-2 text-center text-xs text-danger">
+            <p role="status" className="px-4 pt-4 text-center text-xs text-danger">
               Removing this title deletes your watch history
               {item.type === "movie" ? "" : ` · ${st.watched} episode${st.watched === 1 ? "" : "s"} watched`}. Tap the active status again to confirm.
             </p>
           ) : null}
-  
-          <div className="px-4 pt-3">
-            {item.type === "movie" ? (
-              <Button
-                variant="ghost"
-                onClick={() => toggleEpisode(item.id, "m")}
-                className={cn(
-                  flatButton,
-                  "h-12 w-full rounded-xl text-[15px] font-semibold active:opacity-80",
-                  item.watched.m
-                    ? "bg-surface text-accent hover:bg-surface hover:text-accent"
-                    : "bg-accent text-black hover:bg-accent hover:text-black",
-                )}
-              >
-                {item.watched.m ? "Watched · tap to undo" : "Mark as watched"}
-              </Button>
-            ) : loadingEpisodes ? (
-              <div aria-busy="true" className="w-full">
-                <p role="status" className="sr-only">Loading episodes…</p>
-                <Skeleton aria-hidden="true" className="h-12 w-full rounded-xl bg-surface" />
-              </div>
-            ) : (
-              <Button
-                variant="ghost"
-                onClick={() => quickWatch(item, data)}
-                disabled={!st.next}
-                className={cn(
-                  flatButton,
-                  "h-12 w-full rounded-xl bg-accent text-[15px] font-semibold text-black hover:bg-accent hover:text-black active:opacity-80 disabled:bg-surface disabled:font-normal disabled:text-dim disabled:opacity-100",
-                )}
-              >
-                {!data
-                  ? "No episodes available"
-                  : st.next
-                    ? `Watch ${formatEp(st.next)}`
-                    : st.upcoming?.air
-                      ? `Next: ${formatEp(st.upcoming)} · ${relDay(st.upcoming.air)}`
-                      : "All caught up"}
-              </Button>
-            )}
-          </div>
   
           {item.type === "tv" ? (
             <>
@@ -1082,7 +1153,7 @@ export default function Detail({
                         flatButton,
                         "h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px]",
                         s.n === current
-                          ? "bg-raised hover:bg-raised"
+                          ? "bg-black hover:bg-black dark:hover:bg-black"
                           : "active:bg-surface",
                         s.done
                           ? "text-accent hover:text-accent"
@@ -1172,7 +1243,7 @@ export default function Detail({
                           );
                         })}
                       </ul>
-                      <p className="px-6 pt-4 text-center text-[11px] text-faint">Tap to toggle · swipe → mark up to here · ← clear from here</p>
+                      <p className="px-6 pt-5 text-center text-[11px] text-faint">Tap to toggle · swipe → mark up to here · ← clear from here</p>
                     </>
                   ) : (
                     <div className="px-6 py-10 text-center">
@@ -1198,32 +1269,86 @@ export default function Detail({
             </>
           ) : null}
   
-          <div className="px-4 pt-10">
+        </div>
+      </PullDownToOpen>
+
+      <div className="pointer-events-none sticky bottom-0 z-20 bg-[linear-gradient(to_top,rgba(0,0,0,0.88)_0%,rgba(0,0,0,0.45)_58%,rgba(0,0,0,0)_100%)] px-3 pt-[18px] pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+14px)]">
+        <div className="pointer-events-auto mx-auto flex max-w-xl items-center gap-2.5">
+          {inLibrary ? (
             <Button
               variant="ghost"
+              type="button"
               onClick={() => {
                 if (!confirm) {
+                  disarmUntrack();
                   armRemove(true);
                   return;
                 }
                 disarmRemove();
-                removeItem(item.id);
-                showToast(`${item.title} removed`);
-                onClose();
+                disarmUntrack();
+                onUntrack(item);
               }}
+              aria-label={
+                confirm
+                  ? `Tap again to remove ${item.title} from library`
+                  : `Remove ${item.title} from library`
+              }
               className={cn(
                 flatButton,
-                "h-11 w-full rounded-xl text-sm active:bg-surface",
+                "flex size-14 shrink-0 items-center justify-center rounded-full border shadow-[0_8px_24px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-[background-color,border-color,color,transform] duration-150 active:scale-95",
                 confirm
-                  ? "bg-danger/15 text-danger hover:bg-danger/15 hover:text-danger"
-                  : "text-faint hover:text-faint",
+                  ? "border-danger/40 bg-danger/15 text-danger hover:border-danger/40 hover:bg-danger/15 hover:text-danger dark:hover:bg-danger/15"
+                  : "border-white/15 bg-[rgba(12,12,13,0.88)] text-fg hover:border-white/25 hover:bg-[rgba(12,12,13,0.96)] hover:text-fg dark:hover:bg-[rgba(12,12,13,0.96)]",
               )}
             >
-              {confirm ? "Tap again to remove" : "Remove from library"}
+              <IconTrash className="size-5" />
             </Button>
-          </div>
+          ) : null}
+          <Button
+            variant="ghost"
+            type="button"
+            onClick={() => {
+              if (item.type === "movie") toggleEpisode(item.id, "m");
+              else quickWatch(item, data);
+            }}
+            disabled={watchDisabled}
+            aria-busy={loadingEpisodes || undefined}
+            className={cn(
+              flatButton,
+              "flex h-14 min-w-0 flex-1 items-center justify-center gap-2 overflow-hidden rounded-full px-5 text-[15px] font-semibold whitespace-nowrap transition-[opacity,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-100",
+              watchDisabled
+                ? "bg-surface font-normal text-dim shadow-none"
+                : movieWatched
+                  ? "bg-surface text-accent shadow-[0_8px_24px_rgba(0,0,0,0.5)] hover:bg-surface hover:text-accent dark:hover:bg-surface dark:hover:text-accent active:opacity-85"
+                  : "bg-accent text-black shadow-[0_8px_24px_rgba(0,0,0,0.5)] hover:bg-accent hover:text-black dark:hover:bg-accent dark:hover:text-black active:opacity-85",
+            )}
+          >
+            <WatchIcon
+              className={cn("size-[15px] shrink-0", WatchIcon === IconPlay && "fill-current")}
+            />
+            <span className="min-w-0 truncate">{watchLabel}</span>
+          </Button>
+          <Button
+            variant="ghost"
+            type="button"
+            onClick={() => openInfoPage("info")}
+            aria-haspopup="dialog"
+            aria-expanded={infoOpen}
+            aria-label={`Info for ${item.title}`}
+            className={cn(
+              flatButton,
+              "flex size-14 shrink-0 items-center justify-center rounded-full border border-white/15 bg-[rgba(12,12,13,0.88)] text-fg shadow-[0_8px_24px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-[background-color,border-color,color,transform] duration-150 hover:border-white/25 hover:bg-[rgba(12,12,13,0.96)] hover:text-fg aria-expanded:bg-[rgba(12,12,13,0.88)] aria-expanded:text-fg dark:hover:bg-[rgba(12,12,13,0.96)] active:scale-95",
+            )}
+          >
+            <IconInfo className="size-5" />
+          </Button>
         </div>
-      </PullDownToOpen>
+        {confirm ? (
+          <p role="status" className="sr-only">
+            Tap remove again to confirm
+          </p>
+        ) : null}
+      </div>
 
       <InfoDrawer
         item={item}

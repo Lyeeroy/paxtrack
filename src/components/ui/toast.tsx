@@ -27,11 +27,9 @@ function ToastPortal({ ...props }: ToastPrimitive.Portal.Props) {
 
 function ToastViewport({
   className,
-  bottomOffset = "nav",
   width = "default",
   ...props
 }: ToastPrimitive.Viewport.Props & {
-  bottomOffset?: "nav" | "edge"
   width?: "default" | "nav"
 }) {
   return (
@@ -42,9 +40,8 @@ function ToastViewport({
         width === "nav"
           ? "inset-x-3 max-w-xl"
           : "inset-x-4 max-w-sm",
-        bottomOffset === "edge"
-          ? "bottom-[calc(env(safe-area-inset-bottom)+16px)] supports-[-webkit-touch-callout:none]:bottom-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+16px)]"
-          : "bottom-[calc(env(safe-area-inset-bottom)+94px)] supports-[-webkit-touch-callout:none]:bottom-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+94px)]",
+        // Clears both the main tab bar and Detail's floating action bar (70 px tall + inset + gap).
+        "bottom-[calc(env(safe-area-inset-bottom)+94px)] supports-[-webkit-touch-callout:none]:bottom-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+94px)]",
         className
       )}
       {...props}
@@ -231,18 +228,16 @@ function ToastList() {
 function Toaster({
   children,
   toastManager = toast,
-  bottomOffset = "nav",
   width = "nav",
   ...props
 }: ToastPrimitive.Provider.Props & {
-  bottomOffset?: "nav" | "edge"
   width?: "default" | "nav"
 }) {
   return (
     <ToastProvider toastManager={toastManager} {...props}>
       {children}
       <ToastPortal>
-        <ToastViewport bottomOffset={bottomOffset} width={width}>
+        <ToastViewport width={width}>
           <ToastList />
         </ToastViewport>
       </ToastPortal>

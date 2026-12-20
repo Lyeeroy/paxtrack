@@ -855,10 +855,7 @@ export default function App() {
           onUntrack={untrack}
         />
       ) : null}
-      <Toaster
-        bottomOffset={detail && !infoOpen ? "edge" : "nav"}
-        width="nav"
-      />
+      <Toaster width="nav" />
     </div>
   );
 }
