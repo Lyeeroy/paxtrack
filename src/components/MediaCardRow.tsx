@@ -60,16 +60,16 @@ export default function MediaCardRow({
           {showPoster ? (
             <Poster path={poster} title={title} w={40} h={56} className="saturate-[0.75]" />
           ) : null}
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className={cn("truncate text-[15px] text-fg", muted ? "font-medium" : "font-semibold")}>{title}</p>
             <p className="mt-0.5 truncate text-xs text-dim">{subtitle}</p>
           </div>
+          {trailing != null ? (
+            <span className="shrink-0 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium tabular-nums text-fg backdrop-blur-sm">
+              {trailing}
+            </span>
+          ) : null}
         </button>
-        {trailing != null ? (
-          <span className="shrink-0 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium tabular-nums text-fg backdrop-blur-sm">
-            {trailing}
-          </span>
-        ) : null}
       </div>
       {progress !== undefined ? (
         <div
