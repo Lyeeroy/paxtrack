@@ -64,7 +64,7 @@ export default function NavCapsule<T extends string>({
     separateAnims.current.forEach((anim) => anim.cancel());
     const timing: KeyframeAnimationOptions = { duration: 200, easing: "ease-out" };
     const peak = 0.35;
-    const peakScale = 1.12;
+    const peakScale = 1.16;
     separateAnims.current = [
       button.animate(
         [
