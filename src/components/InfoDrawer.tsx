@@ -138,15 +138,27 @@ function ProviderGroup({ title, names }: { title: string; names: string[] }) {
   );
 }
 
+let regionNames: Intl.DisplayNames | null | undefined;
+
+function regionDisplayName(region: string) {
+  if (!region) return "";
+  if (regionNames === undefined) {
+    try {
+      regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+    } catch {
+      // Old browsers: the country code is still readable.
+      regionNames = null;
+    }
+  }
+  try {
+    return regionNames?.of(region) ?? region;
+  } catch {
+    return region;
+  }
+}
+
 function WatchSection({ info, infoResolved }: { info: TitleInfo | null; infoResolved: boolean }) {
   const watch = info?.watch;
-  const region = watch?.country ?? "";
-  let regionName = region;
-  try {
-    regionName = new Intl.DisplayNames(["en"], { type: "region" }).of(region) ?? region;
-  } catch {
-    // Old browsers: the country code is still readable.
-  }
   if (!watch) {
     return (
       <div className="mt-6">
@@ -169,6 +181,7 @@ function WatchSection({ info, infoResolved }: { info: TitleInfo | null; infoReso
       </div>
     );
   }
+  const regionName = regionDisplayName(watch.country);
   return (
     <div className="mt-6">
       <SectionHeading>Streaming in {regionName}</SectionHeading>
@@ -462,6 +475,7 @@ function LinkRow({
 }
 
 function LinksPage({
+  active,
   name,
   onNameChange,
   template,
@@ -477,6 +491,7 @@ function LinksPage({
   customUrl,
   onCopy,
 }: {
+  active: boolean;
   name: string;
   onNameChange: (value: string) => void;
   template: string;
@@ -506,6 +521,7 @@ function LinksPage({
   const rawLinks = customLinks.map((entry) => entry.link);
 
   useLayoutEffect(() => {
+    if (!active) return;
     const el = templateRef.current;
     if (!el) return;
     el.style.height = "auto";
@@ -517,7 +533,7 @@ function LinksPage({
         el.setSelectionRange(pos, pos);
       }
     }
-  }, [template]);
+  }, [active, template]);
 
   const syncSelection = (el: HTMLTextAreaElement) => {
     if (el.selectionStart !== null && el.selectionEnd !== null) {
@@ -980,15 +996,21 @@ export default function InfoDrawer({
   const tracked = useMemo(() => byId(items), [items]);
   const customLinks = useCustomLinks();
 
-  const ctx: LinkContext = {
-    type: item.type,
-    tmdbId: item.tmdbId,
-    title: item.title,
-    season: Math.max(1, season),
-    episode: Math.max(1, episode),
-    imdbId: info?.imdbId,
-  };
-  const customUrl = expandTemplate(template, ctx);
+  const ctxSeason = Math.max(1, season);
+  const ctxEpisode = Math.max(1, episode);
+  const imdbId = info?.imdbId;
+  const ctx = useMemo<LinkContext>(
+    () => ({
+      type: item.type,
+      tmdbId: item.tmdbId,
+      title: item.title,
+      season: ctxSeason,
+      episode: ctxEpisode,
+      imdbId,
+    }),
+    [ctxEpisode, ctxSeason, imdbId, item.title, item.tmdbId, item.type],
+  );
+  const customUrl = useMemo(() => expandTemplate(template, ctx), [template, ctx]);
 
   const copyUrl = () => {
     if (customUrl) void copyText(customUrl, "Link copied", "Could not copy link");
@@ -1000,9 +1022,12 @@ export default function InfoDrawer({
     moveCustomLink(id, dir);
   };
 
-  // Rows keep the template, not the expanded URL: every render re-expands it
-  // with the title's current up-next season/episode.
-  const savedLinks = customLinks.map((link) => ({ link, url: expandTemplate(link.template, ctx) }));
+  // Rows keep the template, not the expanded URL: re-expand it whenever the
+  // title's current up-next season/episode changes.
+  const savedLinks = useMemo(
+    () => customLinks.map((link) => ({ link, url: expandTemplate(link.template, ctx) })),
+    [customLinks, ctx],
+  );
 
   const startEdit = (link: CustomLink) => {
     haptic(8);
@@ -1103,6 +1128,7 @@ export default function InfoDrawer({
           {id === "links" ? (
             <LinksPage
               key={open ? "links-open" : "links-closed"}
+              active={page === "links"}
               name={linkName}
               onNameChange={setLinkName}
               template={template}

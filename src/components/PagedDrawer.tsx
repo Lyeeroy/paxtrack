@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { snapIndex, snapJump } from "@/lib/snap";
 import { haptic } from "@/lib/toast";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +21,12 @@ import { SNAP_DRAWER_CONTENT_CLASS, useDrawerSnap } from "./useDrawerSnap";
 export interface PagedDrawerPage<T extends string> extends NavEntry<T> {
   panelLabel: string;
 }
+
+/**
+ * Wait for the 450 ms open transition to settle before warming hidden pages so
+ * their first mount cannot delay or jank the drawer's entrance.
+ */
+const PAGE_WARM_DELAY_MS = 480;
 
 /**
  * Shared expandable bottom drawer with a native horizontal scroll-snap pager
@@ -65,6 +71,30 @@ export default function PagedDrawer<T extends string>({
   const jumpCleanup = useRef<(() => void) | null>(null);
   const pendingInitialSync = useRef(false);
   const prevOpenRef = useRef(false);
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [trackedPage, setTrackedPage] = useState(page);
+  const [mountedPages, setMountedPages] = useState<ReadonlySet<T>>(() => new Set([page]));
+  const [warmPages, setWarmPages] = useState(false);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      // Only the active page mounts synchronously on open; the rest warm in
+      // idle chunks after the entrance animation. Reset here (not on close) so
+      // hidden pages stay mounted through the exit animation.
+      setMountedPages(new Set([page]));
+      setTrackedPage(page);
+      setWarmPages(false);
+    }
+  } else if (page !== trackedPage) {
+    // Keep a page mounted once visited so scroll/form state survives tab changes.
+    setTrackedPage(page);
+    setMountedPages((prev) => {
+      if (prev.has(page)) return prev;
+      const next = new Set(prev);
+      next.add(page);
+      return next;
+    });
+  }
   const targetInitialPage = initialPage ?? pages[0].id;
   const { expanded, setExpanded, drawerPopupRef, onFocusCapture, drawerProps } = useDrawerSnap({
     open,
@@ -123,6 +153,42 @@ export default function PagedDrawer<T extends string>({
       jumping.current = false;
     };
   }, [open]);
+
+  useEffect(() => {
+    if (!open || warmPages) return;
+    const timer = window.setTimeout(() => setWarmPages(true), PAGE_WARM_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [open, warmPages]);
+
+  // Warm one hidden page per idle slice so swiping between pages stays
+  // seamless without putting the other pages' mount cost on the open path.
+  useEffect(() => {
+    if (!open || !warmPages) return;
+    const next = pages.find((entry) => entry.id !== page && !mountedPages.has(entry.id));
+    if (!next) return;
+    let cancelled = false;
+    const mount = () => {
+      if (cancelled) return;
+      setMountedPages((prev) => {
+        if (prev.has(next.id)) return prev;
+        const updated = new Set(prev);
+        updated.add(next.id);
+        return updated;
+      });
+    };
+    let idleId: number | undefined;
+    let timeoutId: number | undefined;
+    if (typeof window.requestIdleCallback === "function") {
+      idleId = window.requestIdleCallback(mount, { timeout: 600 });
+    } else {
+      timeoutId = window.setTimeout(mount, 60);
+    }
+    return () => {
+      cancelled = true;
+      if (idleId !== undefined) window.cancelIdleCallback(idleId);
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+    };
+  }, [mountedPages, open, page, pages, warmPages]);
 
   useEffect(() => {
     if (!open || jumping.current || pendingInitialSync.current) return;
@@ -235,7 +301,7 @@ export default function PagedDrawer<T extends string>({
                 aria-label={panelLabel}
                 aria-labelledby={`${idPrefix}-${id}`}
               >
-                {renderPage(id)}
+                {page === id || mountedPages.has(id) ? renderPage(id) : null}
               </div>
             </section>
           ))}
