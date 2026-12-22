@@ -298,6 +298,7 @@ export default function Detail({
   const onEdgeBackRef = useRef(onEdgeBack ?? onClose);
   const onCloseInfoRef = useRef(onCloseInfo);
   const infoOpenRef = useRef(infoOpen);
+  const surfaceRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const seasonStripRef = useRef<HTMLDivElement | null>(null);
   const seasonTabRefs = useRef(new Map<number, HTMLButtonElement | null>());
@@ -333,7 +334,7 @@ export default function Detail({
   const resetEdgeTransform = useCallback(
     (immediate: boolean) => {
       clearEdgeSpring();
-      const el = scrollRef.current;
+      const el = surfaceRef.current;
       const { popup, overlay } = getDrawerElements();
       const reduced = immediate || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const hasAnyTransform =
@@ -407,7 +408,7 @@ export default function Detail({
   const commitEdgeClose = useCallback(
     (currentDx: number) => {
       if (closingOut.current) return;
-      const el = scrollRef.current;
+      const el = surfaceRef.current;
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (!el || reduced) {
         onEdgeBackRef.current();
@@ -476,7 +477,7 @@ export default function Detail({
   // Detail is mounted so iOS Safari's swipe-back is blocked even when InfoDrawer
   // is portaled above Detail, and the back gesture dismisses both cleanly.
   useEffect(() => {
-    const el = scrollRef.current;
+    const el = surfaceRef.current;
     if (!el) return;
 
     const findTouch = (list: TouchList, id: number) => {
@@ -574,7 +575,7 @@ export default function Detail({
         const scroller =
           infoOpenRef.current && s.target instanceof Element
             ? s.target.closest<HTMLElement>('[role="tabpanel"]')
-            : el;
+            : scrollRef.current;
         if (scroller) scroller.scrollTop += s.lastY - t.clientY;
       }
       s.lastY = t.clientY;
@@ -756,7 +757,7 @@ export default function Detail({
     sync();
     const ro = new ResizeObserver(sync);
     ro.observe(el);
-    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    for (const child of el.children) ro.observe(child);
     return () => {
       ro.disconnect();
       el.style.touchAction = "";
@@ -906,30 +907,34 @@ export default function Detail({
 
   return (
     <div
-      ref={scrollRef}
+      ref={surfaceRef}
       data-edge-back
-      className={`no-scrollbar anim-slide absolute inset-0 z-40 overflow-x-hidden overscroll-x-none bg-black ${infoOpen ? "overflow-y-hidden" : "overflow-y-auto overscroll-y-contain"}`}
+      className="anim-slide absolute inset-0 z-40 overflow-hidden bg-black"
       role="dialog"
       aria-label={item.title}
       aria-hidden={infoOpen || undefined}
     >
       <div
-        aria-hidden="true"
-        className={cn(
-          "pointer-events-none absolute inset-x-0 z-0 transition-opacity duration-300 ease-out motion-reduce:transition-none",
-          palette ? "opacity-100" : "opacity-0",
-        )}
-        style={gradientStyle}
-      />
-      <PullDownToOpen
-        className="relative z-[1] min-h-[calc(100%_-_74px_-_max(14px,var(--app-bottom-inset,env(safe-area-inset-bottom))))]"
-        canLoad={!infoOpen}
-        onLoad={openInfoFromPull}
-        resetKey={infoOpen ? "open" : "closed"}
-        scrollRef={scrollRef}
-        actionLabel="open details"
-        busyLabel="Opening details"
+        ref={scrollRef}
+        className={`no-scrollbar relative h-full overflow-x-hidden overscroll-x-none ${infoOpen ? "overflow-y-hidden" : "overflow-y-auto overscroll-y-contain"}`}
       >
+        <div
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute inset-x-0 z-0 transition-opacity duration-300 ease-out motion-reduce:transition-none",
+            palette ? "opacity-100" : "opacity-0",
+          )}
+          style={gradientStyle}
+        />
+        <PullDownToOpen
+          className="relative z-[1] min-h-full pb-[calc(74px+max(14px,var(--app-bottom-inset,env(safe-area-inset-bottom))))]"
+          canLoad={!infoOpen}
+          onLoad={openInfoFromPull}
+          resetKey={infoOpen ? "open" : "closed"}
+          scrollRef={scrollRef}
+          actionLabel="open details"
+          busyLabel="Opening details"
+        >
         <div className="relative z-[1] mx-auto w-full min-w-0 max-w-xl pb-4">
           <div className="flex items-center px-2 pt-[calc(env(safe-area-inset-top)+16px)]">
             <Button
@@ -1253,9 +1258,10 @@ export default function Detail({
           ) : null}
   
         </div>
-      </PullDownToOpen>
+        </PullDownToOpen>
+      </div>
 
-      <div className="pointer-events-none sticky bottom-0 z-20 bg-[linear-gradient(to_top,rgba(0,0,0,0.88)_0%,rgba(0,0,0,0.45)_58%,rgba(0,0,0,0)_100%)] px-3 pt-[18px] pb-[max(14px,var(--app-bottom-inset,env(safe-area-inset-bottom)))]">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-[linear-gradient(to_top,rgba(0,0,0,0.88)_0%,rgba(0,0,0,0.45)_58%,rgba(0,0,0,0)_100%)] px-3 pt-[18px] pb-[max(14px,var(--app-bottom-inset,env(safe-area-inset-bottom)))]">
         <div className="pointer-events-auto mx-auto flex max-w-xl items-center gap-2.5">
           <Button
             variant="ghost"
