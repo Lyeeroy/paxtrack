@@ -321,7 +321,7 @@ export default function WatchStatsDrawer({
           </DrawerHeader>
         </div>
 
-        <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 pt-[76px] pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+28px)] scroll-pt-[76px]">
+        <div className={`no-scrollbar flex min-h-0 flex-1 flex-col gap-4 overscroll-contain px-4 pt-[76px] pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+28px)] scroll-pt-[76px] ${expanded ? "overflow-y-auto" : "overflow-y-hidden"}`}>
           <div className="flex flex-col gap-2">
             <FilterToggle
               label="Timeframe"

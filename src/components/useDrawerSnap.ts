@@ -29,7 +29,7 @@ export const SNAP_DRAWER_CONTENT_CLASS =
 
 /**
  * Shared `[0.78, 1]` snap-point state and mobile keyboard auto-expansion
- * for bottom drawers (`PagedDrawer` and `FolderDrawer`).
+ * for bottom drawers (`PagedDrawer`, `FolderDrawer`, `WatchStatsDrawer`).
  */
 export function useDrawerSnap({
   open,
@@ -84,6 +84,20 @@ export function useDrawerSnap({
       setExpanded(true);
     }
   };
+
+  useEffect(() => {
+    if (!open || expanded) return;
+    const popup = drawerPopupRef.current;
+    if (!popup) return;
+    const onWheel = (event: WheelEvent) => {
+      if (closing.current) return;
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || event.deltaY <= 0) return;
+      event.preventDefault();
+      setExpanded(true);
+    };
+    popup.addEventListener("wheel", onWheel, { passive: false });
+    return () => popup.removeEventListener("wheel", onWheel);
+  }, [open, expanded]);
 
   const handleOpenChange = (next: boolean) => {
     if (!next) {

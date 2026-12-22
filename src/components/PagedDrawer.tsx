@@ -229,7 +229,7 @@ export default function PagedDrawer<T extends string>({
               aria-hidden={page !== id}
             >
               <div
-                className="no-scrollbar h-full overflow-y-auto overscroll-contain px-4 pt-[76px] pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+114px)] scroll-pt-[76px]"
+                className={`no-scrollbar h-full overscroll-contain px-4 pt-[76px] pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+114px)] scroll-pt-[76px] ${expanded ? "overflow-y-auto" : "overflow-y-hidden"}`}
                 style={{ touchAction: "pan-x pan-y" }}
                 role="tabpanel"
                 aria-label={panelLabel}
