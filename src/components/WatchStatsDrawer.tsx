@@ -2,7 +2,6 @@
 
 import { useMemo, useState } from "react";
 import { buildWatchStats, type ActivityBucket, type StatsRange } from "@/lib/history-stats";
-import { TYPE_FILTER_OPTIONS } from "@/lib/library-filter";
 import { haptic } from "@/lib/toast";
 import type { EpData, Item, TypeFilter } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -17,6 +16,7 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { FilterToggle, type FilterOption } from "./FilterControls";
+import { SettingDropdown } from "./SettingDropdown";
 import {
   Empty,
   IconClose,
@@ -32,9 +32,16 @@ import {
 import { SNAP_DRAWER_CONTENT_CLASS, useDrawerSnap } from "./useDrawerSnap";
 
 const RANGE_OPTIONS: readonly FilterOption<StatsRange>[] = [
-  { value: "7d", label: "7 days" },
-  { value: "30d", label: "30 days" },
+  { value: "7d", label: "Last 7 days" },
+  { value: "30d", label: "Last 30 days" },
   { value: "all", label: "All time" },
+];
+
+const MEDIA_OPTIONS: readonly FilterOption<TypeFilter>[] = [
+  { value: "all", label: "All" },
+  { value: "tv", label: "TV" },
+  { value: "anime", label: "Anime" },
+  { value: "movie", label: "Movies" },
 ];
 
 const WEEKDAY_HEADERS = (() => {
@@ -169,11 +176,11 @@ function CalendarHeatmapGrid({
           const ratio = maxCount > 0 ? b.count / maxCount : 0;
           const tone =
             b.count === 0
-              ? "bg-surface text-faint"
+              ? "bg-surface/80 text-faint"
               : ratio >= 0.75
-                ? "bg-accent text-black font-semibold"
+                ? "bg-accent font-semibold text-black"
                 : ratio >= 0.45
-                  ? "bg-accent/70 text-black font-medium"
+                  ? "bg-accent/70 font-medium text-black"
                   : ratio >= 0.2
                     ? "bg-accent/40 text-fg"
                     : "bg-accent/20 text-fg";
@@ -189,7 +196,7 @@ function CalendarHeatmapGrid({
                 onSelect(b.key);
               }}
               className={cn(
-                "flex h-11 flex-col items-center justify-center rounded-lg tabular-nums transition-transform active:scale-95",
+                "flex h-11 flex-col items-center justify-center rounded-xl tabular-nums transition-transform active:scale-95",
                 tone,
                 isSelected
                   ? "ring-2 ring-fg"
@@ -230,6 +237,7 @@ export default function WatchStatsDrawer({
   const [range, setRange] = useState<StatsRange>("30d");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>(initialTypeFilter);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [periodOpen, setPeriodOpen] = useState(false);
   const [prevOpen, setPrevOpen] = useState(open);
 
   if (open !== prevOpen) {
@@ -237,6 +245,7 @@ export default function WatchStatsDrawer({
     if (open) {
       setTypeFilter(initialTypeFilter);
       setSelectedKey(null);
+      setPeriodOpen(false);
     }
   }
 
@@ -324,31 +333,37 @@ export default function WatchStatsDrawer({
         </div>
 
         <div className={`no-scrollbar flex min-h-0 flex-1 flex-col gap-4 overscroll-contain px-4 pt-[90px] pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+28px)] scroll-pt-[90px] ${expanded ? "overflow-y-auto" : "overflow-y-hidden"}`}>
-          <div className="flex flex-col gap-2">
-            <FilterToggle
-              label="Timeframe"
+          <FilterToggle
+            label="Media type"
+            value={typeFilter}
+            options={MEDIA_OPTIONS}
+            variant="pill"
+            columns={4}
+            onChange={(next) => {
+              haptic(8);
+              setTypeFilter(next);
+              setSelectedKey(null);
+            }}
+          />
+          <div className={cn("shrink-0 rounded-2xl", !periodOpen && "overflow-hidden")}>
+            <SettingDropdown
+              label="Period"
               value={range}
               options={RANGE_OPTIONS}
+              variant="compact"
+              chevron="down"
+              className="rounded-2xl border border-line bg-raised/60"
+              onOpenChange={setPeriodOpen}
               onChange={(next) => {
                 haptic(8);
                 setRange(next);
                 setSelectedKey(null);
               }}
             />
-            <FilterToggle
-              label="Media type"
-              value={typeFilter}
-              options={TYPE_FILTER_OPTIONS}
-              onChange={(next) => {
-                haptic(8);
-                setTypeFilter(next);
-                setSelectedKey(null);
-              }}
-            />
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            <div className="rounded-xl bg-raised px-3.5 py-3">
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="rounded-2xl border border-line bg-raised/60 px-4 py-3.5">
               <p className="text-[11px] font-medium uppercase tracking-wider text-faint">
                 Streak
               </p>
@@ -369,7 +384,7 @@ export default function WatchStatsDrawer({
               </p>
             </div>
 
-            <div className="rounded-xl bg-raised px-3.5 py-3">
+            <div className="rounded-2xl border border-line bg-raised/60 px-4 py-3.5">
               <p className="text-[11px] font-medium uppercase tracking-wider text-faint">
                 Best run
               </p>
@@ -379,7 +394,7 @@ export default function WatchStatsDrawer({
               <p className="mt-0.5 truncate text-xs text-dim">longest streak</p>
             </div>
 
-            <div className="rounded-xl bg-raised px-3.5 py-3">
+            <div className="rounded-2xl border border-line bg-raised/60 px-4 py-3.5">
               <p className="text-[11px] font-medium uppercase tracking-wider text-faint">
                 Watched
               </p>
@@ -395,7 +410,7 @@ export default function WatchStatsDrawer({
               </p>
             </div>
 
-            <div className="rounded-xl bg-raised px-3.5 py-3">
+            <div className="rounded-2xl border border-line bg-raised/60 px-4 py-3.5">
               <p className="text-[11px] font-medium uppercase tracking-wider text-faint">
                 Pace
               </p>
@@ -409,7 +424,7 @@ export default function WatchStatsDrawer({
           </div>
 
           {stats.periodTotal === 0 ? (
-            <div className="rounded-2xl bg-raised px-4 py-6">
+            <div className="rounded-2xl border border-line bg-raised/60 px-4 py-6">
               <Empty
                 className="px-0 py-2"
                 icon={<IconStats className="size-5 text-faint" />}
@@ -436,7 +451,7 @@ export default function WatchStatsDrawer({
             </div>
           ) : (
             <>
-              <section className="rounded-2xl bg-raised p-4">
+              <section className="rounded-2xl border border-line bg-raised/60 p-4">
                 <div className="flex items-baseline justify-between gap-2">
                   <SectionHeading as="h3">{chartTitle}</SectionHeading>
                   <p className="truncate text-xs tabular-nums text-dim">
@@ -465,7 +480,7 @@ export default function WatchStatsDrawer({
               </section>
 
               {typeFilter === "all" ? (
-                <section className="rounded-2xl bg-raised p-4">
+                <section className="rounded-2xl border border-line bg-raised/60 p-4">
                   <div className="flex items-baseline justify-between gap-2">
                     <SectionHeading as="h3">Media mix</SectionHeading>
                     <span className="text-xs tabular-nums text-faint">
@@ -483,7 +498,11 @@ export default function WatchStatsDrawer({
                               {row.count} watched · {pct}%
                             </span>
                           </div>
-                          <Progress value={row.share} label={`${row.label} share`} />
+                          <Progress
+                            value={row.share}
+                            label={`${row.label} share`}
+                            trackClassName="h-1 bg-surface"
+                          />
                         </div>
                       );
                     })}
@@ -492,12 +511,12 @@ export default function WatchStatsDrawer({
               ) : null}
 
               {stats.topTitles.length > 0 ? (
-                <section className="rounded-2xl bg-raised p-4">
+                <section className="rounded-2xl border border-line bg-raised/60 p-4">
                   <div className="flex items-baseline justify-between gap-2 pb-1">
                     <SectionHeading as="h3">Most watched</SectionHeading>
                     <span className="text-xs text-faint">Tap to open</span>
                   </div>
-                  <ul className="divide-y divide-line/70">
+                  <ul className="divide-y divide-line/80">
                     {stats.topTitles.map((entry) => {
                       const countLabel =
                         entry.item.type === "movie"
@@ -513,13 +532,14 @@ export default function WatchStatsDrawer({
                               onOpenTitle(entry.item.id);
                             }}
                             aria-label={`${entry.item.title}. ${countLabel}. Open details`}
-                            className="flex min-h-[60px] w-full items-center gap-3 py-2.5 text-left active:opacity-80"
+                            className="flex min-h-16 w-full items-center gap-3 py-2.5 text-left active:opacity-80"
                           >
                             <Poster
                               path={entry.item.poster}
                               title={entry.item.title}
-                              w={36}
-                              h={52}
+                              w={40}
+                              h={56}
+                              frameClassName="rounded-xl border border-line bg-surface/90"
                             />
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-[15px] font-medium text-fg">
@@ -538,6 +558,7 @@ export default function WatchStatsDrawer({
                                 <Progress
                                   value={entry.stats.progress}
                                   label={`${entry.item.title} progress`}
+                                  trackClassName="h-1 bg-surface"
                                 />
                               </div>
                             </div>

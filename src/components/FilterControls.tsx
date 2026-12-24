@@ -177,6 +177,8 @@ export function FilterToggle<T extends string>({
   clearValue,
   onChange,
   inline,
+  variant = "default",
+  columns = 2,
 }: {
   label: string;
   value: T;
@@ -186,7 +188,12 @@ export function FilterToggle<T extends string>({
   onChange: (value: T) => void;
   /** Size to the segment labels instead of filling the row (for inline use). */
   inline?: boolean;
+  /** `pill` is the rounded-full bordered segmented control used by Discover filters and Watch stats. */
+  variant?: "default" | "pill";
+  /** Grid columns for the `pill` variant (default 2; Watch stats media uses 4). */
+  columns?: 2 | 4;
 }) {
+  const pill = variant === "pill";
   return (
     <ToggleGroup
       aria-label={label}
@@ -196,16 +203,26 @@ export function FilterToggle<T extends string>({
         if (picked) onChange(picked as T);
         else if (clearValue !== undefined) onChange(clearValue);
       }}
-      spacing={0}
-      className={cn("flex rounded-xl bg-raised p-0.5", inline ? "w-auto shrink-0" : "w-full")}
+      spacing={pill ? 1 : 0}
+      className={cn(
+        "flex",
+        pill
+          ? cn(
+              "grid w-full gap-0 rounded-full border border-line bg-raised/60 p-1",
+              columns === 4 ? "grid-cols-4" : "grid-cols-2",
+            )
+          : cn("rounded-xl bg-raised p-0.5", inline ? "w-auto shrink-0" : "w-full"),
+      )}
     >
       {options.map((option) => (
         <ToggleGroupItem
           key={option.value}
           value={option.value}
           className={cn(
-            "h-10 rounded-[10px] text-[13px] text-dim aria-pressed:bg-fg aria-pressed:font-medium aria-pressed:text-black aria-pressed:hover:bg-fg aria-pressed:hover:text-black",
-            inline ? "flex-none px-2.5" : "min-w-0 flex-1 px-1.5",
+            pill
+              ? "h-10 min-w-0 rounded-full px-2 text-[13px] font-medium text-dim hover:bg-transparent hover:text-fg aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-black aria-pressed:hover:bg-accent aria-pressed:hover:text-black"
+              : "h-10 rounded-[10px] text-[13px] text-dim aria-pressed:bg-fg aria-pressed:font-medium aria-pressed:text-black aria-pressed:hover:bg-fg aria-pressed:hover:text-black",
+            !pill && (inline ? "flex-none px-2.5" : "min-w-0 flex-1 px-1.5"),
           )}
         >
           <span className="truncate">{option.label}</span>
@@ -413,34 +430,64 @@ export function FilterYearRange({
   to,
   disabled,
   onChange,
+  variant = "default",
 }: {
   from: string;
   to: string;
   disabled?: boolean;
   onChange: (years: { from: string; to: string }) => void;
+  /** `discover` renders the bordered Release years card used by Discover filters. */
+  variant?: "default" | "discover";
 }) {
   const value: [number, number] = [from ? Number(from) : MIN_YEAR, to ? Number(to) : MAX_YEAR];
   const label = !from && !to ? "Any year" : `${from || MIN_YEAR} – ${to || MAX_YEAR}`;
+  const hasRange = Boolean(from || to);
+  const slider = (
+    <Slider
+      aria-label="Release years"
+      disabled={disabled}
+      value={value}
+      min={MIN_YEAR}
+      max={MAX_YEAR}
+      step={1}
+      onValueChange={(next) => {
+        const [lower, upper] = next as [number, number];
+        onChange({
+          from: lower > MIN_YEAR ? String(lower) : "",
+          to: upper < MAX_YEAR ? String(upper) : "",
+        });
+      }}
+      className={cn(
+        "px-1 [&_[data-slot=slider-thumb]]:size-4 [&_[data-slot=slider-thumb]]:bg-fg",
+        variant === "discover"
+          ? "h-6 [&_[data-slot=slider-track]]:h-1.5 [&_[data-slot=slider-track]]:bg-surface [&_[data-slot=slider-range]]:bg-accent [&_[data-slot=slider-thumb]]:border-0 [&_[data-slot=slider-thumb]]:after:-inset-3.5"
+          : "[&_[data-slot=slider-thumb]]:after:-inset-3",
+      )}
+    />
+  );
+
+  if (variant === "discover") {
+    return (
+      <fieldset
+        disabled={disabled}
+        aria-label="Release years"
+        className="m-0 min-w-0 rounded-2xl border border-line bg-raised/60 px-4 py-3.5"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[11px] uppercase tracking-wider text-faint">Release years</span>
+          <span className={cn("text-[13px] tabular-nums", hasRange ? "text-fg" : "text-dim")}>
+            {label}
+          </span>
+        </div>
+        <div className="mt-2">{slider}</div>
+      </fieldset>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-1.5">
       <p className="text-[13px] tabular-nums text-dim">{label}</p>
-      <Slider
-        aria-label="Release years"
-        disabled={disabled}
-        value={value}
-        min={MIN_YEAR}
-        max={MAX_YEAR}
-        step={1}
-        onValueChange={(next) => {
-          const [lower, upper] = next as [number, number];
-          onChange({
-            from: lower > MIN_YEAR ? String(lower) : "",
-            to: upper < MAX_YEAR ? String(upper) : "",
-          });
-        }}
-        className="px-1 [&_[data-slot=slider-thumb]]:size-4 [&_[data-slot=slider-thumb]]:bg-fg [&_[data-slot=slider-thumb]]:after:-inset-3"
-      />
+      {slider}
     </div>
   );
 }

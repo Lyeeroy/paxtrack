@@ -49,6 +49,7 @@ function load(): DiscoverHistoryEntry[] {
         type: saved.filters?.type ?? "",
         sort: saved.filters?.sort ?? "popularity",
         genre: Array.isArray(saved.filters?.genre) ? saved.filters.genre : [],
+        excludeGenre: Array.isArray(saved.filters?.excludeGenre) ? saved.filters.excludeGenre : [],
         providers: Array.isArray(saved.filters?.providers) ? saved.filters.providers : [],
         watchRegion: typeof saved.filters?.watchRegion === "string" ? saved.filters.watchRegion : "",
         language: typeof saved.filters?.language === "string" ? saved.filters.language : "",
@@ -184,6 +185,16 @@ export function describeDiscoverFilters(f: DiscoverFilters) {
       .map((id) => GENRES[f.type || "tv"].find((g) => g.id === id)?.label)
       .filter((name): name is string => !!name);
     parts.push(names.length ? names.join(" + ") : `${f.genre.length} genres`);
+  }
+  if (f.excludeGenre.length) {
+    const names = f.excludeGenre
+      .map((id) => GENRES[f.type || "tv"].find((g) => g.id === id)?.label)
+      .filter((name): name is string => !!name);
+    parts.push(
+      names.length
+        ? `Without ${names.join(" + ")}`
+        : `Without ${f.excludeGenre.length} genre${f.excludeGenre.length === 1 ? "" : "s"}`,
+    );
   }
   if (f.providers.length) {
     const names = f.providers.map(providerLabel);

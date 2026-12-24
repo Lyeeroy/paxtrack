@@ -54,14 +54,15 @@ import { Input } from "@/components/ui/input";
 import PagedDrawer, { type PagedDrawerPage } from "./PagedDrawer";
 import {
   FilterCombobox,
-  FilterMultiCombobox,
   FilterSection,
   FilterToggle,
   FilterYearRange,
   type FilterOption,
 } from "./FilterControls";
+import { SettingDropdown } from "./SettingDropdown";
 
 type Page = "filters" | "streaming" | "history";
+type DropdownId = "sort" | "rating" | "language" | "genre";
 
 const PAGES: readonly PagedDrawerPage<Page>[] = [
   { id: "filters", label: "Filters", panelLabel: "Filters", Icon: IconFilterList },
@@ -360,12 +361,14 @@ export function DiscoverFilterSheet({
 }) {
   const [page, setPage] = useState<Page>("filters");
   const [editingHistory, setEditingHistory] = useState(false);
+  const [openDropdown, setOpenDropdown] = useState<DropdownId | null>(null);
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (open) {
       setPage("filters");
       setEditingHistory(false);
+      setOpenDropdown(null);
     }
   }
   const [, bump] = useReducer((n: number) => n + 1, 0);
@@ -452,6 +455,10 @@ export function DiscoverFilterSheet({
     return [{ value: activeRegion, label: formatRegionFallback(activeRegion) }, ...base];
   }, [activeRegion]);
 
+  const handleDropdownOpen = (id: DropdownId, next: boolean) => {
+    setOpenDropdown((current) => (next ? id : current === id ? null : current));
+  };
+
   const activeRegionLabel = regionOptions.find((o) => o.value === activeRegion)?.label ?? activeRegion;
 
   const toggleProvider = (id: string) => {
@@ -498,89 +505,110 @@ export function DiscoverFilterSheet({
       expandSubject="filters"
       renderPage={(id) => {
         if (id === "filters") {
+          const dropdownOpen = openDropdown !== null;
           return (
-            <div className="flex flex-col gap-3">
-              <FilterSection title="Type">
-                <FilterToggle
-                  label="Type"
-                  value={filters.type}
-                  options={TYPES}
-                  clearValue=""
-                  onChange={(type) =>
-                    type
-                      ? set({ type })
-                      : set({
-                          type: "",
-                          genre: [],
-                          language: "",
-                          minRating: 0,
-                          yearFrom: "",
-                          yearTo: "",
-                        })
+            <div
+              className={cn(
+                "flex flex-col gap-4",
+                dropdownOpen ? "pb-[340px]" : "pb-28",
+              )}
+            >
+              <FilterToggle
+                variant="pill"
+                label="Type"
+                value={filters.type}
+                options={TYPES}
+                clearValue=""
+                onChange={(type) => {
+                  setOpenDropdown(null);
+                  if (type) {
+                    set({ type });
+                  } else {
+                    set({
+                      type: "",
+                      genre: [],
+                      excludeGenre: [],
+                      language: "",
+                      minRating: 0,
+                      yearFrom: "",
+                      yearTo: "",
+                    });
                   }
-                />
-              </FilterSection>
+                }}
+              />
 
-              <FilterSection title="Sort">
-                <FilterToggle
-                  label="Sort"
-                  value={filters.sort}
-                  options={SORTS}
-                  clearValue="popularity"
-                  onChange={(sort) => set({ sort })}
-                />
-              </FilterSection>
-
-              {/* Native fieldset disabled is enough for Base UI inputs and buttons. */}
-              <fieldset disabled={!filters.type} className="flex flex-col gap-3">
-                <FilterSection title="Genre">
-                  <FilterMultiCombobox
-                    label="Genres"
-                    placeholder="Add genre"
-                    emptyLabel="No genres found."
-                    disabled={!filters.type}
-                    options={genreOptions}
-                    values={filters.genre}
-                    onChange={(genre) => set({ genre })}
+              <section className="flex flex-col">
+                <SectionHeading as="h2" className="pb-2">
+                  Results
+                </SectionHeading>
+                <div
+                  className={cn(
+                    "divide-y divide-line/80 rounded-2xl border border-line bg-raised/60",
+                    !dropdownOpen && "overflow-hidden",
+                  )}
+                >
+                  <SettingDropdown
+                    variant="compact"
+                    label="Sort by"
+                    value={filters.sort}
+                    options={SORTS}
+                    emphasized={filters.sort !== "popularity"}
+                    onOpenChange={(next) => handleDropdownOpen("sort", next)}
+                    onChange={(sort) => set({ sort })}
                   />
-                </FilterSection>
-
-                <FilterSection title="Language">
-                  <FilterCombobox
-                    label="Original language"
-                    value={filters.language}
-                    options={LANGUAGE_OPTIONS}
-                    disabled={!filters.type}
-                    onChange={(language) => set({ language })}
-                  />
-                </FilterSection>
-
-                <FilterSection title="Minimum rating">
-                  <FilterToggle
+                  <SettingDropdown
+                    variant="compact"
                     label="Minimum rating"
                     value={String(filters.minRating)}
                     options={RATING_OPTIONS}
-                    clearValue="0"
+                    disabled={!filters.type}
+                    emphasized={filters.minRating > 0}
+                    onOpenChange={(next) => handleDropdownOpen("rating", next)}
                     onChange={(minRating) => set({ minRating: Number(minRating) })}
                   />
-                </FilterSection>
-
-                <FilterSection title="Release years">
-                  <FilterYearRange
-                    from={filters.yearFrom}
-                    to={filters.yearTo}
+                  <SettingDropdown
+                    variant="compact"
+                    label="Language"
+                    value={filters.language}
+                    options={LANGUAGE_OPTIONS}
                     disabled={!filters.type}
-                    onChange={(years) => set({ yearFrom: years.from, yearTo: years.to })}
+                    emphasized={Boolean(filters.language)}
+                    searchPlaceholder="Filter languages…"
+                    emptyLabel="No languages found."
+                    onOpenChange={(next) => handleDropdownOpen("language", next)}
+                    onChange={(language) => set({ language })}
                   />
-                </FilterSection>
-              </fieldset>
+                  <SettingDropdown
+                    variant="compact"
+                    multiple
+                    label="Genres"
+                    value={filters.genre}
+                    excludedValues={filters.excludeGenre}
+                    options={genreOptions}
+                    disabled={!filters.type}
+                    emphasized={filters.genre.length > 0 || filters.excludeGenre.length > 0}
+                    searchPlaceholder="Filter genres…"
+                    emptyLabel="No genres found."
+                    onOpenChange={(next) => handleDropdownOpen("genre", next)}
+                    onChange={(genre, excludeGenre) => set({ genre, excludeGenre })}
+                  />
+                </div>
+              </section>
+
+              <FilterYearRange
+                variant="discover"
+                from={filters.yearFrom}
+                to={filters.yearTo}
+                disabled={!filters.type}
+                onChange={(years) => set({ yearFrom: years.from, yearTo: years.to })}
+              />
 
               <Button
                 variant="ghost"
                 type="button"
                 onClick={() => onChange(DEFAULT_DISCOVER_FILTERS)}
                 disabled={count === 0}
-                className="mt-1 h-11 w-full shrink-0 rounded-xl bg-transparent px-0 text-[13px] font-normal text-dim hover:bg-transparent hover:text-fg active:bg-transparent active:opacity-70 disabled:text-faint/50 dark:hover:bg-transparent"
+                className="h-11 w-full shrink-0 rounded-2xl bg-transparent px-0 text-[13px] font-medium text-dim hover:bg-transparent hover:text-fg active:bg-transparent active:opacity-70 disabled:text-faint/50 dark:hover:bg-transparent"
               >
                 Reset filters
               </Button>

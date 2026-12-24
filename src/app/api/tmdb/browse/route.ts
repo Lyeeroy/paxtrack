@@ -32,6 +32,7 @@ function parseDiscoverFilters(url: URL, type: MediaType | ""): DiscoverFilters {
     type,
     sort: raw("sort") as DiscoverSort,
     genre: raw("genre").split(",").filter(Boolean),
+    excludeGenre: raw("excludeGenre").split(",").filter(Boolean),
     providers: raw("providers").split(",").filter(Boolean),
     watchRegion: raw("region"),
     language: raw("language"),

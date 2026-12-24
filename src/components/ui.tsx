@@ -32,6 +32,7 @@ import {
   SlidersHorizontal,
   ListFilter,
   Plus,
+  Minus,
   Check,
   ChevronLeft,
   X,
@@ -76,6 +77,7 @@ export const IconHistory = appIcon(History);
 export const IconSettings = appIcon(SlidersHorizontal);
 export const IconFilterList = appIcon(ListFilter);
 export const IconPlus = appIcon(Plus);
+export const IconMinus = appIcon(Minus, 2.4);
 export const IconCheck = appIcon(Check, 2.4);
 export const IconBack = appIcon(ChevronLeft);
 export const IconNext = appIcon(ChevronRight);
@@ -188,14 +190,28 @@ export function RowBackdrop({
   );
 }
 
-export function Progress({ value, label }: { value: number; label?: string }) {
+export function Progress({
+  value,
+  label,
+  trackClassName,
+}: {
+  value: number;
+  label?: string;
+  /** Overrides the default 3 px `bg-line` track treatment (Watch stats uses `h-1 bg-surface`). */
+  trackClassName?: string;
+}) {
   return (
     <ProgressRoot
       value={Math.round(value * 100)}
       aria-label={label ?? "Progress"}
       className="block w-full"
     >
-      <ProgressTrack className="relative h-[3px] w-full overflow-hidden rounded-full bg-line">
+      <ProgressTrack
+        className={cn(
+          "relative h-[3px] w-full overflow-hidden rounded-full bg-line",
+          trackClassName,
+        )}
+      >
         <ProgressIndicator
           className="h-full origin-left rounded-full bg-accent transition-transform duration-300"
           style={{ width: "100%", transform: `scaleX(${value})` }}

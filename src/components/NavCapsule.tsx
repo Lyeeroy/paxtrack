@@ -86,7 +86,7 @@ export default function NavCapsule<T extends string>({
       <nav aria-label={label} className={className} {...navProps}>
         <ul
           role="tablist"
-          className="pointer-events-auto relative flex w-auto max-w-full touch-none items-center gap-1 rounded-full border border-white/15 bg-surface/85 p-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.85)] backdrop-blur-xl"
+          className="pointer-events-auto relative flex w-auto max-w-full touch-none items-center gap-1 rounded-full border border-white/15 bg-surface/85 p-1.5 backdrop-blur-xl"
         >
           {items.map(({ id, label: name, Icon }) => {
             const active = value === id;

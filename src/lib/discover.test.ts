@@ -123,6 +123,82 @@ test("discoverCacheKey, discoverQuery, and tmdbDiscoverParams include watch prov
   );
 });
 
+test("excluded genres normalize, map to TMDB without_genres, and persist in filter history", () => {
+  const f = normalizeFilters({
+    ...DEFAULT_DISCOVER_FILTERS,
+    type: "movie",
+    genre: ["35", "28", "28"],
+    excludeGenre: ["27", "27", "bad-id"],
+    sort: "rating",
+  });
+  assert.deepEqual(f.genre, ["28", "35"]);
+  assert.deepEqual(f.excludeGenre, ["27"]);
+  assert.equal(activeFilterCount(f), 2);
+  assert.equal(filtersActive(f), true);
+  assert.deepEqual(discoverQuery(f), {
+    category: "discover",
+    type: "movie",
+    sort: "rating",
+    genre: "28,35",
+    excludeGenre: "27",
+  });
+  const params = tmdbDiscoverParams(f, "US");
+  assert.equal(params.with_genres, "28,35");
+  assert.equal(params.without_genres, "27");
+  assert.equal(params.sort_by, "vote_average.desc");
+  assert.equal(describeDiscoverFilters(f), "Movies · Top rated · Action + Comedy · Without Horror");
+
+  const excludedOnly = normalizeFilters({
+    ...DEFAULT_DISCOVER_FILTERS,
+    type: "tv",
+    excludeGenre: ["18", "16"],
+  });
+  assert.deepEqual(excludedOnly.genre, []);
+  assert.deepEqual(excludedOnly.excludeGenre, ["16", "18"]);
+  assert.equal(activeFilterCount(excludedOnly), 1);
+  assert.equal(filtersActive(excludedOnly), true);
+  assert.deepEqual(discoverQuery(excludedOnly), {
+    category: "discover",
+    type: "tv",
+    excludeGenre: "16,18",
+  });
+  const excludedParams = tmdbDiscoverParams(excludedOnly, "US", "tv");
+  assert.equal(excludedParams.with_genres, undefined);
+  assert.equal(excludedParams.without_genres, "16,18");
+  assert.notEqual(
+    discoverCacheKey(excludedOnly),
+    discoverCacheKey(normalizeFilters({ ...DEFAULT_DISCOVER_FILTERS, type: "tv" })),
+  );
+  assert.notEqual(
+    discoverCacheKey(excludedOnly),
+    discoverCacheKey(normalizeFilters({ ...DEFAULT_DISCOVER_FILTERS, type: "tv", genre: ["16"] })),
+  );
+  assert.equal(describeDiscoverFilters(excludedOnly), "TV series · Without Animation + Drama");
+
+  const conflict = normalizeFilters({
+    ...DEFAULT_DISCOVER_FILTERS,
+    type: "tv",
+    genre: ["35", "18"],
+    excludeGenre: ["35"],
+  });
+  assert.deepEqual(conflict.genre, ["18"]);
+  assert.deepEqual(conflict.excludeGenre, ["35"]);
+  assert.deepEqual(
+    normalizeFilters({ ...DEFAULT_DISCOVER_FILTERS, excludeGenre: ["18"] }).excludeGenre,
+    [],
+  );
+
+  const key = discoverCacheKey(excludedOnly);
+  recordDiscoverFilters(excludedOnly);
+  const removed = removeDiscoverHistoryEntry(key);
+  assert.ok(removed);
+  assert.deepEqual(removed.filters.excludeGenre, ["16", "18"]);
+  restoreDiscoverHistoryEntries([removed]);
+  const removedAgain = removeDiscoverHistoryEntry(key);
+  assert.ok(removedAgain);
+  assert.deepEqual(removedAgain.filters.excludeGenre, ["16", "18"]);
+});
+
 test("filter history clear preserves starred entries and supports single-row edit/remove/restore", () => {
   // Exercise the in-memory store without a DOM by driving the module functions directly.
   const first = normalizeFilters({ ...DEFAULT_DISCOVER_FILTERS, type: "tv", minRating: 8 });

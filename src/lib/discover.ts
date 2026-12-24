@@ -11,6 +11,8 @@ export interface DiscoverFilters {
   sort: DiscoverSort;
   /** TMDB genre ids, valid for the selected type. All of them must match (AND). */
   genre: string[];
+  /** TMDB genre ids, valid for the selected type. All of them are excluded (without_genres). */
+  excludeGenre: string[];
   /** TMDB watch provider ids for the selected watchRegion. Any selected platform matches (OR). */
   providers: string[];
   /** ISO 3166-1 alpha-2 country code for watch providers (e.g. "CZ", "US"). Empty means auto-detect. */
@@ -28,6 +30,7 @@ export const DEFAULT_DISCOVER_FILTERS: DiscoverFilters = {
   type: "",
   sort: "popularity",
   genre: [],
+  excludeGenre: [],
   providers: [],
   watchRegion: "",
   language: "",
@@ -301,8 +304,15 @@ export function normalizeFilters(f: DiscoverFilters): DiscoverFilters {
   const type: MediaType | "" = f.type === "movie" || f.type === "tv" ? f.type : "";
   const sort: DiscoverSort = f.sort === "rating" || f.sort === "newest" ? f.sort : "popularity";
   // Sorted ids keep the cache key and TMDB params stable regardless of pick order.
+  const validGenreIds = type ? new Set(GENRES[type].map((g) => g.id)) : null;
+  const isGenre = (id: string) => validGenreIds?.has(id) ?? false;
+  const excludeGenre = type
+    ? [...new Set(f.excludeGenre ?? [])].filter(isGenre).sort()
+    : [];
+  // If malformed input includes and excludes the same id, exclusion wins.
+  const excludedIds = new Set(excludeGenre);
   const genre = type
-    ? [...new Set(f.genre)].filter((id) => GENRES[type].some((g) => g.id === id)).sort()
+    ? [...new Set(f.genre ?? [])].filter((id) => isGenre(id) && !excludedIds.has(id)).sort()
     : [];
   const providers = [...new Set((f.providers ?? []).map((id) => id.trim()))]
     .filter((id) => /^\d{1,6}$/.test(id))
@@ -322,6 +332,7 @@ export function normalizeFilters(f: DiscoverFilters): DiscoverFilters {
     type,
     sort,
     genre,
+    excludeGenre,
     providers,
     watchRegion,
     language,
@@ -336,7 +347,7 @@ export function activeFilterCount(f: DiscoverFilters) {
   return (
     (f.type ? 1 : 0) +
     (f.sort !== "popularity" ? 1 : 0) +
-    (f.genre.length ? 1 : 0) +
+    (f.genre.length || f.excludeGenre.length ? 1 : 0) +
     (f.providers.length ? 1 : 0) +
     (f.language ? 1 : 0) +
     (f.minRating > 0 ? 1 : 0) +
@@ -352,7 +363,7 @@ export function filtersActive(f: DiscoverFilters) {
 export function discoverCacheKey(f: DiscoverFilters) {
   const region = f.providers.length ? f.watchRegion : "";
   const sortSuffix = f.sort !== "popularity" ? `:${f.sort}` : "";
-  return `discover:${f.type}:${f.genre.join(",")}:${f.providers.join(",")}:${region}:${f.language}:${f.minRating}:${f.yearFrom}:${f.yearTo}${sortSuffix}`;
+  return `discover:${f.type}:${f.genre.join(",")}:${f.excludeGenre.join(",")}:${f.providers.join(",")}:${region}:${f.language}:${f.minRating}:${f.yearFrom}:${f.yearTo}${sortSuffix}`;
 }
 
 /** Parameters sent to our own API; the route rebuilds TMDB params from these. */
@@ -362,6 +373,7 @@ export function discoverQuery(f: DiscoverFilters): Record<string, string> {
     ...(f.type ? { type: f.type } : {}),
     ...(f.sort !== "popularity" ? { sort: f.sort } : {}),
     ...(f.genre.length ? { genre: f.genre.join(",") } : {}),
+    ...(f.excludeGenre.length ? { excludeGenre: f.excludeGenre.join(",") } : {}),
     ...(f.providers.length ? { providers: f.providers.join(",") } : {}),
     ...(f.providers.length && f.watchRegion ? { region: f.watchRegion } : {}),
     ...(f.language ? { language: f.language } : {}),
@@ -393,8 +405,9 @@ export function tmdbDiscoverParams(
     sort_by: sortBy,
     include_adult: "false",
     ...(f.sort === "rating" ? { "vote_count.gte": "50" } : f.sort === "newest" ? { "vote_count.gte": "1" } : {}),
-    // TMDB treats commas as AND and pipes as OR; genres use AND, streaming platforms use OR.
+    // TMDB treats commas as AND: included genres must all match, excluded genres must all be absent.
     ...(f.genre.length ? { with_genres: f.genre.join(",") } : {}),
+    ...(f.excludeGenre.length ? { without_genres: f.excludeGenre.join(",") } : {}),
     ...(f.providers.length ? { with_watch_providers: f.providers.join("|"), watch_region: region } : {}),
     ...(f.language ? { with_original_language: f.language } : {}),
     ...(f.minRating ? { "vote_average.gte": String(f.minRating) } : {}),
