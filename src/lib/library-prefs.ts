@@ -4,16 +4,25 @@ import { touchPrefUpdatedAt } from "./prefs-sync";
 export type LibrarySort = "smart" | "recent" | "added" | "title";
 export type LibraryEpisodeDisplay = "next" | "last";
 
-export const LIBRARY_SORT_OPTIONS: readonly { value: LibrarySort; label: string }[] = [
-  { value: "smart", label: "Smart" },
-  { value: "recent", label: "Recent" },
-  { value: "added", label: "Added" },
-  { value: "title", label: "A–Z" },
+export interface LibraryPrefOption<T extends string> {
+  value: T;
+  label: string;
+  /** Trigger subtitle shown in Settings for this selected value. */
+  hint: string;
+  /** Supporting line under the option label in the dropdown listbox. */
+  description: string;
+}
+
+export const LIBRARY_SORT_OPTIONS: readonly LibraryPrefOption<LibrarySort>[] = [
+  { value: "smart", label: "Smart", hint: "Shows with unwatched episodes first", description: "Unwatched episodes first" },
+  { value: "recent", label: "Recent", hint: "Shows with latest activity first", description: "Latest watched or aired" },
+  { value: "added", label: "Added", hint: "Shows recently added titles first", description: "Recently added to library" },
+  { value: "title", label: "Title", hint: "Shows in alphabetical order", description: "Alphabetical A–Z" },
 ];
 
-export const LIBRARY_EPISODE_DISPLAY_OPTIONS: readonly { value: LibraryEpisodeDisplay; label: string }[] = [
-  { value: "next", label: "Up next" },
-  { value: "last", label: "Last seen" },
+export const LIBRARY_EPISODE_DISPLAY_OPTIONS: readonly LibraryPrefOption<LibraryEpisodeDisplay>[] = [
+  { value: "next", label: "Next", hint: "Shows your next unwatched episode (S02E06)", description: "Next unwatched episode (e.g. S02E06)" },
+  { value: "last", label: "Last", hint: "Shows the most recently aired episode (S02E08)", description: "Most recently aired (e.g. S02E08)" },
 ];
 
 export interface LibraryPrefs {

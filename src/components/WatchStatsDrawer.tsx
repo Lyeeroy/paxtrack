@@ -287,41 +287,43 @@ export default function WatchStatsDrawer({
         onFocusCapture={onFocusCapture}
         className={SNAP_DRAWER_CONTENT_CLASS}
       >
-        <div className="pointer-events-auto absolute inset-x-0 top-0 z-10 rounded-t-[inherit] bg-surface">
+        <div className="pointer-events-auto absolute inset-x-0 top-0 z-10 rounded-t-[inherit] bg-surface/90 backdrop-blur-xl">
           <DrawerSwipeHandle />
-          <DrawerHeader className="relative px-4 pt-2.5 pb-3 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
-            <div className="w-full min-w-0 flex-1 pr-24">
-              <DrawerTitle className="truncate text-[16px] font-semibold leading-tight text-fg">
+          <DrawerHeader className="flex-row items-center justify-between gap-3 p-0 px-4 pt-1 pb-3 text-left md:gap-3 group-data-[swipe-axis=y]/drawer-popup:text-left">
+            <div className="min-w-0 flex-1">
+              <DrawerTitle className="truncate text-[18px] font-semibold leading-tight tracking-tight text-fg">
                 Watch stats
               </DrawerTitle>
               <DrawerDescription className="mt-0.5 truncate text-xs text-dim">
                 {headerSub}
               </DrawerDescription>
             </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              type="button"
-              onClick={() => setExpanded(!expanded)}
-              aria-label={expanded ? "Collapse watch stats" : "Expand watch stats"}
-              className="absolute right-14 top-2 size-11 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
-            >
-              {expanded ? (
-                <IconExpandDown className="size-5" />
-              ) : (
-                <IconExpandUp className="size-5" />
-              )}
-            </Button>
-            <DrawerClose
-              aria-label="Close"
-              className="absolute right-2 top-2 flex size-11 items-center justify-center rounded-full text-dim hover:text-fg active:bg-raised"
-            >
-              <IconClose className="size-5" />
-            </DrawerClose>
+            <div className="flex shrink-0 items-center gap-1">
+              <Button
+                variant="ghost"
+                size="icon"
+                type="button"
+                onClick={() => setExpanded(!expanded)}
+                aria-label={expanded ? "Collapse watch stats" : "Expand watch stats"}
+                className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
+              >
+                {expanded ? (
+                  <IconExpandDown className="size-5" />
+                ) : (
+                  <IconExpandUp className="size-5" />
+                )}
+              </Button>
+              <DrawerClose
+                aria-label="Close"
+                className="flex size-11 shrink-0 items-center justify-center rounded-full text-dim hover:text-fg active:bg-raised"
+              >
+                <IconClose className="size-5" />
+              </DrawerClose>
+            </div>
           </DrawerHeader>
         </div>
 
-        <div className={`no-scrollbar flex min-h-0 flex-1 flex-col gap-4 overscroll-contain px-4 pt-[76px] pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+28px)] scroll-pt-[76px] ${expanded ? "overflow-y-auto" : "overflow-y-hidden"}`}>
+        <div className={`no-scrollbar flex min-h-0 flex-1 flex-col gap-4 overscroll-contain px-4 pt-[90px] pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+28px)] scroll-pt-[90px] ${expanded ? "overflow-y-auto" : "overflow-y-hidden"}`}>
           <div className="flex flex-col gap-2">
             <FilterToggle
               label="Timeframe"

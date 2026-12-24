@@ -239,18 +239,18 @@ export default function PagedDrawer<T extends string>({
         onFocusCapture={onFocusCapture}
         className={SNAP_DRAWER_CONTENT_CLASS}
       >
-        <div className="pointer-events-auto absolute inset-x-0 top-0 z-10 rounded-t-[inherit] bg-surface">
+        <div className="pointer-events-auto absolute inset-x-0 top-0 z-10 rounded-t-[inherit] bg-surface/90 backdrop-blur-xl">
           <DrawerSwipeHandle />
-          <DrawerHeader className="relative px-4 pt-2.5 pb-3 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
-            <div className="w-full min-w-0 flex-1 pr-24">
+          <DrawerHeader className="flex-row items-center justify-between gap-3 p-0 px-4 pt-1 pb-3 text-left md:gap-3 group-data-[swipe-axis=y]/drawer-popup:text-left">
+            <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-2">
-                <DrawerTitle className="min-w-0 max-w-full text-[16px] font-semibold leading-tight text-fg">
+                <DrawerTitle className="min-w-0 max-w-full text-[18px] font-semibold leading-tight tracking-tight text-fg">
                   {titleNode ?? <span className="block truncate">{title}</span>}
                 </DrawerTitle>
                 {badge != null && badge > 0 ? (
                   <Badge
                     variant="secondary"
-                    className="h-5 shrink-0 rounded-full px-1.5 text-[11px] tabular-nums text-accent"
+                    className="h-5 shrink-0 rounded-full border border-line bg-raised/80 px-1.5 text-[11px] tabular-nums text-accent"
                   >
                     {badge}
                   </Badge>
@@ -260,22 +260,24 @@ export default function PagedDrawer<T extends string>({
                 {description}
               </DrawerDescription>
             </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              type="button"
-              onClick={() => setExpanded(!expanded)}
-              aria-label={expanded ? `Collapse ${expandSubject}` : `Expand ${expandSubject}`}
-              className="absolute right-14 top-2 size-11 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
-            >
-              {expanded ? <IconExpandDown className="size-5" /> : <IconExpandUp className="size-5" />}
-            </Button>
-            <DrawerClose
-              aria-label="Close"
-              className="absolute right-2 top-2 flex size-11 items-center justify-center rounded-full text-dim active:bg-raised hover:text-fg"
-            >
-              <IconClose className="size-5" />
-            </DrawerClose>
+            <div className="flex shrink-0 items-center gap-1">
+              <Button
+                variant="ghost"
+                size="icon"
+                type="button"
+                onClick={() => setExpanded(!expanded)}
+                aria-label={expanded ? `Collapse ${expandSubject}` : `Expand ${expandSubject}`}
+                className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
+              >
+                {expanded ? <IconExpandDown className="size-5" /> : <IconExpandUp className="size-5" />}
+              </Button>
+              <DrawerClose
+                aria-label="Close"
+                className="flex size-11 shrink-0 items-center justify-center rounded-full text-dim active:bg-raised hover:text-fg"
+              >
+                <IconClose className="size-5" />
+              </DrawerClose>
+            </div>
           </DrawerHeader>
         </div>
 
@@ -295,7 +297,7 @@ export default function PagedDrawer<T extends string>({
               aria-hidden={page !== id}
             >
               <div
-                className={`no-scrollbar h-full overscroll-contain px-4 pt-[76px] pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+114px)] scroll-pt-[76px] ${expanded ? "overflow-y-auto" : "overflow-y-hidden"}`}
+                className={`no-scrollbar h-full overscroll-contain px-4 pt-[90px] pb-[calc(max(16px,var(--app-bottom-inset,env(safe-area-inset-bottom)))+90px)] scroll-pt-[90px] ${expanded ? "overflow-y-auto" : "overflow-y-hidden"}`}
                 style={{ touchAction: "pan-x pan-y" }}
                 role="tabpanel"
                 aria-label={panelLabel}
@@ -317,7 +319,7 @@ export default function PagedDrawer<T extends string>({
             goToPage(id);
           }}
           label={navLabel}
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center px-3 pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+20px)]"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex justify-center bg-[linear-gradient(to_top,rgba(12,12,13,0.96)_0%,rgba(12,12,13,0.65)_60%,rgba(12,12,13,0)_100%)] px-3 pt-4 pb-[max(16px,var(--app-bottom-inset,env(safe-area-inset-bottom)))]"
         />
       </DrawerContent>
     </Drawer>

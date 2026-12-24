@@ -43,7 +43,8 @@ src/components/              All UI, every file "use client"
   DiscoverFilters.tsx        Discover filter drawer (Filters/Streaming/History) via PagedDrawer
   FolderDrawer.tsx           Optional library folder management drawer (create/rename/reorder/remove)
   WatchStatsDrawer.tsx       Expandable watch stats drawer (7d/30d/All time, streaks, heatmap, top titles)
-  NavCapsule.tsx             Shared sliding-pill capsule for app tabs and drawer pages
+  NavCapsule.tsx             Shared nav capsule for app tabs and drawer pages
+  SettingDropdown.tsx        Reusable Settings row + full-width glass listbox dropdown
   MediaCardRow.tsx           Shared artwork row card (backdrop + title/subtitle; poster hidden behind SHOW_POSTER) for Library and Upcoming
   MediaRow.tsx               Editorial Search/Browse result row (poster card + SwipeReveal status/Remove trays)
   ui.tsx                     Icons and shared primitives (Poster, RowBackdrop, Progress, SwipeRow, SwipeReveal, …)

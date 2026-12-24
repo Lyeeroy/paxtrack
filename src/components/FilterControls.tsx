@@ -30,6 +30,7 @@ import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { SNAP_DRAWER_CONTENT_CLASS } from "./useDrawerSnap";
 import { cn } from "@/lib/utils";
 import { IconClose } from "./ui";
 
@@ -81,17 +82,24 @@ export function FilterDrawer({
         if (!next) onClose();
       }}
     >
-      <DrawerContent className="mx-auto max-w-xl rounded-t-2xl border-line bg-surface pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+12px)] data-[swipe-axis=y]:[--drawer-content-max-height:calc(var(--app-vh,100dvh)-max(env(safe-area-inset-top),1.5rem))]">
-        <div className="pointer-events-auto absolute inset-x-0 top-0 z-10 rounded-t-[inherit] bg-surface">
+      <DrawerContent
+        className={cn(
+          SNAP_DRAWER_CONTENT_CLASS,
+          "pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+12px)]",
+        )}
+      >
+        <div className="pointer-events-auto absolute inset-x-0 top-0 z-10 rounded-t-[inherit] bg-surface/90 backdrop-blur-xl">
           <DrawerSwipeHandle />
-          <DrawerHeader className="relative flex-row items-start gap-3 px-4 pt-2.5 pb-3 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
+          <DrawerHeader className="flex-row items-center justify-between gap-3 p-0 px-4 pt-1 pb-3 text-left md:gap-3 group-data-[swipe-axis=y]/drawer-popup:text-left">
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <DrawerTitle className="truncate text-[16px] font-semibold leading-tight text-fg">{title}</DrawerTitle>
+              <div className="flex min-w-0 items-center gap-2">
+                <DrawerTitle className="min-w-0 max-w-full truncate text-[18px] font-semibold leading-tight tracking-tight text-fg">
+                  {title}
+                </DrawerTitle>
                 {activeCount > 0 ? (
                   <Badge
                     variant="secondary"
-                    className="h-5 shrink-0 rounded-full px-1.5 text-[11px] tabular-nums text-accent"
+                    className="h-5 shrink-0 rounded-full border border-line bg-raised/80 px-1.5 text-[11px] tabular-nums text-accent"
                   >
                     {activeCount}
                   </Badge>
@@ -99,15 +107,17 @@ export function FilterDrawer({
               </div>
               <DrawerDescription className="mt-0.5 truncate text-xs text-dim">{description}</DrawerDescription>
             </div>
-            <DrawerClose
-              aria-label="Close"
-              className="-mr-2 -mt-1 flex size-11 shrink-0 items-center justify-center rounded-full text-dim active:bg-raised hover:text-fg"
-            >
-              <IconClose className="size-5" />
-            </DrawerClose>
+            <div className="flex shrink-0 items-center gap-1">
+              <DrawerClose
+                aria-label="Close"
+                className="flex size-11 shrink-0 items-center justify-center rounded-full text-dim hover:text-fg active:bg-raised"
+              >
+                <IconClose className="size-5" />
+              </DrawerClose>
+            </div>
           </DrawerHeader>
         </div>
-        <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-[76px] pb-3 scroll-pt-[76px]">{children}</div>
+        <div className="no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-[90px] pb-3 scroll-pt-[90px]">{children}</div>
         <Separator className="shrink-0 bg-line/70" />
         <DrawerFooter className={cn("gap-1.5 px-4 pt-2.5", footerBottom ? "pb-0" : "pb-1")}>
           <div className="flex gap-2">

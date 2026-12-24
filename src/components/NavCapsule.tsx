@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type ComponentProps, type ReactElement } from "react";
+import { useRef, type ComponentProps, type ReactElement } from "react";
 
 type NavIcon = (props: { className?: string }) => ReactElement;
 
@@ -10,14 +10,11 @@ export interface NavEntry<T extends string> {
   Icon: NavIcon;
 }
 
-// useLayoutEffect in the browser (no first-paint flash), no-op warning on the server.
-const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
-
 /**
  * The app's one nav component. The main tab bar (`variant="page"`) is a split
  * pill: four icon+label tabs plus a separate circular Search control. The
- * expanded info drawer's section menu (`variant="tab"`) keeps the measured
- * sliding capsule.
+ * expanded info drawer's section menu (`variant="tab"`) is a floating glass
+ * capsule with a solid accent active pill.
  */
 export default function NavCapsule<T extends string>({
   items,
@@ -44,14 +41,9 @@ export default function NavCapsule<T extends string>({
    */
   separateId?: T;
 } & Omit<ComponentProps<"nav">, "children">) {
-  const list = useRef<HTMLUListElement | null>(null);
-  const buttons = useRef<Array<HTMLButtonElement | null>>([]);
-  const pill = useRef<HTMLSpanElement | null>(null);
-  const placed = useRef(false);
   const separateButton = useRef<HTMLButtonElement | null>(null);
   const separateFlash = useRef<HTMLSpanElement | null>(null);
   const separateAnims = useRef<Animation[]>([]);
-  const index = Math.max(0, items.findIndex((entry) => entry.id === value));
 
   // Click-only pulse on the separate circle (Search): it pops larger and
   // flashes lighter for 200 ms, then settles. Web Animations instead of a CSS
@@ -89,125 +81,98 @@ export default function NavCapsule<T extends string>({
     ];
   };
 
-  useIsoLayoutEffect(() => {
-    if (variant !== "tab") return;
-    const ul = list.current;
-    const highlight = pill.current;
-    const button = buttons.current[index];
-    if (!ul || !highlight || !button) return;
-
-    const place = () => {
-      if (!placed.current) highlight.style.transition = "none";
-      const extra = 10;
-      highlight.style.transform = `translateX(${button.offsetLeft - extra}px)`;
-      highlight.style.width = `${button.offsetWidth + extra * 2}px`;
-      if (!placed.current) {
-        void highlight.offsetWidth; // commit the start position before enabling motion
-        highlight.style.transition = "";
-        placed.current = true;
-      }
-    };
-    place();
-    const observer = new ResizeObserver(place);
-    observer.observe(ul);
-    return () => observer.disconnect();
-  }, [index, items.length, variant]);
-
-  return (
-    <nav aria-label={label} className={className} {...navProps}>
-      {variant === "tab" ? (
+  if (variant === "tab") {
+    return (
+      <nav aria-label={label} className={className} {...navProps}>
         <ul
-          ref={list}
           role="tablist"
-          className="pointer-events-auto relative flex w-auto max-w-full touch-none items-center gap-0.5 rounded-full border border-line bg-raised/90 px-[18px] py-2 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)] backdrop-blur-md"
+          className="pointer-events-auto relative flex w-auto max-w-full touch-none items-center gap-1 rounded-full border border-white/15 bg-surface/85 p-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.85)] backdrop-blur-xl"
         >
-          <span
-            ref={pill}
-            aria-hidden
-            className="pointer-events-none absolute inset-y-2 left-0 w-0 rounded-full bg-accent/15 transition-[transform,width] duration-200 ease-out"
-          />
-          {items.map(({ id, label: name, Icon }, i) => {
+          {items.map(({ id, label: name, Icon }) => {
             const active = value === id;
             return (
               <li key={id} className="min-w-0 flex-auto sm:flex-none">
                 <button
-                  ref={(node) => { buttons.current[i] = node; }}
                   type="button"
                   id={idPrefix ? `${idPrefix}-${id}` : undefined}
                   onClick={() => onNavigate(id)}
                   role="tab"
                   aria-selected={active}
                   aria-label={name}
-                  className={`relative z-10 flex h-12 w-[56px] max-w-full items-center justify-center rounded-full px-2 transition-[color,transform] duration-200 active:scale-95 sm:w-[60px] ${
-                    active ? "text-accent" : "text-faint hover:text-dim"
+                  className={`relative z-10 flex h-12 w-14 max-w-full items-center justify-center rounded-full transition-[color,background-color,transform] duration-200 active:scale-95 ${
+                    active ? "bg-accent text-black" : "text-dim hover:text-fg"
                   }`}
                 >
-                  <Icon className="h-[22px] w-[22px] shrink-0" />
+                  <Icon className="size-5 shrink-0" />
                 </button>
               </li>
             );
           })}
         </ul>
-      ) : (
-        <div className="flex w-full max-w-xl items-center gap-2.5">
-          <ul className="pointer-events-auto relative flex min-w-0 flex-1 touch-none items-center rounded-full border border-white/15 bg-surface/80 p-1.5 backdrop-blur-xl">
-            {items
-              .filter((entry) => entry.id !== separateId)
-              .map(({ id, label: name, Icon }) => {
-                const active = value === id;
-                return (
-                  <li key={id} className="min-w-0 flex-1">
-                    <button
-                      type="button"
-                      onClick={() => onNavigate(id)}
-                      aria-current={active ? "page" : undefined}
-                      className={`flex h-full min-h-[51px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-full px-1 py-2 transition-[color,background-color,transform] duration-200 active:scale-95 ${
-                        active
-                          ? "bg-accent font-semibold text-black"
-                          : "font-medium text-dim hover:text-fg"
-                      }`}
-                    >
-                      <Icon className="h-5 w-5 shrink-0" />
-                      <span className="max-w-full truncate text-[10px] leading-none min-[390px]:text-[11px]">
-                        {name}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-          </ul>
+      </nav>
+    );
+  }
+
+  return (
+    <nav aria-label={label} className={className} {...navProps}>
+      <div className="flex w-full max-w-xl items-center gap-2.5">
+        <ul className="pointer-events-auto relative flex min-w-0 flex-1 touch-none items-center rounded-full border border-white/15 bg-surface/80 p-1.5 backdrop-blur-xl">
           {items
-            .filter((entry) => entry.id === separateId)
+            .filter((entry) => entry.id !== separateId)
             .map(({ id, label: name, Icon }) => {
               const active = value === id;
               return (
-                <button
-                  key={id}
-                  ref={separateButton}
-                  type="button"
-                  onClick={() => {
-                    popSeparate();
-                    onNavigate(id);
-                  }}
-                  aria-label={name}
-                  aria-current={active ? "page" : undefined}
-                  className={`pointer-events-auto relative flex h-[62px] w-[62px] shrink-0 items-center justify-center rounded-full border backdrop-blur-xl transition-[color,border-color,background-color,transform] duration-200 active:scale-95 ${
-                    active
-                      ? "border-transparent bg-accent text-black"
-                      : "border-white/15 bg-surface/80 text-fg hover:border-accent/50 hover:text-accent"
-                  }`}
-                >
-                  <Icon className="h-5 w-5" />
-                  <span
-                    ref={separateFlash}
-                    aria-hidden
-                    className="pointer-events-none absolute inset-0 rounded-full bg-white opacity-0"
-                  />
-                </button>
+                <li key={id} className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate(id)}
+                    aria-current={active ? "page" : undefined}
+                    className={`flex h-full min-h-[51px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-full px-1 py-2 transition-[color,background-color,transform] duration-200 active:scale-95 ${
+                      active
+                        ? "bg-accent font-semibold text-black"
+                        : "font-medium text-dim hover:text-fg"
+                    }`}
+                  >
+                    <Icon className="h-5 w-5 shrink-0" />
+                    <span className="max-w-full truncate text-[10px] leading-none min-[390px]:text-[11px]">
+                      {name}
+                    </span>
+                  </button>
+                </li>
               );
             })}
-        </div>
-      )}
+        </ul>
+        {items
+          .filter((entry) => entry.id === separateId)
+          .map(({ id, label: name, Icon }) => {
+            const active = value === id;
+            return (
+              <button
+                key={id}
+                ref={separateButton}
+                type="button"
+                onClick={() => {
+                  popSeparate();
+                  onNavigate(id);
+                }}
+                aria-label={name}
+                aria-current={active ? "page" : undefined}
+                className={`pointer-events-auto relative flex h-[62px] w-[62px] shrink-0 items-center justify-center rounded-full border backdrop-blur-xl transition-[color,border-color,background-color,transform] duration-200 active:scale-95 ${
+                  active
+                    ? "border-transparent bg-accent text-black"
+                    : "border-white/15 bg-surface/80 text-fg hover:border-accent/50 hover:text-accent"
+                }`}
+              >
+                <Icon className="h-5 w-5" />
+                <span
+                  ref={separateFlash}
+                  aria-hidden
+                  className="pointer-events-none absolute inset-0 rounded-full bg-white opacity-0"
+                />
+              </button>
+            );
+          })}
+      </div>
     </nav>
   );
 }

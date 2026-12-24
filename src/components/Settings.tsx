@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, Fragment, isValidElement, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { parseBackup } from "@/lib/backup";
 import { importFolders } from "@/lib/folders";
@@ -10,7 +10,6 @@ import {
   setLibraryEpisodeDisplay,
   setLibrarySort,
   useLibraryPrefs,
-  type LibrarySort,
 } from "@/lib/library-prefs";
 import { setNotificationsEnabled } from "@/lib/notify";
 import { createBackup, importBackup, planBackupMerge, type MergePlan } from "@/lib/store";
@@ -19,20 +18,11 @@ import { haptic, showToast } from "@/lib/toast";
 import type { EpData, Folder, Item } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import CloudSync from "./CloudSync";
-import { FilterToggle } from "./FilterControls";
+import { SettingDropdown } from "./SettingDropdown";
 import { useNotificationSettings } from "./useNotificationSettings";
 import { IconCopy, IconDownload, IconUpload, ScreenHeader, SectionHeading } from "./ui";
-
-/** Short current-value summary beside the row label, matching the design. */
-const SORT_VALUE: Record<LibrarySort, string> = {
-  smart: "Backlog first",
-  recent: "Recent first",
-  added: "Newest added",
-  title: "A–Z",
-};
 
 /** One compact tile per gesture; the glyph chip carries the swipe direction. */
 const GESTURES: readonly { glyph: string; tone: string; label: string }[] = [
@@ -91,28 +81,21 @@ function SyncPill() {
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  // Keep visually hidden children (like the Data section's file input) mounted
-  // in the DOM, while drawing separators only between visible rows.
-  const all = Children.toArray(children).filter(isValidElement);
-  const isHidden = (child: React.ReactElement) => {
-    const className = (child.props as { className?: unknown }).className;
-    return typeof className === "string" && className.split(/\s+/).includes("hidden");
-  };
-  const rows = all.filter((child) => !isHidden(child));
-  const hidden = all.filter(isHidden);
+function Section({
+  title,
+  children,
+  className,
+}: {
+  title: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
   return (
-    <section className="px-4 pt-5">
-      <SectionHeading as="h2" className="pb-2">{title}</SectionHeading>
-      <div className="overflow-hidden rounded-2xl bg-surface">
-        {rows.map((row, i) => (
-          <Fragment key={row.key}>
-            {i > 0 ? <Separator className="bg-line/70" /> : null}
-            {row}
-          </Fragment>
-        ))}
-        {hidden}
-      </div>
+    <section className={cn("px-4 pt-5", className)}>
+      <SectionHeading as="h2" className="pb-2">
+        {title}
+      </SectionHeading>
+      <div className="divide-y divide-line/80 rounded-2xl border border-line bg-surface">{children}</div>
     </section>
   );
 }
@@ -203,43 +186,28 @@ export default function Settings() {
 
       <CloudSync />
 
-      <Section title="Preferences">
-        <div className="px-4 py-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[15px]">Sort order</p>
-            <span className="text-xs text-dim">{SORT_VALUE[sort]}</span>
-          </div>
-          <div className="mt-2">
-            <FilterToggle
-              label="Library sort order"
-              value={sort}
-              options={LIBRARY_SORT_OPTIONS}
-              onChange={(next) => {
-                haptic(8);
-                setLibrarySort(next);
-              }}
-            />
-          </div>
-        </div>
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
+      <Section title="Preferences" className="relative z-30">
+        <SettingDropdown
+          label="Sort order"
+          value={sort}
+          options={LIBRARY_SORT_OPTIONS}
+          onChange={(next) => {
+            haptic(8);
+            setLibrarySort(next);
+          }}
+        />
+        <SettingDropdown
+          label="Card episode badge"
+          value={episodeDisplay}
+          options={LIBRARY_EPISODE_DISPLAY_OPTIONS}
+          onChange={(next) => {
+            haptic(8);
+            setLibraryEpisodeDisplay(next);
+          }}
+        />
+        <div className="flex min-h-16 items-center justify-between gap-3 px-4 py-3">
           <div className="min-w-0">
-            <p className="text-[15px]">Card label</p>
-            <p className="mt-0.5 text-xs text-dim">Episode badge on cards</p>
-          </div>
-          <FilterToggle
-            label="Library card episode label"
-            value={episodeDisplay}
-            options={LIBRARY_EPISODE_DISPLAY_OPTIONS}
-            onChange={(next) => {
-              haptic(8);
-              setLibraryEpisodeDisplay(next);
-            }}
-            inline
-          />
-        </div>
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
-          <div className="min-w-0">
-            <p className="text-[15px]">Release alerts</p>
+            <p className="text-[15px] font-medium text-fg">Release alerts</p>
             <p className="mt-0.5 text-xs text-dim">
               {supported
                 ? "Notify on release day"

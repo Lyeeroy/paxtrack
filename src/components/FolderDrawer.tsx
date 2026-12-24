@@ -17,7 +17,6 @@ import { clearItemsFolder, restoreItemsFolder } from "@/lib/store";
 import { haptic, showToast } from "@/lib/toast";
 import type { Folder, Item } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Drawer,
@@ -37,7 +36,7 @@ import {
   IconExpandUp,
   IconFolder,
   IconPencil,
-  SectionHeading,
+  IconPlus,
   SwipeRow,
 } from "./ui";
 import { SNAP_DRAWER_CONTENT_CLASS, useDrawerSnap } from "./useDrawerSnap";
@@ -103,9 +102,9 @@ function FolderRow({
 
   if (editing) {
     return (
-      <li className="flex items-center gap-2 border-b border-line/60 py-2 last:border-0">
-        <label className="flex h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-xl bg-raised px-3 focus-within:ring-1 focus-within:ring-accent/60">
-          <IconFolder className="size-4 shrink-0 text-accent" />
+      <li className="flex items-center gap-2 py-2">
+        <label className="flex h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-full border border-line bg-raised/60 px-3.5 focus-within:border-accent/60 focus-within:ring-1 focus-within:ring-accent/60">
+          <IconPencil className="size-4 shrink-0 text-accent" />
           <Input
             ref={editInputRef}
             type="text"
@@ -134,7 +133,7 @@ function FolderRow({
           onMouseDown={(e) => e.preventDefault()}
           onClick={commitRename}
           aria-label="Save folder name"
-          className="size-11 shrink-0 rounded-full text-accent hover:bg-transparent hover:text-accent active:bg-raised"
+          className="size-11 shrink-0 rounded-full text-accent hover:bg-transparent hover:text-accent active:bg-raised dark:hover:bg-transparent"
         >
           <IconCheck className="size-5" />
         </Button>
@@ -143,14 +142,14 @@ function FolderRow({
   }
 
   const countLabel = count === 0 ? "Empty" : `${count} ${count === 1 ? "title" : "titles"}`;
+  const countTone = count === 0 ? "text-faint" : "text-dim";
 
   if (reordering) {
     return (
-      <li className="flex min-h-[52px] items-center gap-2 border-b border-line/60 py-1.5 last:border-0">
-        <IconFolder className="size-4 shrink-0 text-dim" />
+      <li className="flex min-h-[60px] items-center gap-1 py-2">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-medium text-fg">{folder.name}</p>
-          <p className="text-xs text-dim">{countLabel}</p>
+          <p className="truncate text-[15px] font-medium leading-snug text-fg">{folder.name}</p>
+          <p className={cn("mt-0.5 text-xs tabular-nums", countTone)}>{countLabel}</p>
         </div>
         <Button
           variant="ghost"
@@ -162,7 +161,7 @@ function FolderRow({
             moveFolder(folder.id, -1);
           }}
           aria-label={`Move ${folder.name} up`}
-          className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised disabled:opacity-30"
+          className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised disabled:opacity-30 dark:hover:bg-transparent"
         >
           <IconExpandUp className="size-5" />
         </Button>
@@ -176,7 +175,7 @@ function FolderRow({
             moveFolder(folder.id, 1);
           }}
           aria-label={`Move ${folder.name} down`}
-          className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised disabled:opacity-30"
+          className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised disabled:opacity-30 dark:hover:bg-transparent"
         >
           <IconExpandDown className="size-5" />
         </Button>
@@ -185,14 +184,14 @@ function FolderRow({
   }
 
   return (
-    <li className="border-b border-line/60 last:border-0">
+    <li>
       <SwipeRow
         contentClassName="bg-surface"
         leftTone="danger"
         onSwipeLeft={onRequestDelete}
         leftLabel={confirmingDelete ? "Confirm remove" : "Remove"}
       >
-        <div className="flex min-h-[52px] items-center gap-1 py-1">
+        <div className="flex min-h-[60px] items-center gap-1">
           {confirmingDelete ? (
             <>
               <Button
@@ -200,14 +199,13 @@ function FolderRow({
                 type="button"
                 onClick={onCancelDelete}
                 aria-label={`Cancel removing ${folder.name}`}
-                className="flex h-auto min-h-[44px] min-w-0 flex-1 items-center justify-start gap-3 rounded-none px-0 py-1.5 text-left font-normal hover:bg-transparent active:opacity-80"
+                className="flex h-auto min-h-[60px] min-w-0 flex-1 items-center justify-start rounded-none px-0 py-3 text-left font-normal hover:bg-transparent active:opacity-80 dark:hover:bg-transparent"
               >
-                <IconFolder className="size-4 shrink-0 text-danger" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-medium leading-snug text-fg">
                     {folder.name}
                   </span>
-                  <span role="status" className="block text-xs text-danger">
+                  <span role="status" className="mt-0.5 block text-xs text-danger">
                     {count > 0
                       ? `${count} ${count === 1 ? "title" : "titles"} move to Library`
                       : "Tap again to remove"}
@@ -219,7 +217,7 @@ function FolderRow({
                 type="button"
                 onClick={onRequestDelete}
                 aria-label={`Tap again to remove ${folder.name}`}
-                className="h-11 shrink-0 rounded-full bg-danger/15 px-3.5 text-[13px] font-medium text-danger hover:bg-danger/15 hover:text-danger active:bg-danger/25"
+                className="h-11 shrink-0 rounded-full bg-danger/15 px-3.5 text-[13px] font-medium text-danger hover:bg-danger/15 hover:text-danger active:bg-danger/25 dark:hover:bg-danger/15"
               >
                 Tap again
               </Button>
@@ -231,14 +229,15 @@ function FolderRow({
                 type="button"
                 onClick={startEdit}
                 aria-label={`Rename ${folder.name}, ${countLabel}`}
-                className="flex h-auto min-h-[44px] min-w-0 flex-1 items-center justify-start gap-3 rounded-none px-0 py-1.5 text-left font-normal hover:bg-transparent active:opacity-80"
+                className="flex h-auto min-h-[60px] min-w-0 flex-1 items-center justify-start rounded-none px-0 py-3 text-left font-normal hover:bg-transparent active:opacity-80 dark:hover:bg-transparent"
               >
-                <IconFolder className="size-4 shrink-0 text-dim" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-medium leading-snug text-fg">
                     {folder.name}
                   </span>
-                  <span className="block text-xs text-dim">{countLabel}</span>
+                  <span className={cn("mt-0.5 block text-xs tabular-nums", countTone)}>
+                    {countLabel}
+                  </span>
                 </span>
               </Button>
               <Button
@@ -247,7 +246,7 @@ function FolderRow({
                 type="button"
                 onClick={startEdit}
                 aria-label={`Edit ${folder.name}`}
-                className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
+                className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised dark:hover:bg-transparent"
               >
                 <IconPencil className="size-4" />
               </Button>
@@ -257,7 +256,7 @@ function FolderRow({
                 type="button"
                 onClick={onRequestDelete}
                 aria-label={`Remove ${folder.name}`}
-                className="size-11 shrink-0 rounded-full text-faint hover:bg-transparent hover:text-danger active:bg-raised active:text-danger"
+                className="size-11 shrink-0 rounded-full text-faint hover:bg-transparent hover:text-danger active:bg-raised active:text-danger dark:hover:bg-transparent"
               >
                 <IconClose className="size-4" />
               </Button>
@@ -367,51 +366,60 @@ export default function FolderDrawer({
         onFocusCapture={onFocusCapture}
         className={SNAP_DRAWER_CONTENT_CLASS}
       >
-        <div className="pointer-events-auto absolute inset-x-0 top-0 z-10 rounded-t-[inherit] bg-surface">
+        <div className="pointer-events-auto absolute inset-x-0 top-0 z-10 rounded-t-[inherit] bg-surface/90 backdrop-blur-xl">
           <DrawerSwipeHandle />
-          <DrawerHeader className="relative px-4 pt-2.5 pb-3 text-left group-data-[swipe-axis=y]/drawer-popup:text-left">
-            <div className="w-full min-w-0 flex-1 pr-24">
-              <div className="flex min-w-0 items-center gap-2">
-                <DrawerTitle className="truncate text-[16px] font-semibold leading-tight text-fg">
-                  Folders
-                </DrawerTitle>
-                {folders.length > 0 ? (
-                  <Badge
-                    variant="secondary"
-                    className="h-5 shrink-0 rounded-full px-1.5 text-[11px] tabular-nums text-accent"
-                  >
-                    {folders.length}
-                  </Badge>
-                ) : null}
-              </div>
+          <DrawerHeader className="flex-row items-center justify-between gap-3 p-0 px-4 pt-1 pb-3 text-left md:gap-3 group-data-[swipe-axis=y]/drawer-popup:text-left">
+            <div className="min-w-0 flex-1">
+              <DrawerTitle className="truncate text-[18px] font-semibold leading-tight tracking-tight text-fg">
+                Folders
+              </DrawerTitle>
               <DrawerDescription className="mt-0.5 truncate text-xs text-dim">
                 {folders.length
-                  ? isReordering
-                    ? "Move folders to change pill order"
-                    : "Tap a folder to rename · swipe left to remove"
+                  ? `${folders.length} folder${folders.length === 1 ? "" : "s"}`
                   : "Organize the media into folders"}
               </DrawerDescription>
             </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              type="button"
-              onClick={() => setExpanded(!expanded)}
-              aria-label={expanded ? "Collapse folders" : "Expand folders"}
-              className="absolute right-14 top-2 size-11 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
-            >
-              {expanded ? <IconExpandDown className="size-5" /> : <IconExpandUp className="size-5" />}
-            </Button>
-            <DrawerClose
-              aria-label="Close"
-              className="absolute right-2 top-2 flex size-11 items-center justify-center rounded-full text-dim active:bg-raised hover:text-fg"
-            >
-              <IconClose className="size-5" />
-            </DrawerClose>
+            <div className="flex shrink-0 items-center gap-1">
+              {folders.length > 1 ? (
+                <Button
+                  variant="ghost"
+                  type="button"
+                  onClick={() => {
+                    haptic(8);
+                    disarmDelete();
+                    setEditingId(null);
+                    setReordering((v) => !v);
+                  }}
+                  aria-pressed={isReordering}
+                  className={cn(
+                    "h-11 shrink-0 rounded-full px-2.5 text-xs font-medium hover:bg-transparent active:bg-raised dark:hover:bg-transparent",
+                    isReordering ? "text-accent" : "text-dim hover:text-fg",
+                  )}
+                >
+                  {isReordering ? "Done" : "Reorder"}
+                </Button>
+              ) : null}
+              <Button
+                variant="ghost"
+                size="icon"
+                type="button"
+                onClick={() => setExpanded(!expanded)}
+                aria-label={expanded ? "Collapse folders" : "Expand folders"}
+                className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised dark:hover:bg-transparent"
+              >
+                {expanded ? <IconExpandDown className="size-5" /> : <IconExpandUp className="size-5" />}
+              </Button>
+              <DrawerClose
+                aria-label="Close"
+                className="flex size-11 shrink-0 items-center justify-center rounded-full text-dim hover:text-fg active:bg-raised"
+              >
+                <IconClose className="size-5" />
+              </DrawerClose>
+            </div>
           </DrawerHeader>
         </div>
 
-        <div className={`no-scrollbar flex min-h-0 flex-1 flex-col gap-3 overscroll-contain px-4 pt-[76px] pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+24px)] scroll-pt-[76px] ${expanded ? "overflow-y-auto" : "overflow-y-hidden"}`}>
+        <div className={`no-scrollbar flex min-h-0 flex-1 flex-col overscroll-contain px-4 pt-[90px] pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+24px)] scroll-pt-[90px] ${expanded ? "overflow-y-auto" : "overflow-y-hidden"}`}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -419,8 +427,7 @@ export default function FolderDrawer({
             }}
             className="flex items-center gap-2"
           >
-            <label className="flex h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-xl bg-raised px-3 focus-within:ring-1 focus-within:ring-accent/60">
-              <IconFolder className="size-4 shrink-0 text-dim" />
+            <label className="flex h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-full border border-line bg-raised/60 px-4 focus-within:border-accent/60 focus-within:ring-1 focus-within:ring-accent/60">
               <Input
                 type="text"
                 value={newName}
@@ -438,7 +445,7 @@ export default function FolderDrawer({
                   type="button"
                   onClick={() => setNewName("")}
                   aria-label="Clear folder name"
-                  className="-mr-2 size-9 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-surface"
+                  className="-mr-2 size-9 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-surface dark:hover:bg-transparent"
                 >
                   <IconClose className="size-4" />
                 </Button>
@@ -446,67 +453,43 @@ export default function FolderDrawer({
             </label>
             <Button
               type="submit"
+              size="icon"
               disabled={!canCreate}
+              aria-label="Create folder"
               className={cn(
-                "h-11 shrink-0 rounded-xl px-4 text-[13px] font-semibold active:opacity-80 disabled:opacity-100",
+                "flex size-11 shrink-0 items-center justify-center rounded-full transition-[background-color,color,transform] duration-150 active:scale-95 disabled:pointer-events-none disabled:opacity-100",
                 canCreate
-                  ? "bg-accent text-black hover:bg-accent hover:text-black"
-                  : "bg-raised font-normal text-faint hover:bg-raised hover:text-faint",
+                  ? "bg-accent text-black hover:bg-accent hover:text-black dark:hover:bg-accent dark:hover:text-black"
+                  : "bg-raised font-normal text-faint hover:bg-raised hover:text-faint dark:hover:bg-raised",
               )}
             >
-              Add
+              <IconPlus className="size-5" />
             </Button>
           </form>
 
           {folders.length ? (
-            <section className="pt-1">
-              <div className="flex items-center justify-between gap-2 pb-1">
-                <SectionHeading>Your folders</SectionHeading>
-                {folders.length > 1 ? (
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    onClick={() => {
-                      haptic(8);
-                      disarmDelete();
-                      setEditingId(null);
-                      setReordering((v) => !v);
-                    }}
-                    aria-pressed={isReordering}
-                    className={cn(
-                      "h-8 rounded-full px-3 text-xs font-medium",
-                      isReordering
-                        ? "bg-fg text-black hover:bg-fg hover:text-black"
-                        : "border border-line bg-raised text-dim hover:bg-raised hover:text-fg",
-                    )}
-                  >
-                    {isReordering ? "Done" : "Reorder"}
-                  </Button>
-                ) : null}
-              </div>
-              <ul>
-                {folders.map((folder, index) => (
-                  <FolderRow
-                    key={folder.id}
-                    folder={folder}
-                    count={folderCounts[folder.id] ?? 0}
-                    editing={editingId === folder.id}
-                    reordering={isReordering}
-                    isFirst={index === 0}
-                    isLast={index === folders.length - 1}
-                    confirmingDelete={open && confirmDeleteId === folder.id}
-                    onStartEdit={() => {
-                      disarmDelete();
-                      setReordering(false);
-                      setEditingId(folder.id);
-                    }}
-                    onStopEdit={() => setEditingId(null)}
-                    onRequestDelete={() => handleRequestDelete(folder)}
-                    onCancelDelete={disarmDelete}
-                  />
-                ))}
-              </ul>
-            </section>
+            <ul className="mt-5 divide-y divide-line/80">
+              {folders.map((folder, index) => (
+                <FolderRow
+                  key={folder.id}
+                  folder={folder}
+                  count={folderCounts[folder.id] ?? 0}
+                  editing={editingId === folder.id}
+                  reordering={isReordering}
+                  isFirst={index === 0}
+                  isLast={index === folders.length - 1}
+                  confirmingDelete={open && confirmDeleteId === folder.id}
+                  onStartEdit={() => {
+                    disarmDelete();
+                    setReordering(false);
+                    setEditingId(folder.id);
+                  }}
+                  onStopEdit={() => setEditingId(null)}
+                  onRequestDelete={() => handleRequestDelete(folder)}
+                  onCancelDelete={disarmDelete}
+                />
+              ))}
+            </ul>
           ) : (
             <Empty
               className="px-0 py-6"

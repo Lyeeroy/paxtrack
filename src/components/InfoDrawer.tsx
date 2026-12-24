@@ -78,16 +78,33 @@ const PAGE_LABEL: Record<Page, string> = {
   links: "Links",
 };
 
-function InfoRow({ label, value, loading = false }: { label: string; value: string | null; loading?: boolean }) {
+function InfoRow({
+  label,
+  value,
+  loading = false,
+  tone,
+}: {
+  label: string;
+  value: string | null;
+  loading?: boolean;
+  tone?: "accent";
+}) {
   return (
-    <div className="flex items-baseline justify-between gap-4 px-4 py-3.5">
-      <dt className="shrink-0 text-xs text-faint">{label}</dt>
+    <div className="flex items-baseline justify-between gap-4 px-4 py-3">
+      <dt className="shrink-0 text-xs text-dim">{label}</dt>
       {loading ? (
         <dd aria-hidden="true" className="flex items-center py-0.5">
           <Skeleton className="h-4 w-20 rounded bg-line" />
         </dd>
       ) : (
-        <dd className="text-right text-[15px] text-fg">{value || "—"}</dd>
+        <dd
+          className={cn(
+            "text-right text-[14px] font-medium tabular-nums",
+            tone === "accent" ? "text-accent" : "text-fg",
+          )}
+        >
+          {value || "—"}
+        </dd>
       )}
     </div>
   );
@@ -111,10 +128,10 @@ function linkHost(url: string) {
 function CastAvatar({ path, name }: { path: string | null; name: string }) {
   const src = posterUrl(path, 92);
   return (
-    <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-raised text-xs text-faint">
+    <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface text-xs text-faint ring-1 ring-white/10">
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" width={40} height={40} loading="lazy" decoding="async" className="size-full object-cover" />
+        <img src={src} alt="" width={44} height={44} loading="lazy" decoding="async" className="size-full object-cover" />
       ) : (
         name.slice(0, 1)
       )}
@@ -122,14 +139,29 @@ function CastAvatar({ path, name }: { path: string | null; name: string }) {
   );
 }
 
-function ProviderGroup({ title, names }: { title: string; names: string[] }) {
+function ProviderGroup({
+  title,
+  names,
+  tone = "dim",
+}: {
+  title: string;
+  names: string[];
+  tone?: "fg" | "dim";
+}) {
   if (!names.length) return null;
   return (
     <div className="mt-3">
-      <p className="text-[11px] uppercase tracking-wider text-faint">{title}</p>
+      <p className="text-[11px] font-medium uppercase tracking-wider text-faint">{title}</p>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {names.map((name) => (
-          <Badge key={name} variant="secondary" className="h-auto rounded-full bg-raised px-3 py-1.5 text-[13px] text-dim">
+          <Badge
+            key={name}
+            variant="secondary"
+            className={cn(
+              "h-auto rounded-full border border-line bg-raised/80 px-3 py-1.5 text-[13px] font-medium",
+              tone === "fg" ? "text-fg" : "text-dim",
+            )}
+          >
             {name}
           </Badge>
         ))}
@@ -162,7 +194,7 @@ function WatchSection({ info, infoResolved }: { info: TitleInfo | null; infoReso
   if (!watch) {
     return (
       <div className="mt-6">
-        <SectionHeading>Where to watch</SectionHeading>
+        <SectionHeading tone="accent">Where to watch</SectionHeading>
         {infoResolved ? (
           <Empty className="px-0 py-3" title="No watch providers listed for your region." />
         ) : (
@@ -184,9 +216,9 @@ function WatchSection({ info, infoResolved }: { info: TitleInfo | null; infoReso
   const regionName = regionDisplayName(watch.country);
   return (
     <div className="mt-6">
-      <SectionHeading>Streaming in {regionName}</SectionHeading>
-      <ProviderGroup title="Stream" names={watch.flatrate} />
-      <ProviderGroup title="Free" names={watch.free} />
+      <SectionHeading tone="accent">Streaming in {regionName}</SectionHeading>
+      <ProviderGroup title="Stream" names={watch.flatrate} tone="fg" />
+      <ProviderGroup title="Free" names={watch.free} tone="fg" />
       <ProviderGroup title="Rent" names={watch.rent} />
       <ProviderGroup title="Buy" names={watch.buy} />
       {!watch.flatrate.length && !watch.free.length && !watch.rent.length && !watch.buy.length ? (
@@ -197,10 +229,10 @@ function WatchSection({ info, infoResolved }: { info: TitleInfo | null; infoReso
           href={watch.link}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-4 flex min-h-11 items-center gap-2 rounded-xl bg-raised px-4 text-[13px] text-dim active:opacity-80"
+          className="mt-4 flex min-h-11 items-center gap-2 rounded-2xl border border-line bg-raised/60 px-4 text-[13px] font-medium text-fg active:opacity-80"
         >
           <span className="min-w-0 flex-1">See all options on TMDB</span>
-          <IconExternal className="size-4 shrink-0 text-faint" />
+          <IconExternal className="size-4 shrink-0 text-dim" />
         </a>
       ) : null}
     </div>
@@ -238,7 +270,7 @@ function InfoPage({ item, info, infoResolved }: { item: Item; info: TitleInfo | 
   return (
     <>
       {info?.overview ? (
-        <p className="text-[14px] leading-relaxed text-dim">{info.overview}</p>
+        <p className="text-[14px] leading-relaxed text-fg/85">{info.overview}</p>
       ) : !infoResolved ? (
         <>
           <p role="status" className="sr-only">Loading synopsis…</p>
@@ -254,7 +286,11 @@ function InfoPage({ item, info, infoResolved }: { item: Item; info: TitleInfo | 
       {info?.genres?.length ? (
         <div className="mt-4 flex flex-wrap gap-1.5">
           {info.genres.map((g) => (
-            <Badge key={g} variant="secondary" className="h-auto rounded-full bg-raised px-3 py-1.5 text-[13px] text-dim">
+            <Badge
+              key={g}
+              variant="secondary"
+              className="h-auto rounded-full border border-line bg-raised/80 px-3 py-1.5 text-xs font-medium text-dim"
+            >
               {g}
             </Badge>
           ))}
@@ -266,8 +302,13 @@ function InfoPage({ item, info, infoResolved }: { item: Item; info: TitleInfo | 
           <Skeleton className="h-8 w-14 rounded-full bg-raised" />
         </div>
       ) : null}
-      <dl className="mt-5 divide-y divide-line/70 overflow-hidden rounded-2xl bg-raised">
-        <InfoRow label="Rating" value={info?.voteAverage ? `${info.voteAverage.toFixed(1)} / 10` : null} loading={loading} />
+      <dl className="mt-5 divide-y divide-line/80 overflow-hidden rounded-2xl border border-line bg-raised/60">
+        <InfoRow
+          label="Rating"
+          value={info?.voteAverage ? `${info.voteAverage.toFixed(1)} / 10` : null}
+          loading={loading}
+          tone="accent"
+        />
         <InfoRow label={item.type === "movie" ? "Runtime" : "Episode length"} value={formatRuntime(info?.runtime ?? null)} loading={loading} />
         <InfoRow label={item.type === "movie" ? "Release date" : "Released"} value={releaseValue} loading={!releaseValue && loading} />
         <InfoRow label="Type" value={item.anime ? "Anime" : item.type === "tv" ? "TV series" : "Movie"} />
@@ -285,13 +326,16 @@ function CastPage({ info, infoResolved }: { info: TitleInfo | null; infoResolved
     ) : (
       <>
         <p role="status" className="sr-only">Loading cast…</p>
-        <ul aria-hidden="true" className="divide-y divide-line/60">
+        <ul
+          aria-hidden="true"
+          className="divide-y divide-line/80 overflow-hidden rounded-2xl border border-line bg-raised/60"
+        >
           {Array.from({ length: 6 }, (_, i) => (
-            <li key={i} className="flex items-center gap-3 py-2.5">
-              <Skeleton className="size-10 shrink-0 rounded-full bg-raised" />
+            <li key={i} className="flex items-center gap-3 px-4 py-3">
+              <Skeleton className="size-11 shrink-0 rounded-full bg-surface" />
               <div className="min-w-0 flex-1 space-y-2">
-                <Skeleton className="h-3.5 w-36 rounded bg-raised" />
-                <Skeleton className="h-2.5 w-24 rounded bg-raised" />
+                <Skeleton className="h-3.5 w-36 rounded bg-surface" />
+                <Skeleton className="h-2.5 w-24 rounded bg-surface" />
               </div>
             </li>
           ))}
@@ -300,13 +344,13 @@ function CastPage({ info, infoResolved }: { info: TitleInfo | null; infoResolved
     );
   }
   return (
-    <ul className="divide-y divide-line/60">
+    <ul className="divide-y divide-line/80 overflow-hidden rounded-2xl border border-line bg-raised/60">
       {info.cast.map((c, i) => (
-        <li key={`${c.name}-${i}`} className="flex items-center gap-3 py-2.5">
+        <li key={`${c.name}-${i}`} className="flex items-center gap-3 px-4 py-3">
           <CastAvatar path={c.profile} name={c.name} />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15px] text-fg">{c.name}</span>
-            <span className="block truncate text-[11px] text-faint">{c.character ?? "Cast"}</span>
+            <span className="block truncate text-[14px] font-medium text-fg">{c.name}</span>
+            <span className="mt-0.5 block truncate text-xs text-dim">{c.character ?? "Cast"}</span>
           </span>
         </li>
       ))}
@@ -662,7 +706,7 @@ function LinksPage({
       </div>
 
       {showTransfer ? (
-        <section aria-label="Import and export custom links" className="mb-4 rounded-2xl border border-line bg-surface p-4">
+        <section aria-label="Import and export custom links" className="mb-4 rounded-2xl border border-line bg-raised/60 p-4">
           <div className="flex items-center justify-between gap-2">
             <SectionHeading>Export</SectionHeading>
             <span className="text-xs tabular-nums text-faint">
@@ -771,7 +815,7 @@ function LinksPage({
       ) : null}
 
       {customLinks.length ? (
-        <div className="divide-y divide-line/60 overflow-hidden rounded-2xl bg-raised">
+        <div className="divide-y divide-line/80 overflow-hidden rounded-2xl border border-line bg-raised/60">
           {customLinks.map(({ link, url }, index) => {
             const rowLabel = link.name || (url ? linkHost(url) : link.template);
             return (
@@ -794,7 +838,7 @@ function LinksPage({
         </div>
       ) : (
         <Empty
-          className="rounded-2xl bg-raised px-4 py-6"
+          className="rounded-2xl border border-line bg-raised/60 px-4 py-6"
           title="No links saved"
           hint="Add a custom URL template below or import a saved list."
         />
@@ -902,8 +946,8 @@ function LinksPage({
           ))}
         </div>
 
-        <div className="mt-3 rounded-xl bg-raised p-3">
-          <p className="text-[11px] uppercase tracking-wider text-faint">Preview</p>
+        <div className="mt-3 rounded-xl border border-line bg-surface/60 p-3">
+          <p className="text-[11px] font-medium uppercase tracking-wider text-faint">Preview</p>
           <p className="mt-1 max-h-24 overflow-y-auto break-all text-xs text-dim">
             {customUrl ?? "Enter a valid http(s) URL above."}
           </p>
@@ -1084,6 +1128,10 @@ export default function InfoDrawer({
     haptic(8);
   };
 
+  const metaType = item.anime ? "Anime" : item.type === "tv" ? "TV" : "Movie";
+  const metaYear = (info?.releaseDate ?? item.releaseDate)?.slice(0, 4);
+  const description = [metaType, metaYear, PAGE_LABEL[page]].filter(Boolean).join(" · ");
+
   return (
     <PagedDrawer
       open={open}
@@ -1095,12 +1143,12 @@ export default function InfoDrawer({
           type="button"
           onClick={copyTitle}
           aria-label={`Copy title: ${item.title}`}
-          className="block h-auto w-full min-w-0 gap-0 truncate rounded px-0 py-0 text-left text-[16px] font-semibold leading-tight text-fg hover:bg-transparent hover:text-fg active:opacity-80"
+          className="block h-auto w-full min-w-0 gap-0 truncate rounded px-0 py-0 text-left text-[18px] font-semibold leading-tight tracking-tight text-fg hover:bg-transparent hover:text-fg active:opacity-80"
         >
           {item.title}
         </Button>
       }
-      description={PAGE_LABEL[page]}
+      description={description}
       pages={PAGES}
       page={page}
       initialPage={initialPage}

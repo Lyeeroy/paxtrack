@@ -137,7 +137,7 @@ function MediaRow({
       className={cn(
         "flex w-full items-center gap-3.5 rounded-2xl px-3 py-2 text-left transition-colors active:bg-raised",
         surface === "drawer"
-          ? "border border-line bg-raised"
+          ? "border border-line bg-raised/60"
           : cn(
               "bg-surface",
               shownOpen === "left" && "border-l border-line",
