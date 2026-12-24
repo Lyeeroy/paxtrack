@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -134,10 +135,7 @@ export function SettingDropdown<T extends string>(props: SettingDropdownProps<T>
 
   useEffect(() => {
     if (!expanded) return;
-    if (searchPlaceholder) {
-      searchRef.current?.focus({ preventScroll: true });
-      return;
-    }
+    if (searchPlaceholder) return;
     const target = optionRefs.current[initialFocusIndex.current] ?? optionRefs.current[0];
     target?.focus({ preventScroll: true });
   }, [expanded, searchPlaceholder]);
@@ -176,6 +174,14 @@ export function SettingDropdown<T extends string>(props: SettingDropdownProps<T>
       options.findIndex((option) => selection.includes(option.value) || excludedSelection.includes(option.value)),
     );
     setQuery("");
+    if (searchPlaceholder) {
+      // Commit synchronously so mobile Safari keeps focus() inside the tap's
+      // user gesture and opens the keyboard on the first tap (see History's
+      // filter bar and FolderDrawer's inline rename).
+      flushSync(() => changeOpen(true));
+      searchRef.current?.focus({ preventScroll: true });
+      return;
+    }
     changeOpen(true);
   };
 
