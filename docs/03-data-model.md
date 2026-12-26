@@ -63,6 +63,7 @@ Important behaviours:
 | `tracker:settings-pushed:<uid>` | JSON map of `{ folders, custom_links, settings }` → last synced `updated_at` (ms). |
 | `tracker:settings-since:<uid>` | Microsecond `server_ts` cursor: remote `user_settings` rows up to this point have been pulled. |
 | `tracker:synced-at:<uid>` | Last successful sync time, displayed in Settings. |
+| `tracker:sync-codec` | Highest cloud payload codec version this browser has pulled (`"2"`). On upgrade from an older value, the item pull cursor is cleared once for a full re-read so compact rows skipped by old clients are not missed. |
 | `tracker:prefs-updated` | JSON map of local edit timestamps (`updated_at` ms) for `folders`, `custom_links`, and `settings` (`src/lib/prefs-sync.ts`). |
 | `tracker:notif` | `"1"` when release notifications are enabled by the user (synced via `settings.notif`, still gated locally by browser `Notification.permission`). |
 | `tracker:customLinks` | JSON array of `CustomLink` entries (`{ id, template, name? }`, migrating legacy `string[]` templates) shown in the info drawer's Links page (synced via `custom_links`; not part of JSON file backups). Fresh browsers seed `DEFAULT_CUSTOM_LINKS` (editable/removable IMDb `https://www.imdb.com/title/{imdbid}/`, TMDB `https://www.themoviedb.org/{media}/{tmdbid}`, and Google `https://www.google.com/search?q={name( )}` templates). Each is expanded on use so `{season}`/`{episode}`, `{media(tvVal:movieVal)}`, and `{name(sep)}` follow current library progress and media type, automatically stripping `{season}`/`{episode}` segments, params, and hash-route params for movies (see `src/lib/links.ts`). |
@@ -88,12 +89,14 @@ Defined in `supabase/schema.sql` (idempotent; safe to re-run).
 | --- | --- | --- |
 | `user_id` | `uuid` FK → `auth.users` | Part of primary key; set from `auth.uid()` via RLS. |
 | `item_id` | `text` | The `Item.id`. |
-| `data` | `jsonb` | The entire `Item` JSON, including `watched`, `deleted`, etc. |
-| `updated_at` | `bigint` | Client's `Item.updatedAt` (ms). Conflict-resolution token. |
+| `data` | `jsonb` | Compact v2 payload from `src/lib/sync-codec.ts`, including encoded `watched`. Legacy rows containing the full `Item` JSON still decode. |
+| `updated_at` | `bigint` | Client's `Item.updatedAt` (ms). Conflict-resolution token. Also the source of the decoded `updatedAt` (v2 omits it). |
 | `server_ts` | `bigint` | Server-assigned microseconds, set by a trigger on every insert/update. Pull cursor. |
 | `deleted` | `boolean` | Mirrors the `Item.deleted` tombstone. |
 
 - Primary key `(user_id, item_id)`; index `(user_id, server_ts)` for incremental pulls.
+- **Payload codec** (`src/lib/sync-codec.ts`, ADR [0020](./decisions/0020-compact-sync-payload.md)): v2 is a positional JSON array — `[version, title, poster, backdrop, anime, status, folderId, watched, releaseDate, lastAirDate, tvStatus, addedAt, refreshedAt?]`. `id`/`type`/`tmdbId` come from `item_id`; `updatedAt` comes from the `updated_at` column. Status and common `tvStatus` values are single letters, TMDB dates are packed as UTC day numbers, and numeric times are base36. `watched` is a compact string: TV seasons hold episode ranges (`1:1-22@ts,23@ts;2:1-24`) where a repeated timestamp is omitted, and movies are `m<ts>`. Tombstones are only `[2, 0, addedAt]` — remote metadata is intentionally dropped and `addItem()` restores display fields from the search result when re-adding one. Returned `Item` objects keep the same shape, so IndexedDB, backups and UI are unaffected.
+- Legacy full-Item rows are accepted transparently and re-saved compact on their next local edit. A browser upgrading from an older client re-pulls all rows once (`tracker:sync-codec`) because old clients could not read compact rows.
 - Trigger `tracked_items_server_ts` refreshes `server_ts` on every write so other devices can see the row.
 - Trigger `tracked_items_lww` returns `null` when `new.updated_at <= old.updated_at`, i.e. a stale upsert is silently ignored instead of overwriting a newer edit.
 

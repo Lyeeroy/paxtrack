@@ -5,6 +5,7 @@ import { refreshStale } from "./refresh";
 import { applyRemoteSettingRow, collectOutgoingSettingRows } from "./settings-sync";
 import { allItemsRaw, applyRemote, onLocalChange, resetLocalData } from "./store";
 import { getSupabase, isSupabaseConfigured } from "./supabase/client";
+import { decodeCloudItem, encodeItemForCloud } from "./sync-codec";
 import type { Item } from "./types";
 
 const PUSH_BATCH = 500;
@@ -19,6 +20,8 @@ const SINCE_PREFIX = "tracker:since:";
 const AT_PREFIX = "tracker:synced-at:";
 const SETTINGS_PUSHED_PREFIX = "tracker:settings-pushed:";
 const SETTINGS_SINCE_PREFIX = "tracker:settings-since:";
+const CODEC_VERSION_KEY = "tracker:sync-codec";
+const CODEC_VERSION = "2";
 
 export type SyncStatus = "idle" | "syncing" | "error" | "offline" | "signed-out" | "unconfigured";
 
@@ -28,7 +31,9 @@ export interface SyncState {
 }
 
 interface TrackedRow {
-  data: Item;
+  item_id: string | null;
+  data: unknown;
+  updated_at: number | string;
   server_ts: number;
 }
 
@@ -93,6 +98,21 @@ function clearUserCursors(userId: string, clearAt = true) {
   localStorage.removeItem(SETTINGS_PUSHED_PREFIX + userId);
   localStorage.removeItem(SETTINGS_SINCE_PREFIX + userId);
   if (clearAt) localStorage.removeItem(AT_PREFIX + userId);
+}
+
+/**
+ * The cloud payload switched to the compact v2 codec. An older client may
+ * have advanced its pull cursor while skipping compact rows it could not read,
+ * so re-read the library once after upgrading.
+ */
+function ensureCodecCursorReset(userId: string) {
+  try {
+    if (localStorage.getItem(CODEC_VERSION_KEY) === CODEC_VERSION) return;
+    localStorage.removeItem(SINCE_PREFIX + userId);
+    localStorage.setItem(CODEC_VERSION_KEY, CODEC_VERSION);
+  } catch {
+    // Private mode / storage disabled.
+  }
 }
 
 /**
@@ -209,6 +229,7 @@ async function runOnce() {
 
     setState({ status: "syncing" });
     await claimLocalData(user.id);
+    ensureCodecCursorReset(user.id);
 
     const pushedKey = PUSHED_PREFIX + user.id;
     const sinceKey = SINCE_PREFIX + user.id;
@@ -228,7 +249,7 @@ async function runOnce() {
     for (;;) {
       const { data, error } = await getSupabase()
         .from("tracked_items")
-        .select("data, server_ts")
+        .select("item_id, data, updated_at, server_ts")
         .eq("user_id", user.id)
         .gt("server_ts", pageCursor)
         .order("server_ts", { ascending: true })
@@ -244,7 +265,8 @@ async function runOnce() {
           pageCursor = Math.max(pageCursor, ts);
           cursor = Math.max(cursor, ts);
         }
-        if (row.data && typeof row.data.id === "string") remote.set(row.data.id, row.data);
+        const item = decodeCloudItem(row);
+        if (item) remote.set(item.id, item);
       }
       if (rows.length < PULL_PAGE) break;
     }
@@ -273,7 +295,7 @@ async function runOnce() {
       const rows = outgoing.map((i) => ({
         user_id: user.id,
         item_id: i.id,
-        data: i,
+        data: encodeItemForCloud(i),
         updated_at: i.updatedAt,
         deleted: !!i.deleted,
       }));

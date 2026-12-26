@@ -14,7 +14,7 @@ create table if not exists public.tracked_items (
 );
 
 comment on table public.tracked_items is
-  'One row per tracked title per user. data is the full client-side Item JSON.';
+  'One row per tracked title per user. data is the compact versioned payload from src/lib/sync-codec.ts (legacy full Item JSON rows are still decoded).';
 
 -- The client pulls changes ordered by server_ts.
 create index if not exists tracked_items_user_server_ts_idx

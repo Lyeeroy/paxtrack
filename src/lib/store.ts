@@ -337,7 +337,19 @@ export function addItem(r: SearchResult, status: Status): Item {
   const item: Item = existing
     ? {
         ...existing,
-        backdrop: existing.backdrop ?? r.backdrop,
+        // A cloud tombstone is stored without metadata; re-adding from search
+        // must restore the display fields from the result instead of keeping
+        // the empty decode fallbacks.
+        ...(existing.deleted
+          ? {
+              title: r.title || existing.title,
+              poster: r.poster ?? existing.poster,
+              tmdbId: r.tmdbId,
+              type: r.type,
+              anime: r.anime,
+              backdrop: r.backdrop ?? null,
+            }
+          : { backdrop: existing.backdrop ?? r.backdrop }),
         deleted: false,
         status,
         ...(existing.deleted ? { folderId: undefined } : {}),
