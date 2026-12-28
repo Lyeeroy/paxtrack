@@ -151,6 +151,7 @@ const EpRow = memo(function EpRow({
   ep,
   watched,
   aired,
+  today,
   isNext = false,
   buttonRef,
 }: {
@@ -158,6 +159,7 @@ const EpRow = memo(function EpRow({
   ep: Ep;
   watched: boolean;
   aired: boolean;
+  today: string;
   isNext?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
 }) {
@@ -189,7 +191,7 @@ const EpRow = memo(function EpRow({
           <span className="min-w-0 flex-1">
             <span className={`block truncate text-[14px] ${watched ? "text-dim" : "text-fg"}`}>{ep.name}</span>
             <span className="block truncate text-[11px] text-faint">
-              {ep.air ? (aired ? relDay(ep.air) : `Airs ${relDay(ep.air)}`) : "TBA"}
+              {ep.air ? (aired ? relDay(ep.air, today) : `Airs ${relDay(ep.air, today)}`) : "TBA"}
               {isNext ? (
                 <>
                   {" · "}
@@ -863,7 +865,13 @@ export default function Detail({
   // When there is no next episode, stay in the displayed season at the first
   // unwatched entry (or the last one if the season is already complete).
   const linkSeason = st.next?.s ?? current;
-  const lastWatchedE = list.filter((e) => item.watched[e.key]).map((e) => e.e).pop() ?? 0;
+  let lastWatchedE = 0;
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (item.watched[list[i].key]) {
+      lastWatchedE = list[i].e;
+      break;
+    }
+  }
   const lastE = list.length ? list[list.length - 1].e : 0;
   const linkEpisode = st.next?.e ?? list.find((e) => !item.watched[e.key])?.e ?? Math.min(lastWatchedE + 1 || 1, lastE || 1);
 
@@ -899,7 +907,7 @@ export default function Detail({
   } else if (st.next) {
     watchLabel = `Watch ${formatEp(st.next)}`;
   } else if (st.upcoming?.air) {
-    watchLabel = `Next: ${formatEp(st.upcoming)} · ${relDay(st.upcoming.air)}`;
+    watchLabel = `Next: ${formatEp(st.upcoming)} · ${relDay(st.upcoming.air, today)}`;
   } else {
     watchLabel = "All caught up";
     WatchIcon = IconCheck;
@@ -1225,6 +1233,7 @@ export default function Detail({
                               ep={e}
                               watched={!!item.watched[e.key]}
                               aired={!!e.air && e.air <= today}
+                              today={today}
                               isNext={isNext}
                               buttonRef={isNext ? nextEpRef : undefined}
                             />

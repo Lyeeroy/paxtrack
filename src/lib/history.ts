@@ -1,8 +1,25 @@
-import { flatEps, formatEpKey, todayStr } from "./episodes";
+import { flatEps, formatEpKey, localDayInWindow, type LocalDayWindow } from "./episodes";
 import { matchesTypeFilter } from "./library-filter";
 import type { EpData, Item, MediaType, TypeFilter } from "./types";
 
 export const HISTORY_BATCH_WINDOW_MS = 90_000;
+
+// Formatted episode labels per EpData; survives rebuilds until the episode list
+// itself is replaced (saveTitle keeps the previous object when unchanged).
+const labelCaches = new WeakMap<EpData, Map<string, string>>();
+function episodeLabel(data: EpData | undefined, key: string): string {
+  if (!data) return formatEpKey(key);
+  let labels = labelCaches.get(data);
+  if (!labels) {
+    labels = new Map();
+    for (const ep of flatEps(data)) {
+      const epLabel = formatEpKey(ep.key);
+      labels.set(ep.key, ep.name ? `${epLabel} · ${ep.name}` : epLabel);
+    }
+    labelCaches.set(data, labels);
+  }
+  return labels.get(key) ?? formatEpKey(key);
+}
 
 export interface HistoryWatchedKey {
   key: string;
@@ -83,7 +100,10 @@ export function buildHistory(
   let week = 0;
 
   for (const it of items) {
-    for (const [key, ts] of Object.entries(it.watched)) {
+    const watched = it.watched;
+    for (const key in watched) {
+      if (!Object.hasOwn(watched, key)) continue;
+      const ts = watched[key];
       raw.push({ it, key, ts });
       if (ts > weekAgo) week++;
     }
@@ -91,20 +111,11 @@ export function buildHistory(
   raw.sort((a, b) => b.ts - a.ts);
 
   const out: HistoryEntry[] = [];
-  const names = new Map<string, Map<string, string>>();
-  const nameOf = (it: Item, key: string) => {
-    let m = names.get(it.id);
-    if (!m) {
-      m = new Map(flatEps(eps[it.id]).map((e) => [e.key, e.name]));
-      names.set(it.id, m);
-    }
-    return m.get(key);
-  };
-  const fmt = (key: string) => (key === "m" ? "Movie" : formatEpKey(key));
+  const dayWindow: LocalDayWindow = { day: "", start: -Infinity, end: -Infinity };
 
   let prevTs = 0;
   for (const r of raw) {
-    const day = todayStr(new Date(r.ts));
+    const day = localDayInWindow(dayWindow, r.ts);
     const last = out[out.length - 1];
     // Collapse consecutive episode marks for the same title within 90s on the
     // same local calendar day so midnight boundaries stay intact.
@@ -123,7 +134,6 @@ export function buildHistory(
       continue;
     }
 
-    const nm = r.key === "m" ? undefined : nameOf(r.it, r.key);
     out.push({
       uid: `${r.it.id}:${r.ts}:${r.key}`,
       id: r.it.id,
@@ -133,7 +143,7 @@ export function buildHistory(
       anime: r.it.anime,
       ts: r.ts,
       day,
-      label: nm ? `${fmt(r.key)} · ${nm}` : fmt(r.key),
+      label: r.key === "m" ? "Movie" : episodeLabel(eps[r.it.id], r.key),
       count: 1,
       keys: [{ key: r.key, ts: r.ts }],
     });

@@ -1,7 +1,7 @@
 import { resetPreferredWatchRegion } from "./discover";
 import { useExternalStore } from "./external-store";
 import { idbClear, idbFlush, idbGetAll, idbPut, idbPutIfNewer, idbPutMany } from "./idb";
-import { flatEps, statsFor, todayStr } from "./episodes";
+import { flatEps, localDay, statsFor, todayStr } from "./episodes";
 import { getFolders, resetFolders } from "./folders";
 import { resetLibraryPrefs } from "./library-prefs";
 import { resetCustomLinks } from "./links";
@@ -30,14 +30,66 @@ function emit() {
   listeners.forEach((l) => l());
 }
 
+function subscribeStore(cb: () => void) {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
+
+function noopSubscribe() {
+  return () => {};
+}
+
+let tabSubscriptionsPaused = false;
+const pausedTabListeners = new Set<() => void>();
+
+function subscribeTabStore(cb: () => void) {
+  const listener = () => {
+    if (tabSubscriptionsPaused) {
+      pausedTabListeners.add(cb);
+      return;
+    }
+    cb();
+  };
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    pausedTabListeners.delete(cb);
+  };
+}
+
+/**
+ * Pause notifications to mounted tab pages while a full-screen Detail view is
+ * open. Hidden pages keep their last snapshot and catch up when Detail closes,
+ * so episode/status edits inside Detail never recompute inert tabs.
+ */
+export function setTabSubscriptionsPaused(paused: boolean) {
+  if (tabSubscriptionsPaused === paused) return;
+  tabSubscriptionsPaused = paused;
+  if (!paused) {
+    const pending = [...pausedTabListeners];
+    pausedTabListeners.clear();
+    for (const cb of pending) cb();
+  }
+}
+
 export function useStore(): Snapshot {
+  return useExternalStore(subscribeStore, getSnapshot, getSnapshot);
+}
+
+/**
+ * Subscribe to the store only while the calling view is live (visible or the
+ * pre-mounted neighbor a swipe can reveal). Hidden tabs keep their last
+ * snapshot and catch up via getSnapshot() the moment they become active again,
+ * so background changes (watch toggles, sync pulls, metadata refreshes) never
+ * recompute every mounted tab at once.
+ */
+export function useStoreWhen(active: boolean): Snapshot {
   return useExternalStore(
-    (cb) => {
-      listeners.add(cb);
-      return () => listeners.delete(cb);
-    },
-    () => snap,
-    () => snap,
+    active ? subscribeTabStore : noopSubscribe,
+    getSnapshot,
+    getSnapshot,
   );
 }
 
@@ -283,7 +335,7 @@ function hasNewlyAiredEpisode(
   today: string,
 ): boolean {
   if (!prevEps || !nextEps) return false;
-  const markedDay = todayStr(new Date(item.updatedAt));
+  const markedDay = localDay(item.updatedAt);
   const prevAtMark = statsFor(item, prevEps, markedDay);
   // Only re-open a completed series if the user was tracking episodes and had
   // already watched everything aired at the time they marked it Done.
@@ -296,11 +348,29 @@ function hasNewlyAiredEpisode(
   });
 }
 
+function sameEpisodes(prev: EpData | undefined, seasons: EpData["seasons"]): boolean {
+  if (!prev) return false;
+  if (prev.seasons === seasons) return true;
+  if (prev.seasons.length !== seasons.length) return false;
+  for (let i = 0; i < seasons.length; i++) {
+    const a = prev.seasons[i];
+    const b = seasons[i];
+    if (a.n !== b.n || a.eps.length !== b.eps.length) return false;
+    for (let j = 0; j < b.eps.length; j++) {
+      const ea = a.eps[j];
+      const eb = b.eps[j];
+      if (ea.e !== eb.e || ea.name !== eb.name || ea.air !== eb.air) return false;
+    }
+  }
+  return true;
+}
+
 export function saveTitle(id: string, p: TitlePayload, today = todayStr()) {
   const item = items.get(id);
   if (!item) return;
   const prevEps = epsObj[id];
-  if (p.type === "tv") {
+  const episodesChanged = p.type === "tv" && !sameEpisodes(prevEps, p.seasons);
+  if (episodesChanged) {
     const data: EpData = { id, seasons: p.seasons };
     epsObj = { ...epsObj, [id]: data };
     idbPut("eps", data).catch(() => {});
@@ -321,9 +391,26 @@ export function saveTitle(id: string, p: TitlePayload, today = todayStr()) {
   if (next.status === "completed" && next.type === "tv" && ongoing && hasNewlyAiredEpisode(item, prevEps, epsObj[id], today)) {
     next = { ...next, status: "watching" };
     commit(next);
-  } else {
-    commit(next, false);
+    return;
   }
+  // Background refreshes usually return identical metadata and seasons. Keep
+  // the item and EpData identities (so stats/episode caches stay warm) and skip
+  // notifying subscribers; only the local refresh marker changed.
+  if (
+    !episodesChanged &&
+    next.title === item.title &&
+    next.poster === item.poster &&
+    next.backdrop === item.backdrop &&
+    next.anime === item.anime &&
+    next.tvStatus === item.tvStatus &&
+    next.releaseDate === item.releaseDate &&
+    next.lastAirDate === item.lastAirDate
+  ) {
+    item.refreshedAt = next.refreshedAt;
+    if (!item.preview) idbPut("items", item).catch(() => {});
+    return;
+  }
+  commit(next, false);
 }
 
 function isOngoing(i: Item) {

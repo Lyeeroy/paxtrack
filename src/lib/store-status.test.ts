@@ -146,3 +146,48 @@ test("unwatchKeys and restoreWatched preserve exact watch timestamps and prior s
   assert.equal(restored.watched["1x2"], originalTs);
   assert.equal(restored.status, "completed");
 });
+
+test("saveTitle keeps item/episode identity and skips notifications when refresh data is unchanged", async () => {
+  const today = todayStr();
+  const item = addItem(
+    { tmdbId: 9006, type: "tv", title: "Unchanged Show", year: "2023", poster: null, anime: false },
+    "watching",
+  );
+  const payload = tvPayload(9006, [
+    { n: 1, eps: [{ e: 1, name: "Ep 1", air: "2023-05-05" }] },
+  ]);
+  saveTitle(item.id, payload, today);
+  const snap1 = getSnapshot();
+  const eps1 = snap1.eps[item.id];
+  const stored1 = snap1.items.find((i) => i.id === item.id)!;
+  const refreshed1 = stored1.refreshedAt ?? 0;
+
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  saveTitle(item.id, payload, today);
+  const snap2 = getSnapshot();
+  assert.equal(snap2, snap1);
+  assert.equal(snap2.eps[item.id], eps1);
+  assert.equal(snap2.items.find((i) => i.id === item.id), stored1);
+  assert.ok(stored1.refreshedAt && stored1.refreshedAt > refreshed1);
+
+  saveTitle(item.id, { ...payload, title: "Renamed Show" }, today);
+  const snap3 = getSnapshot();
+  assert.notEqual(snap3, snap1);
+  assert.equal(snap3.eps[item.id], eps1);
+  assert.equal(snap3.items.find((i) => i.id === item.id)?.title, "Renamed Show");
+
+  saveTitle(
+    item.id,
+    tvPayload(9006, [
+      {
+        n: 1,
+        eps: [
+          { e: 1, name: "Ep 1", air: "2023-05-05" },
+          { e: 2, name: "Ep 2", air: "2023-05-12" },
+        ],
+      },
+    ]),
+    today,
+  );
+  assert.notEqual(getSnapshot().eps[item.id], eps1);
+});

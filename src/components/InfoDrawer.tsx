@@ -361,14 +361,15 @@ function CastPage({ info, infoResolved }: { info: TitleInfo | null; infoResolved
 function SimilarPage({
   info,
   infoResolved,
-  tracked,
+  items,
   onOpenTitle,
 }: {
   info: TitleInfo | null;
   infoResolved: boolean;
-  tracked: Map<string, Item>;
+  items: Item[];
   onOpenTitle: (id: string, preview?: Item) => void;
 }) {
+  const tracked = useMemo(() => byId(items), [items]);
   const similar = info?.similar ?? [];
   if (!similar.length) {
     return infoResolved ? (
@@ -998,32 +999,21 @@ function LinksPage({
   );
 }
 
-export default function InfoDrawer({
-  item,
-  items,
-  info,
-  infoResolved,
+function LinksPanel({
+  active,
   open,
-  initialPage = "info",
-  onPageChange,
-  onClose,
-  onOpenTitle,
+  item,
+  info,
   season,
   episode,
 }: {
-  item: Item;
-  items: Item[];
-  info: TitleInfo | null;
-  infoResolved: boolean;
+  active: boolean;
   open: boolean;
-  initialPage?: Page;
-  onPageChange?: (page: Page) => void;
-  onClose: () => void;
-  onOpenTitle: (id: string, preview?: Item) => void;
+  item: Item;
+  info: TitleInfo | null;
   season: number;
   episode: number;
 }) {
-  const [page, setPage] = useState<Page>(initialPage);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [linkName, setLinkName] = useState("");
   const [template, setTemplate] = useState(DEFAULT_TEMPLATE);
@@ -1031,13 +1021,11 @@ export default function InfoDrawer({
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (open) {
-      setPage(initialPage);
       setEditingId(null);
       setLinkName("");
       setTemplate(DEFAULT_TEMPLATE);
     }
   }
-  const tracked = useMemo(() => byId(items), [items]);
   const customLinks = useCustomLinks();
 
   const ctxSeason = Math.max(1, season);
@@ -1059,7 +1047,6 @@ export default function InfoDrawer({
   const copyUrl = () => {
     if (customUrl) void copyText(customUrl, "Link copied", "Could not copy link");
   };
-  const copyTitle = () => void copyText(item.title, "Title copied", "Could not copy title");
 
   const moveLink = (id: string, dir: -1 | 1) => {
     haptic(8);
@@ -1128,6 +1115,66 @@ export default function InfoDrawer({
     haptic(8);
   };
 
+  return (
+    <LinksPage
+      active={active}
+      name={linkName}
+      onNameChange={setLinkName}
+      template={template}
+      onTemplateChange={setTemplate}
+      editingId={editingId}
+      customLinks={savedLinks}
+      onSubmit={submitLink}
+      onStartEdit={startEdit}
+      onCancelEdit={cancelEdit}
+      onMoveLink={moveLink}
+      onRemoveLink={removeLink}
+      onCopyText={copyText}
+      customUrl={customUrl}
+      onCopy={copyUrl}
+    />
+  );
+}
+
+export default function InfoDrawer({
+  item,
+  items,
+  info,
+  infoResolved,
+  open,
+  initialPage = "info",
+  onPageChange,
+  onClose,
+  onOpenTitle,
+  season,
+  episode,
+}: {
+  item: Item;
+  items: Item[];
+  info: TitleInfo | null;
+  infoResolved: boolean;
+  open: boolean;
+  initialPage?: Page;
+  onPageChange?: (page: Page) => void;
+  onClose: () => void;
+  onOpenTitle: (id: string, preview?: Item) => void;
+  season: number;
+  episode: number;
+}) {
+  const [page, setPage] = useState<Page>(initialPage);
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [everOpened, setEverOpened] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) setPage(initialPage);
+  }
+  if (open && !everOpened) setEverOpened(true);
+  // The drawer portal is unmounted while closed, but keep this component alive
+  // after its first open so the close transition can finish.
+  if (!everOpened) return null;
+
+  const copyTitle = () => void copyText(item.title, "Title copied", "Could not copy title");
+
   const metaType = item.anime ? "Anime" : item.type === "tv" ? "TV" : "Movie";
   const metaYear = (info?.releaseDate ?? item.releaseDate)?.slice(0, 4);
   const description = [metaType, metaYear, PAGE_LABEL[page]].filter(Boolean).join(" · ");
@@ -1169,28 +1216,18 @@ export default function InfoDrawer({
             <SimilarPage
               info={info}
               infoResolved={infoResolved}
-              tracked={tracked}
+              items={items}
               onOpenTitle={onOpenTitle}
             />
           ) : null}
           {id === "links" ? (
-            <LinksPage
-              key={open ? "links-open" : "links-closed"}
+            <LinksPanel
               active={page === "links"}
-              name={linkName}
-              onNameChange={setLinkName}
-              template={template}
-              onTemplateChange={setTemplate}
-              editingId={editingId}
-              customLinks={savedLinks}
-              onSubmit={submitLink}
-              onStartEdit={startEdit}
-              onCancelEdit={cancelEdit}
-              onMoveLink={moveLink}
-              onRemoveLink={removeLink}
-              onCopyText={copyText}
-              customUrl={customUrl}
-              onCopy={copyUrl}
+              open={open}
+              item={item}
+              info={info}
+              season={season}
+              episode={episode}
             />
           ) : null}
         </>

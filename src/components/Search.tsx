@@ -10,6 +10,7 @@ import {
   filtersActive as discoverFiltersActive,
   type DiscoverFilters,
 } from "@/lib/discover";
+import { useStoreWhen } from "@/lib/store";
 import { byId, itemId, type Item, type SearchResult } from "@/lib/types";
 import { uniqueResults } from "@/lib/paged";
 import Browse from "./Browse";
@@ -31,17 +32,18 @@ const cache = new Map<string, SearchPage>();
 let lastQuery = "";
 
 export default function Search({
-  items,
+  active,
   onOpen,
   inputRef,
   scrollRef,
 }: {
-  items: Item[];
+  active: boolean;
   onOpen: (id: string, preview?: Item) => void;
   inputRef: RefObject<HTMLInputElement | null>;
   /** The page's vertical scroller, so pulls read the right edge. */
   scrollRef: RefObject<HTMLElement | null>;
 }) {
+  const { items } = useStoreWhen(active);
   const cached = cache.get(lastQuery.trim());
   const [q, setQ] = useState(lastQuery);
   const [results, setResults] = useState<SearchResult[]>(cached?.results ?? []);

@@ -112,6 +112,22 @@ test("buildHistory collapses same-day rapid episode marks, keeps keys, and compu
   assert.equal(dayCounts.get(movieEntry.day), 1);
 });
 
+test("buildHistory resolves episode names per EpData identity", () => {
+  const base = new Date(2026, 11, 5, 20, 0, 0).getTime();
+  const items = [makeItem({ id: "tv-1", title: "Frieren", watched: { "1x1": base } })];
+  const eps: Record<string, EpData> = {
+    "tv-1": { id: "tv-1", seasons: [{ n: 1, eps: [{ e: 1, name: "Old Name", air: "2023-09-29" }] }] },
+  };
+  assert.equal(buildHistory(items, eps, base + 1000).entries[0].label, "S1 E1 · Old Name");
+  assert.equal(buildHistory(items, eps, base + 2000).entries[0].label, "S1 E1 · Old Name");
+
+  eps["tv-1"] = {
+    id: "tv-1",
+    seasons: [{ n: 1, eps: [{ e: 1, name: "New Name", air: "2023-09-29" }] }],
+  };
+  assert.equal(buildHistory(items, eps, base + 3000).entries[0].label, "S1 E1 · New Name");
+});
+
 test("filterHistoryEntries filters by title, episode label, and media type", () => {
   const base = new Date(2026, 11, 5, 18, 0, 0).getTime();
   const items: Item[] = [

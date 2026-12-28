@@ -1,4 +1,4 @@
-import { addDays, relDay, statsFor, todayStr, type Stats } from "./episodes";
+import { addDays, localDay, parseLocalDate, relDay, statsFor, todayStr, type Stats } from "./episodes";
 import { matchesTypeFilter } from "./library-filter";
 import type { EpData, Item, TypeFilter } from "./types";
 
@@ -74,19 +74,9 @@ const MONDAY_FIRST_LABELS = (() => {
   });
 })();
 
-function parseLocalDate(day: string): Date {
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(y, m - 1, d);
-}
-
 /** 0 = Monday .. 6 = Sunday in local calendar time. */
 function mondayFirstIndex(date: Date): number {
   return (date.getDay() + 6) % 7;
-}
-
-function formatDayLabel(day: string, today: string): string {
-  if (day === today || day === addDays(today, -1)) return relDay(day, today);
-  return FULL_DAY_FMT.format(parseLocalDate(day));
 }
 
 function formatShortDayLabel(day: string): string {
@@ -106,27 +96,78 @@ export function buildWatchStats(
   const last7Start = addDays(today, -6);
 
   const dayCounts = new Map<string, number>();
-  const raw: { item: Item; key: string; ts: number; day: string }[] = [];
   const allTitles = new Set<string>();
+  let totalAllTime = 0;
   let firstWatchTs: number | null = null;
-  let last7Count = 0;
+
+  // Range-scoped aggregations happen in the same pass as lifetime counts.
+  const minDay =
+    range === "7d" ? last7Start : range === "30d" ? addDays(today, -29) : null;
+  // For "all" every valid event is in period, so dayCounts doubles as the
+  // period breakdown without a second per-event map update.
+  const periodDayCounts = minDay ? new Map<string, number>() : dayCounts;
+  const periodTitleAgg = new Map<
+    string,
+    { item: Item; count: number; latestTs: number }
+  >();
+  const kindCounts: Record<"anime" | "tv" | "movie", { count: number; titles: Set<string> }> = {
+    anime: { count: 0, titles: new Set() },
+    tv: { count: 0, titles: new Set() },
+    movie: { count: 0, titles: new Set() },
+  };
+
+  let periodTotal = 0;
+  let periodEpisodes = 0;
+  let periodMovies = 0;
 
   for (const item of items) {
     if (!matchesTypeFilter(item, typeFilter)) continue;
-    for (const [key, ts] of Object.entries(item.watched)) {
+    const kindEntry = kindCounts[item.anime ? "anime" : item.type];
+    const watched = item.watched;
+    let titleAdded = false;
+    let itemPeriodCount = 0;
+    let itemLatestTs = 0;
+    for (const key in watched) {
+      if (!Object.hasOwn(watched, key)) continue;
+      const ts = watched[key];
       if (!Number.isFinite(ts) || ts <= 0) continue;
-      const day = todayStr(new Date(ts));
-      raw.push({ item, key, ts, day });
-      allTitles.add(item.id);
+      const day = localDay(ts);
+      totalAllTime++;
+      if (!titleAdded) {
+        allTitles.add(item.id);
+        titleAdded = true;
+      }
       dayCounts.set(day, (dayCounts.get(day) ?? 0) + 1);
       if (firstWatchTs === null || ts < firstWatchTs) firstWatchTs = ts;
-      if (day >= last7Start && day <= today) last7Count++;
+      if (minDay && (day < minDay || day > today)) continue;
+
+      periodTotal++;
+      if (key === "m") periodMovies++;
+      else periodEpisodes++;
+      if (minDay) periodDayCounts.set(day, (periodDayCounts.get(day) ?? 0) + 1);
+      itemPeriodCount++;
+      if (ts > itemLatestTs) itemLatestTs = ts;
+    }
+    if (itemPeriodCount > 0) {
+      kindEntry.count += itemPeriodCount;
+      kindEntry.titles.add(item.id);
+      const existing = periodTitleAgg.get(item.id);
+      if (existing) {
+        existing.count += itemPeriodCount;
+        if (itemLatestTs > existing.latestTs) existing.latestTs = itemLatestTs;
+      } else {
+        periodTitleAgg.set(item.id, { item, count: itemPeriodCount, latestTs: itemLatestTs });
+      }
     }
   }
 
   // Current streak stays alive if watched today or yesterday.
   const todayCount = dayCounts.get(today) ?? 0;
   const watchedToday = todayCount > 0;
+  let last7Count = 0;
+  for (const [day, count] of dayCounts) {
+    if (day >= last7Start && day <= today) last7Count += count;
+  }
   let currentStreak = 0;
   let cursor: string | null = watchedToday
     ? today
@@ -151,48 +192,6 @@ export function buildWatchStats(
     if (run > bestStreak) bestStreak = run;
   }
 
-  // Range-scoped aggregations.
-  const minDay =
-    range === "7d" ? last7Start : range === "30d" ? addDays(today, -29) : null;
-
-  const periodDayCounts = new Map<string, number>();
-  const periodTitleAgg = new Map<
-    string,
-    { item: Item; count: number; latestTs: number }
-  >();
-  const kindCounts: Record<"anime" | "tv" | "movie", { count: number; titles: Set<string> }> = {
-    anime: { count: 0, titles: new Set() },
-    tv: { count: 0, titles: new Set() },
-    movie: { count: 0, titles: new Set() },
-  };
-  const weekdayCounts = [0, 0, 0, 0, 0, 0, 0];
-
-  let periodTotal = 0;
-  let periodEpisodes = 0;
-  let periodMovies = 0;
-
-  for (const ev of raw) {
-    if (minDay && (ev.day < minDay || ev.day > today)) continue;
-    periodTotal++;
-    if (ev.key === "m") periodMovies++;
-    else periodEpisodes++;
-
-    periodDayCounts.set(ev.day, (periodDayCounts.get(ev.day) ?? 0) + 1);
-    weekdayCounts[mondayFirstIndex(parseLocalDate(ev.day))]++;
-
-    const kind = ev.item.anime ? "anime" : ev.item.type;
-    kindCounts[kind].count++;
-    kindCounts[kind].titles.add(ev.item.id);
-
-    const existing = periodTitleAgg.get(ev.item.id);
-    if (existing) {
-      existing.count++;
-      if (ev.ts > existing.latestTs) existing.latestTs = ev.ts;
-    } else {
-      periodTitleAgg.set(ev.item.id, { item: ev.item, count: 1, latestTs: ev.ts });
-    }
-  }
-
   const activeDays = periodDayCounts.size;
   const avgPerActiveDay = activeDays > 0 ? periodTotal / activeDays : 0;
 
@@ -207,13 +206,29 @@ export function buildWatchStats(
   let series: ActivityBucket[] = [];
   let leadingEmpty = 0;
 
-  if (range === "7d") {
+  if (range === "all") {
+    const weekdayCounts = [0, 0, 0, 0, 0, 0, 0];
+    for (const [day, count] of dayCounts) {
+      weekdayCounts[mondayFirstIndex(parseLocalDate(day))] += count;
+    }
+    const todayWeekday = mondayFirstIndex(todayDate);
+    series = MONDAY_FIRST_LABELS.map((names, idx) => ({
+      key: `wd-${idx}`,
+      label: names.full,
+      shortLabel: names.short,
+      count: weekdayCounts[idx],
+      isToday: idx === todayWeekday,
+    }));
+  } else if (range === "7d") {
     for (let offset = -6; offset <= 0; offset++) {
       const day = addDays(today, offset);
       const date = parseLocalDate(day);
       series.push({
         key: day,
-        label: formatDayLabel(day, today),
+        label:
+          day === today || day === yesterday
+            ? relDay(day, today)
+            : FULL_DAY_FMT.format(date),
         shortLabel: offset === 0 ? "Today" : WEEKDAY_SHORT_FMT.format(date),
         dayNum: date.getDate(),
         count: periodDayCounts.get(day) ?? 0,
@@ -228,22 +243,16 @@ export function buildWatchStats(
       const date = parseLocalDate(day);
       series.push({
         key: day,
-        label: formatDayLabel(day, today),
-        shortLabel: formatShortDayLabel(day),
+        label:
+          day === today || day === yesterday
+            ? relDay(day, today)
+            : FULL_DAY_FMT.format(date),
+        shortLabel: SHORT_DATE_FMT.format(date),
         dayNum: date.getDate(),
         count: periodDayCounts.get(day) ?? 0,
         isToday: offset === 0,
       });
     }
-  } else {
-    const todayWeekday = mondayFirstIndex(todayDate);
-    series = MONDAY_FIRST_LABELS.map((names, idx) => ({
-      key: `wd-${idx}`,
-      label: names.full,
-      shortLabel: names.short,
-      count: weekdayCounts[idx],
-      isToday: idx === todayWeekday,
-    }));
   }
 
   const mediaBreakdown: MediaBreakdownRow[] = (
@@ -279,7 +288,7 @@ export function buildWatchStats(
     }));
 
   return {
-    totalAllTime: raw.length,
+    totalAllTime,
     uniqueTitlesAllTime: allTitles.size,
     currentStreak,
     bestStreak,

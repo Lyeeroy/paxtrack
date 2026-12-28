@@ -7,6 +7,7 @@ import { quickUnwatch, quickWatchKey } from "@/lib/actions";
 import { todayStr } from "@/lib/episodes";
 import { TYPE_FILTER_OPTIONS } from "@/lib/library-filter";
 import { setNotificationsEnabled } from "@/lib/notify";
+import { useStoreWhen } from "@/lib/store";
 import { haptic } from "@/lib/toast";
 import type { EpData, Item, TypeFilter } from "@/lib/types";
 import { buildUpcoming, filterUpcoming, type FreshRow, type SoonRow } from "@/lib/upcoming";
@@ -107,14 +108,13 @@ const SoonItemRow = memo(function SoonItemRow({
 });
 
 export default function Upcoming({
-  items,
-  eps,
+  active,
   onOpen,
 }: {
-  items: Item[];
-  eps: Record<string, EpData>;
+  active: boolean;
   onOpen: (id: string) => void;
 }) {
+  const { items, eps } = useStoreWhen(active);
   const { notif, setNotif, supported, denied } = useNotificationSettings();
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);

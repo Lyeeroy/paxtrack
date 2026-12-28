@@ -44,3 +44,4 @@ Write about *why*, not *what* — the code already says what. Update the status 
 - [0018 — Infinite scroll with active-category pagination](./0018-infinite-scroll-and-active-category-pagination.md) — the end of the list loads the next page; Browse fetches only the category on screen.
 - [0019 — Editorial search/browse rows with swipe action trays](./0019-editorial-search-browse-rows.md) — the shared `MediaRow` is an editorial card whose right swipe reveals the four status tiles and whose left swipe reveals Remove; row drags replace the old `+` roll-to-status.
 - [0020 — Compact versioned cloud payload](./0020-compact-sync-payload.md) — positional v2 codec for `tracked_items.data`: compact watched ranges, minimal tombstones, legacy decode.
+- [0021 — Client render performance](./0021-client-render-performance.md) — identity caches, active-only tab subscriptions, lazy modules without Suspense, and lazy drawer children.

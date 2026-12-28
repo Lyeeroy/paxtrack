@@ -1,32 +1,94 @@
 "use client";
 
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { createElement, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type RefObject } from "react";
 import { initAuth } from "@/lib/auth";
 import { createDetailHistoryController, type DetailInfoPage } from "@/lib/detail-history";
 import { checkNotifications, notificationsEnabled, registerPeriodic } from "@/lib/notify";
 import { refreshStale } from "@/lib/refresh";
 import { snapIndex, snapJump } from "@/lib/snap";
-import { discardPreview, getSnapshot, getStoreEpoch, initStore, removeItem, useStore } from "@/lib/store";
+import { discardPreview, getSnapshot, getStoreEpoch, initStore, removeItem, setTabSubscriptionsPaused, useStore } from "@/lib/store";
 import { startAutoSync } from "@/lib/sync";
 import { haptic, showToast } from "@/lib/toast";
 import type { Item } from "@/lib/types";
 import { Toaster } from "@/components/ui/toast";
-import Detail from "./Detail";
-import History from "./History";
 import Library from "./Library";
 import NavCapsule from "./NavCapsule";
-import Search from "./Search";
-import Settings from "./Settings";
-import Upcoming from "./Upcoming";
 import { IconCalendar, IconHistory, IconLibrary, IconSearch, IconSettings } from "./ui";
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
+const loadUpcoming = () => import("./Upcoming");
+const loadHistory = () => import("./History");
+const loadSearch = () => import("./Search");
+const loadSettings = () => import("./Settings");
+const loadDetail = () => import("./Detail");
+
+// A tiny lazy wrapper without Suspense. React's lazy + Suspense throttles the
+// first retry for ~300 ms after a fallback commits, which made the first open
+// of a preloaded tab/detail feel frozen. This renders the cached component
+// synchronously once its chunk has resolved (warmed during idle), and simply
+// re-renders when an on-demand load finishes.
+function lazyWithPreload<P extends object>(
+  load: () => Promise<{ default: ComponentType<P> }>,
+) {
+  let Loaded: ComponentType<P> | null = null;
+  let error: unknown = null;
+  let started: Promise<void> | null = null;
+  const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const listener of listeners) listener();
+  };
+  const preload = () => {
+    if (!started) {
+      started = load().then(
+        (mod) => {
+          Loaded = mod.default;
+          notify();
+        },
+        (err: unknown) => {
+          error = err;
+          notify();
+        },
+      );
+    }
+    return started;
+  };
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+  const getSnapshot = () => Loaded;
+  const getServerSnapshot = () => null;
+  function Lazy(props: P) {
+    const Comp = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+    useEffect(() => {
+      void preload();
+    }, []);
+    if (error) throw error;
+    return Comp ? createElement(Comp, props) : null;
+  }
+  return { Component: memo(Lazy), preload };
+}
+
+const LazyUpcoming = lazyWithPreload(loadUpcoming);
+const LazyHistory = lazyWithPreload(loadHistory);
+const LazySearch = lazyWithPreload(loadSearch);
+const LazySettings = lazyWithPreload(loadSettings);
+const LazyDetail = lazyWithPreload(loadDetail);
+const preloadUpcoming = LazyUpcoming.preload;
+const preloadHistory = LazyHistory.preload;
+const preloadSearch = LazySearch.preload;
+const preloadSettings = LazySettings.preload;
+const preloadDetail = LazyDetail.preload;
+
 const MemoLibrary = memo(Library);
-const MemoUpcoming = memo(Upcoming);
-const MemoSearch = memo(Search);
-const MemoHistory = memo(History);
-const MemoSettings = memo(Settings);
+const MemoUpcoming = LazyUpcoming.Component;
+const MemoSearch = LazySearch.Component;
+const MemoHistory = LazyHistory.Component;
+const MemoSettings = LazySettings.Component;
+const DynamicDetail = LazyDetail.Component;
 
 const TABS = [
   { id: "library", label: "Library", Icon: IconLibrary },
@@ -36,6 +98,13 @@ const TABS = [
   { id: "search", label: "Search", Icon: IconSearch },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
+
+function preloadTab(id: Tab) {
+  if (id === "upcoming") void preloadUpcoming();
+  else if (id === "history") void preloadHistory();
+  else if (id === "search") void preloadSearch();
+  else if (id === "settings") void preloadSettings();
+}
 
 function LoadingScreen({ ready }: { ready: boolean }) {
   const [gone, setGone] = useState(false);
@@ -586,6 +655,7 @@ export default function App() {
   }, []);
 
   const open = useCallback((id: string, preview?: Item) => {
+    void preloadDetail();
     historyCtrlRef.current?.open(id, preview);
   }, []);
 
@@ -631,6 +701,7 @@ export default function App() {
 
   // ---- full-width page pager: the browser owns the fling and the snap
   const mountPages = useCallback((ids: Tab[]) => {
+    for (const id of ids) preloadTab(id);
     setMounted((prev) => {
       const missing = ids.filter((id) => !prev.includes(id));
       return missing.length ? [...prev, ...missing] : prev;
@@ -770,6 +841,46 @@ export default function App() {
     settings: settingsScroll,
   };
 
+  // Warm the lazy tab/detail modules once the library has painted so they are
+  // available to mount and cached by the service worker before first use.
+  useEffect(() => {
+    if (!ready) return;
+    let idleId: number | undefined;
+    let timeoutId: number | undefined;
+    const warm = () => {
+      void preloadUpcoming();
+      void preloadHistory();
+      void preloadSearch();
+      void preloadSettings();
+      void preloadDetail();
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      idleId = window.requestIdleCallback(warm, { timeout: 1500 });
+    } else {
+      timeoutId = window.setTimeout(warm, 300);
+    }
+    return () => {
+      if (idleId !== undefined) window.cancelIdleCallback(idleId);
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+    };
+  }, [ready]);
+
+  useEffect(() => {
+    setTabSubscriptionsPaused(!!detail);
+  }, [detail]);
+
+  useEffect(() => () => setTabSubscriptionsPaused(false), []);
+
+  const tabIndex = TABS.findIndex((t) => t.id === tab);
+  // Keep the visible tab and the immediate swipe neighbors live; freeze pages
+  // that are out of reach. Hidden tabs still read the latest snapshot as soon
+  // as they become active. While Detail is open the store subscription is
+  // paused instead, so opening Detail does not re-render inert tabs either.
+  const isTabLive = (id: Tab) => {
+    const idx = TABS.findIndex((t) => t.id === id);
+    return Math.abs(idx - tabIndex) <= 1;
+  };
+
   return (
     <div ref={shellRef} className="app-shell">
       <LoadingScreen ready={ready} />
@@ -803,18 +914,18 @@ export default function App() {
                 >
                   {mounted.includes(id) ? (
                     id === "library" ? (
-                      <MemoLibrary items={items} eps={eps} onOpen={open} goSearch={goSearch} scrollRef={libraryScroll} />
+                      <MemoLibrary active={isTabLive("library")} onOpen={open} goSearch={goSearch} scrollRef={libraryScroll} />
                     ) : id === "upcoming" ? (
-                      <MemoUpcoming items={items} eps={eps} onOpen={open} />
+                      <MemoUpcoming active={isTabLive("upcoming")} onOpen={open} />
                     ) : id === "search" ? (
                       <MemoSearch
-                        items={items}
+                        active={isTabLive("search")}
                         onOpen={open}
                         inputRef={searchInput}
                         scrollRef={searchScroll}
                       />
                     ) : id === "history" ? (
-                      <MemoHistory items={items} eps={eps} onOpen={open} scrollRef={historyScroll} />
+                      <MemoHistory active={isTabLive("history")} onOpen={open} scrollRef={historyScroll} />
                     ) : (
                       <MemoSettings />
                     )
@@ -839,7 +950,7 @@ export default function App() {
       />
 
       {detail ? (
-        <Detail
+        <DynamicDetail
           key={detail.id}
           item={detail}
           data={eps[detail.id]}

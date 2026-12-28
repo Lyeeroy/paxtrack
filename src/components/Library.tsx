@@ -3,7 +3,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { formatEp, relDay, statsFor } from "@/lib/episodes";
+import { formatEp, relDay, statsFor, todayStr } from "@/lib/episodes";
 import { quickUnwatch, quickWatch } from "@/lib/actions";
 import { setActiveFolderId, useActiveFolderId, useFolders } from "@/lib/folders";
 import {
@@ -16,6 +16,7 @@ import {
 } from "@/lib/library-filter";
 import { useLibraryPrefs, type LibraryEpisodeDisplay } from "@/lib/library-prefs";
 import { STATUS_OPTIONS } from "@/lib/status";
+import { useStoreWhen } from "@/lib/store";
 import { haptic } from "@/lib/toast";
 import type { EpData, Item, Status, TypeFilter } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -41,19 +42,21 @@ const Card = memo(function Card({
   item,
   data,
   episodeDisplay,
+  today,
   onOpen,
 }: {
   item: Item;
   data: EpData | undefined;
   episodeDisplay: LibraryEpisodeDisplay;
+  today: string;
   onOpen: (id: string) => void;
 }) {
-  const st = statsFor(item, data);
+  const st = statsFor(item, data, today);
   const leftSuffix = st.backlog > 0 ? ` · ${st.backlog} left` : "";
   let sub: string;
   let subNode: ReactNode;
   if (item.type === "movie") {
-    sub = item.watched.m ? "Watched" : item.releaseDate && st.aired === 0 ? `Releases ${relDay(item.releaseDate)}` : "Not watched";
+    sub = item.watched.m ? "Watched" : item.releaseDate && st.aired === 0 ? `Releases ${relDay(item.releaseDate, today)}` : "Not watched";
     subNode = sub;
   } else if (!data) {
     sub = "Loading episodes…";
@@ -76,7 +79,7 @@ const Card = memo(function Card({
       sub = "No episodes";
       subNode = sub;
     } else if (st.upcoming?.air && st.aired === 0) {
-      sub = `${formatEp(st.upcoming)} · ${relDay(st.upcoming.air)}`;
+      sub = `${formatEp(st.upcoming)} · ${relDay(st.upcoming.air, today)}`;
       subNode = sub;
     } else {
       sub = "Not started";
@@ -96,7 +99,7 @@ const Card = memo(function Card({
       </>
     );
   } else if (st.upcoming?.air) {
-    sub = `${formatEp(st.upcoming)} · ${relDay(st.upcoming.air)}`;
+    sub = `${formatEp(st.upcoming)} · ${relDay(st.upcoming.air, today)}`;
     subNode = sub;
   } else {
     sub = st.watched >= st.total && st.total > 0 ? "Caught up" : "No episodes";
@@ -147,18 +150,17 @@ const Card = memo(function Card({
 });
 
 export default function Library({
-  items,
-  eps,
+  active,
   onOpen,
   goSearch,
   scrollRef,
 }: {
-  items: Item[];
-  eps: Record<string, EpData>;
+  active: boolean;
   onOpen: (id: string) => void;
   goSearch: () => void;
   scrollRef: RefObject<HTMLElement | null>;
 }) {
+  const { items, eps } = useStoreWhen(active);
   const [filter, setFilterState] = useState<Status>(lastFilter);
   const folderId = useActiveFolderId();
   const [folderDrawerOpen, setFolderDrawerOpen] = useState(false);
@@ -248,9 +250,10 @@ export default function Library({
     [filteredItems, folders, filter],
   );
 
+  const today = todayStr();
   const list = useMemo(
-    () => sortLibraryItems(folderItems.filter((i) => i.status === filter), eps, undefined, sort),
-    [folderItems, eps, filter, sort],
+    () => sortLibraryItems(folderItems.filter((i) => i.status === filter), eps, today, sort),
+    [folderItems, eps, filter, sort, today],
   );
 
   const { readyList, caughtUpList } = useMemo(() => {
@@ -260,11 +263,11 @@ export default function Library({
     const ready: Item[] = [];
     const caughtUp: Item[] = [];
     for (const item of list) {
-      if (statsFor(item, eps[item.id]).backlog > 0) ready.push(item);
+      if (statsFor(item, eps[item.id], today).backlog > 0) ready.push(item);
       else caughtUp.push(item);
     }
     return { readyList: ready, caughtUpList: caughtUp };
-  }, [filter, sort, list, eps]);
+  }, [filter, sort, list, eps, today]);
   const splitWatching = readyList.length > 0 && caughtUpList.length > 0;
 
   const activeStatusLabel = STATUS_OPTIONS.find((f) => f.id === filter)?.label ?? "";
@@ -525,7 +528,7 @@ export default function Library({
                   </div>
                   <ul className="space-y-2 px-4">
                     {readyList.map((i) => (
-                      <Card key={i.id} item={i} data={eps[i.id]} episodeDisplay={episodeDisplay} onOpen={onOpen} />
+                      <Card key={i.id} item={i} data={eps[i.id]} episodeDisplay={episodeDisplay} today={today} onOpen={onOpen} />
                     ))}
                   </ul>
                 </section>
@@ -535,7 +538,7 @@ export default function Library({
                   </SectionHeading>
                   <ul className="space-y-2 px-4">
                     {caughtUpList.map((i) => (
-                      <Card key={i.id} item={i} data={eps[i.id]} episodeDisplay={episodeDisplay} onOpen={onOpen} />
+                      <Card key={i.id} item={i} data={eps[i.id]} episodeDisplay={episodeDisplay} today={today} onOpen={onOpen} />
                     ))}
                   </ul>
                 </section>
@@ -543,7 +546,7 @@ export default function Library({
             ) : (
               <ul className="space-y-2 px-4">
                 {list.map((i) => (
-                  <Card key={i.id} item={i} data={eps[i.id]} episodeDisplay={episodeDisplay} onOpen={onOpen} />
+                  <Card key={i.id} item={i} data={eps[i.id]} episodeDisplay={episodeDisplay} today={today} onOpen={onOpen} />
                 ))}
               </ul>
             )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { buildWatchStats, type ActivityBucket, type StatsRange } from "@/lib/history-stats";
 import { haptic } from "@/lib/toast";
 import type { EpData, Item, TypeFilter } from "@/lib/types";
@@ -219,6 +219,350 @@ function CalendarHeatmapGrid({
   );
 }
 
+function WatchStatsPanel({
+  items,
+  eps,
+  range,
+  setRange,
+  typeFilter,
+  setTypeFilter,
+  selectedKey,
+  setSelectedKey,
+  periodOpen,
+  setPeriodOpen,
+  expanded,
+  setExpanded,
+  onClose,
+  onOpenTitle,
+}: {
+  items: readonly Item[];
+  eps: Record<string, EpData>;
+  range: StatsRange;
+  setRange: Dispatch<SetStateAction<StatsRange>>;
+  typeFilter: TypeFilter;
+  setTypeFilter: Dispatch<SetStateAction<TypeFilter>>;
+  selectedKey: string | null;
+  setSelectedKey: Dispatch<SetStateAction<string | null>>;
+  periodOpen: boolean;
+  setPeriodOpen: Dispatch<SetStateAction<boolean>>;
+  expanded: boolean;
+  setExpanded: Dispatch<SetStateAction<boolean>>;
+  onClose: () => void;
+  onOpenTitle: (id: string) => void;
+}) {
+  const stats = useMemo(() => {
+    // eslint-disable-next-line react-hooks/purity -- refreshed per store/filter/open change
+    return buildWatchStats(items, eps, typeFilter, range, Date.now());
+  }, [items, eps, typeFilter, range]);
+
+  const selectedBucket = selectedKey
+    ? stats.series.find((b) => b.key === selectedKey) ?? null
+    : null;
+
+  const headerSub =
+    range === "all" && stats.firstWatchTs
+      ? `${stats.totalAllTime} watched · since ${SINCE_FMT.format(stats.firstWatchTs)}`
+      : `${stats.periodTotal} watched · ${stats.periodTitles} ${stats.periodTitles === 1 ? "title" : "titles"}`;
+
+  const chartTitle =
+    range === "7d"
+      ? "Last 7 days"
+      : range === "30d"
+        ? "Last 30 days"
+        : "Day of week";
+
+  const chartCaption = selectedBucket
+    ? `${selectedBucket.label} · ${selectedBucket.count} watched`
+    : stats.peakDay
+      ? `Peak ${stats.peakDay.label} · ${stats.peakDay.count}`
+      : "No activity";
+
+  const paceLabel =
+    stats.activeDays > 0 ? stats.avgPerActiveDay.toFixed(1) : "0";
+
+  return (
+    <>
+      <div className="pointer-events-auto absolute inset-x-0 top-0 z-10 rounded-t-[inherit] bg-surface/90 backdrop-blur-xl">
+        <DrawerSwipeHandle />
+        <DrawerHeader className="flex-row items-center justify-between gap-3 p-0 px-4 pt-1 pb-3 text-left md:gap-3 group-data-[swipe-axis=y]/drawer-popup:text-left">
+          <div className="min-w-0 flex-1">
+            <DrawerTitle className="truncate text-[18px] font-semibold leading-tight tracking-tight text-fg">
+              Watch stats
+            </DrawerTitle>
+            <DrawerDescription className="mt-0.5 truncate text-xs text-dim">
+              {headerSub}
+            </DrawerDescription>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              variant="ghost"
+              size="icon"
+              type="button"
+              onClick={() => setExpanded(!expanded)}
+              aria-label={expanded ? "Collapse watch stats" : "Expand watch stats"}
+              className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
+            >
+              {expanded ? (
+                <IconExpandDown className="size-5" />
+              ) : (
+                <IconExpandUp className="size-5" />
+              )}
+            </Button>
+            <DrawerClose
+              aria-label="Close"
+              className="flex size-11 shrink-0 items-center justify-center rounded-full text-dim hover:text-fg active:bg-raised"
+            >
+              <IconClose className="size-5" />
+            </DrawerClose>
+          </div>
+        </DrawerHeader>
+      </div>
+
+      <div className={`no-scrollbar flex min-h-0 flex-1 flex-col gap-4 overscroll-contain px-4 pt-[90px] pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+28px)] scroll-pt-[90px] ${expanded ? "overflow-y-auto" : "overflow-y-hidden"}`}>
+        <FilterToggle
+          label="Media type"
+          value={typeFilter}
+          options={MEDIA_OPTIONS}
+          variant="pill"
+          columns={4}
+          onChange={(next) => {
+            haptic(8);
+            setTypeFilter(next);
+            setSelectedKey(null);
+          }}
+        />
+        <div className={cn("shrink-0 rounded-2xl", !periodOpen && "overflow-hidden")}>
+          <SettingDropdown
+            label="Period"
+            value={range}
+            options={RANGE_OPTIONS}
+            variant="compact"
+            chevron="down"
+            className="rounded-2xl border border-line bg-raised/60"
+            onOpenChange={setPeriodOpen}
+            onChange={(next) => {
+              haptic(8);
+              setRange(next);
+              setSelectedKey(null);
+            }}
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <div className="rounded-2xl border border-line bg-raised/60 px-4 py-3.5">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-faint">
+              Streak
+            </p>
+            <p
+              className={cn(
+                "mt-1 text-xl font-semibold tabular-nums leading-tight",
+                stats.currentStreak > 0 ? "text-accent" : "text-dim",
+              )}
+            >
+              {stats.currentStreak}d
+            </p>
+            <p className="mt-0.5 truncate text-xs text-dim">
+              {stats.watchedToday
+                ? `${stats.todayCount} today`
+                : stats.currentStreak > 0
+                  ? "watch today"
+                  : "no active run"}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-line bg-raised/60 px-4 py-3.5">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-faint">
+              Best run
+            </p>
+            <p className="mt-1 text-xl font-semibold tabular-nums leading-tight text-fg">
+              {stats.bestStreak}d
+            </p>
+            <p className="mt-0.5 truncate text-xs text-dim">longest streak</p>
+          </div>
+
+          <div className="rounded-2xl border border-line bg-raised/60 px-4 py-3.5">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-faint">
+              Watched
+            </p>
+            <p className="mt-1 text-xl font-semibold tabular-nums leading-tight text-fg">
+              {stats.periodTotal}
+            </p>
+            <p className="mt-0.5 truncate text-xs text-dim">
+              {stats.periodEpisodes > 0 && stats.periodMovies > 0
+                ? `${stats.periodEpisodes} ep · ${stats.periodMovies} mov`
+                : stats.periodMovies > 0
+                  ? `${stats.periodMovies} ${stats.periodMovies === 1 ? "movie" : "movies"}`
+                  : `${stats.periodTitles} ${stats.periodTitles === 1 ? "title" : "titles"}`}
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-line bg-raised/60 px-4 py-3.5">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-faint">
+              Pace
+            </p>
+            <p className="mt-1 text-xl font-semibold tabular-nums leading-tight text-fg">
+              {paceLabel}
+            </p>
+            <p className="mt-0.5 truncate text-xs text-dim">
+              {stats.activeDays} active {stats.activeDays === 1 ? "day" : "days"}
+            </p>
+          </div>
+        </div>
+
+        {stats.periodTotal === 0 ? (
+          <div className="rounded-2xl border border-line bg-raised/60 px-4 py-6">
+            <Empty
+              className="px-0 py-2"
+              icon={<IconStats className="size-5 text-faint" />}
+              title="Nothing watched in this view"
+              hint="Try switching to All time or another media type."
+            />
+            {range !== "all" || typeFilter !== "all" ? (
+              <div className="mt-3 flex justify-center">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    haptic(8);
+                    setRange("all");
+                    setTypeFilter("all");
+                    setSelectedKey(null);
+                  }}
+                  className="h-10 rounded-full border border-line bg-surface px-4 text-[13px] font-normal text-fg hover:bg-surface active:bg-raised"
+                >
+                  Show all time
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <>
+            <section className="rounded-2xl border border-line bg-raised/60 p-4">
+              <div className="flex items-baseline justify-between gap-2">
+                <SectionHeading as="h3">{chartTitle}</SectionHeading>
+                <p className="truncate text-xs tabular-nums text-dim">
+                  {chartCaption}
+                </p>
+              </div>
+
+              {range === "30d" ? (
+                <CalendarHeatmapGrid
+                  series={stats.series}
+                  leadingEmpty={stats.leadingEmpty}
+                  selectedKey={selectedKey}
+                  onSelect={(key) =>
+                    setSelectedKey((prev) => (prev === key ? null : key))
+                  }
+                />
+              ) : (
+                <SeriesBarChart
+                  series={stats.series}
+                  selectedKey={selectedKey}
+                  onSelect={(key) =>
+                    setSelectedKey((prev) => (prev === key ? null : key))
+                  }
+                />
+              )}
+            </section>
+
+            {typeFilter === "all" ? (
+              <section className="rounded-2xl border border-line bg-raised/60 p-4">
+                <div className="flex items-baseline justify-between gap-2">
+                  <SectionHeading as="h3">Media mix</SectionHeading>
+                  <span className="text-xs tabular-nums text-faint">
+                    {stats.periodTitles} {stats.periodTitles === 1 ? "title" : "titles"}
+                  </span>
+                </div>
+                <div className="mt-3 flex flex-col gap-3">
+                  {stats.mediaBreakdown.map((row) => {
+                    const pct = Math.round(row.share * 100);
+                    return (
+                      <div key={row.kind}>
+                        <div className="mb-1.5 flex items-baseline justify-between gap-2 text-xs">
+                          <span className="font-medium text-fg">{row.label}</span>
+                          <span className="tabular-nums text-dim">
+                            {row.count} watched · {pct}%
+                          </span>
+                        </div>
+                        <Progress
+                          value={row.share}
+                          label={`${row.label} share`}
+                          trackClassName="h-1 bg-surface"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ) : null}
+
+            {stats.topTitles.length > 0 ? (
+              <section className="rounded-2xl border border-line bg-raised/60 p-4">
+                <div className="flex items-baseline justify-between gap-2 pb-1">
+                  <SectionHeading as="h3">Most watched</SectionHeading>
+                  <span className="text-xs text-faint">Tap to open</span>
+                </div>
+                <ul className="divide-y divide-line/80">
+                  {stats.topTitles.map((entry) => {
+                    const countLabel =
+                      entry.item.type === "movie"
+                        ? "Watched"
+                        : `${entry.count} ${entry.count === 1 ? "episode" : "episodes"}`;
+                    return (
+                      <li key={entry.item.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            haptic(8);
+                            onClose();
+                            onOpenTitle(entry.item.id);
+                          }}
+                          aria-label={`${entry.item.title}. ${countLabel}. Open details`}
+                          className="flex min-h-16 w-full items-center gap-3 py-2.5 text-left active:opacity-80"
+                        >
+                          <Poster
+                            path={entry.item.poster}
+                            title={entry.item.title}
+                            w={40}
+                            h={56}
+                            frameClassName="rounded-xl border border-line bg-surface/90"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-[15px] font-medium text-fg">
+                              {entry.item.title}
+                            </p>
+                            <div className="mt-0.5 flex items-center gap-2 text-xs text-dim">
+                              <TypeTag
+                                anime={entry.item.anime}
+                                type={entry.item.type}
+                              />
+                              <span className="truncate tabular-nums">
+                                {countLabel}
+                              </span>
+                            </div>
+                            <div className="mt-1.5">
+                              <Progress
+                                value={entry.stats.progress}
+                                label={`${entry.item.title} progress`}
+                                trackClassName="h-1 bg-surface"
+                              />
+                            </div>
+                          </div>
+                          <IconNext className="size-4 shrink-0 text-faint" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ) : null}
+          </>
+        )}
+      </div>
+    </>
+    );
+}
+
 export default function WatchStatsDrawer({
   open,
   onClose,
@@ -259,36 +603,6 @@ export default function WatchStatsDrawer({
       },
     });
 
-  const stats = useMemo(() => {
-    // eslint-disable-next-line react-hooks/purity -- refreshed per store/filter/open change
-    return buildWatchStats(items, eps, typeFilter, range, Date.now());
-  }, [items, eps, typeFilter, range]);
-
-  const selectedBucket = selectedKey
-    ? stats.series.find((b) => b.key === selectedKey) ?? null
-    : null;
-
-  const headerSub =
-    range === "all" && stats.firstWatchTs
-      ? `${stats.totalAllTime} watched · since ${SINCE_FMT.format(stats.firstWatchTs)}`
-      : `${stats.periodTotal} watched · ${stats.periodTitles} ${stats.periodTitles === 1 ? "title" : "titles"}`;
-
-  const chartTitle =
-    range === "7d"
-      ? "Last 7 days"
-      : range === "30d"
-        ? "Last 30 days"
-        : "Day of week";
-
-  const chartCaption = selectedBucket
-    ? `${selectedBucket.label} · ${selectedBucket.count} watched`
-    : stats.peakDay
-      ? `Peak ${stats.peakDay.label} · ${stats.peakDay.count}`
-      : "No activity";
-
-  const paceLabel =
-    stats.activeDays > 0 ? stats.avgPerActiveDay.toFixed(1) : "0";
-
   return (
     <Drawer {...drawerProps}>
       <DrawerContent
@@ -296,283 +610,22 @@ export default function WatchStatsDrawer({
         onFocusCapture={onFocusCapture}
         className={SNAP_DRAWER_CONTENT_CLASS}
       >
-        <div className="pointer-events-auto absolute inset-x-0 top-0 z-10 rounded-t-[inherit] bg-surface/90 backdrop-blur-xl">
-          <DrawerSwipeHandle />
-          <DrawerHeader className="flex-row items-center justify-between gap-3 p-0 px-4 pt-1 pb-3 text-left md:gap-3 group-data-[swipe-axis=y]/drawer-popup:text-left">
-            <div className="min-w-0 flex-1">
-              <DrawerTitle className="truncate text-[18px] font-semibold leading-tight tracking-tight text-fg">
-                Watch stats
-              </DrawerTitle>
-              <DrawerDescription className="mt-0.5 truncate text-xs text-dim">
-                {headerSub}
-              </DrawerDescription>
-            </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <Button
-                variant="ghost"
-                size="icon"
-                type="button"
-                onClick={() => setExpanded(!expanded)}
-                aria-label={expanded ? "Collapse watch stats" : "Expand watch stats"}
-                className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised"
-              >
-                {expanded ? (
-                  <IconExpandDown className="size-5" />
-                ) : (
-                  <IconExpandUp className="size-5" />
-                )}
-              </Button>
-              <DrawerClose
-                aria-label="Close"
-                className="flex size-11 shrink-0 items-center justify-center rounded-full text-dim hover:text-fg active:bg-raised"
-              >
-                <IconClose className="size-5" />
-              </DrawerClose>
-            </div>
-          </DrawerHeader>
-        </div>
-
-        <div className={`no-scrollbar flex min-h-0 flex-1 flex-col gap-4 overscroll-contain px-4 pt-[90px] pb-[calc(var(--app-bottom-inset,env(safe-area-inset-bottom))+28px)] scroll-pt-[90px] ${expanded ? "overflow-y-auto" : "overflow-y-hidden"}`}>
-          <FilterToggle
-            label="Media type"
-            value={typeFilter}
-            options={MEDIA_OPTIONS}
-            variant="pill"
-            columns={4}
-            onChange={(next) => {
-              haptic(8);
-              setTypeFilter(next);
-              setSelectedKey(null);
-            }}
-          />
-          <div className={cn("shrink-0 rounded-2xl", !periodOpen && "overflow-hidden")}>
-            <SettingDropdown
-              label="Period"
-              value={range}
-              options={RANGE_OPTIONS}
-              variant="compact"
-              chevron="down"
-              className="rounded-2xl border border-line bg-raised/60"
-              onOpenChange={setPeriodOpen}
-              onChange={(next) => {
-                haptic(8);
-                setRange(next);
-                setSelectedKey(null);
-              }}
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-2xl border border-line bg-raised/60 px-4 py-3.5">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-faint">
-                Streak
-              </p>
-              <p
-                className={cn(
-                  "mt-1 text-xl font-semibold tabular-nums leading-tight",
-                  stats.currentStreak > 0 ? "text-accent" : "text-dim",
-                )}
-              >
-                {stats.currentStreak}d
-              </p>
-              <p className="mt-0.5 truncate text-xs text-dim">
-                {stats.watchedToday
-                  ? `${stats.todayCount} today`
-                  : stats.currentStreak > 0
-                    ? "watch today"
-                    : "no active run"}
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-line bg-raised/60 px-4 py-3.5">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-faint">
-                Best run
-              </p>
-              <p className="mt-1 text-xl font-semibold tabular-nums leading-tight text-fg">
-                {stats.bestStreak}d
-              </p>
-              <p className="mt-0.5 truncate text-xs text-dim">longest streak</p>
-            </div>
-
-            <div className="rounded-2xl border border-line bg-raised/60 px-4 py-3.5">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-faint">
-                Watched
-              </p>
-              <p className="mt-1 text-xl font-semibold tabular-nums leading-tight text-fg">
-                {stats.periodTotal}
-              </p>
-              <p className="mt-0.5 truncate text-xs text-dim">
-                {stats.periodEpisodes > 0 && stats.periodMovies > 0
-                  ? `${stats.periodEpisodes} ep · ${stats.periodMovies} mov`
-                  : stats.periodMovies > 0
-                    ? `${stats.periodMovies} ${stats.periodMovies === 1 ? "movie" : "movies"}`
-                    : `${stats.periodTitles} ${stats.periodTitles === 1 ? "title" : "titles"}`}
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-line bg-raised/60 px-4 py-3.5">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-faint">
-                Pace
-              </p>
-              <p className="mt-1 text-xl font-semibold tabular-nums leading-tight text-fg">
-                {paceLabel}
-              </p>
-              <p className="mt-0.5 truncate text-xs text-dim">
-                {stats.activeDays} active {stats.activeDays === 1 ? "day" : "days"}
-              </p>
-            </div>
-          </div>
-
-          {stats.periodTotal === 0 ? (
-            <div className="rounded-2xl border border-line bg-raised/60 px-4 py-6">
-              <Empty
-                className="px-0 py-2"
-                icon={<IconStats className="size-5 text-faint" />}
-                title="Nothing watched in this view"
-                hint="Try switching to All time or another media type."
-              />
-              {range !== "all" || typeFilter !== "all" ? (
-                <div className="mt-3 flex justify-center">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => {
-                      haptic(8);
-                      setRange("all");
-                      setTypeFilter("all");
-                      setSelectedKey(null);
-                    }}
-                    className="h-10 rounded-full border border-line bg-surface px-4 text-[13px] font-normal text-fg hover:bg-surface active:bg-raised"
-                  >
-                    Show all time
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <>
-              <section className="rounded-2xl border border-line bg-raised/60 p-4">
-                <div className="flex items-baseline justify-between gap-2">
-                  <SectionHeading as="h3">{chartTitle}</SectionHeading>
-                  <p className="truncate text-xs tabular-nums text-dim">
-                    {chartCaption}
-                  </p>
-                </div>
-
-                {range === "30d" ? (
-                  <CalendarHeatmapGrid
-                    series={stats.series}
-                    leadingEmpty={stats.leadingEmpty}
-                    selectedKey={selectedKey}
-                    onSelect={(key) =>
-                      setSelectedKey((prev) => (prev === key ? null : key))
-                    }
-                  />
-                ) : (
-                  <SeriesBarChart
-                    series={stats.series}
-                    selectedKey={selectedKey}
-                    onSelect={(key) =>
-                      setSelectedKey((prev) => (prev === key ? null : key))
-                    }
-                  />
-                )}
-              </section>
-
-              {typeFilter === "all" ? (
-                <section className="rounded-2xl border border-line bg-raised/60 p-4">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <SectionHeading as="h3">Media mix</SectionHeading>
-                    <span className="text-xs tabular-nums text-faint">
-                      {stats.periodTitles} {stats.periodTitles === 1 ? "title" : "titles"}
-                    </span>
-                  </div>
-                  <div className="mt-3 flex flex-col gap-3">
-                    {stats.mediaBreakdown.map((row) => {
-                      const pct = Math.round(row.share * 100);
-                      return (
-                        <div key={row.kind}>
-                          <div className="mb-1.5 flex items-baseline justify-between gap-2 text-xs">
-                            <span className="font-medium text-fg">{row.label}</span>
-                            <span className="tabular-nums text-dim">
-                              {row.count} watched · {pct}%
-                            </span>
-                          </div>
-                          <Progress
-                            value={row.share}
-                            label={`${row.label} share`}
-                            trackClassName="h-1 bg-surface"
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-              ) : null}
-
-              {stats.topTitles.length > 0 ? (
-                <section className="rounded-2xl border border-line bg-raised/60 p-4">
-                  <div className="flex items-baseline justify-between gap-2 pb-1">
-                    <SectionHeading as="h3">Most watched</SectionHeading>
-                    <span className="text-xs text-faint">Tap to open</span>
-                  </div>
-                  <ul className="divide-y divide-line/80">
-                    {stats.topTitles.map((entry) => {
-                      const countLabel =
-                        entry.item.type === "movie"
-                          ? "Watched"
-                          : `${entry.count} ${entry.count === 1 ? "episode" : "episodes"}`;
-                      return (
-                        <li key={entry.item.id}>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              haptic(8);
-                              onClose();
-                              onOpenTitle(entry.item.id);
-                            }}
-                            aria-label={`${entry.item.title}. ${countLabel}. Open details`}
-                            className="flex min-h-16 w-full items-center gap-3 py-2.5 text-left active:opacity-80"
-                          >
-                            <Poster
-                              path={entry.item.poster}
-                              title={entry.item.title}
-                              w={40}
-                              h={56}
-                              frameClassName="rounded-xl border border-line bg-surface/90"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-[15px] font-medium text-fg">
-                                {entry.item.title}
-                              </p>
-                              <div className="mt-0.5 flex items-center gap-2 text-xs text-dim">
-                                <TypeTag
-                                  anime={entry.item.anime}
-                                  type={entry.item.type}
-                                />
-                                <span className="truncate tabular-nums">
-                                  {countLabel}
-                                </span>
-                              </div>
-                              <div className="mt-1.5">
-                                <Progress
-                                  value={entry.stats.progress}
-                                  label={`${entry.item.title} progress`}
-                                  trackClassName="h-1 bg-surface"
-                                />
-                              </div>
-                            </div>
-                            <IconNext className="size-4 shrink-0 text-faint" />
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              ) : null}
-            </>
-          )}
-        </div>
+        <WatchStatsPanel
+          items={items}
+          eps={eps}
+          range={range}
+          setRange={setRange}
+          typeFilter={typeFilter}
+          setTypeFilter={setTypeFilter}
+          selectedKey={selectedKey}
+          setSelectedKey={setSelectedKey}
+          periodOpen={periodOpen}
+          setPeriodOpen={setPeriodOpen}
+          expanded={expanded}
+          setExpanded={setExpanded}
+          onClose={onClose}
+          onOpenTitle={onOpenTitle}
+        />
       </DrawerContent>
     </Drawer>
   );

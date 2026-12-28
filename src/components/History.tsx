@@ -3,7 +3,7 @@
 import { memo, useCallback, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
-import { addDays, relDay, todayStr } from "@/lib/episodes";
+import { addDays, parseLocalDate, relDay, todayStr } from "@/lib/episodes";
 import {
   buildHistory,
   countHistoryByDay,
@@ -11,6 +11,7 @@ import {
   type HistoryEntry,
 } from "@/lib/history";
 import { TYPE_FILTER_OPTIONS } from "@/lib/library-filter";
+import { useStoreWhen } from "@/lib/store";
 import { haptic } from "@/lib/toast";
 import type { EpData, Item, TypeFilter } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -37,6 +38,16 @@ const DAY_FMT = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
 });
 
+const dayHeaderCache = new Map<string, string>();
+function fullDayLabel(day: string): string {
+  let label = dayHeaderCache.get(day);
+  if (label === undefined) {
+    label = DAY_FMT.format(parseLocalDate(day));
+    dayHeaderCache.set(day, label);
+  }
+  return label;
+}
+
 const HistoryRow = memo(function HistoryRow({
   entry,
   dayHeader,
@@ -50,7 +61,8 @@ const HistoryRow = memo(function HistoryRow({
   isToday: boolean;
   onOpen: (id: string) => void;
 }) {
-  const timeLabel = TIME_FMT.format(entry.ts);
+  const date = new Date(entry.ts);
+  const timeLabel = TIME_FMT.format(date);
 
   return (
     <li className="cv">
@@ -78,7 +90,7 @@ const HistoryRow = memo(function HistoryRow({
         </div>
         <time
           className="shrink-0 text-xs tabular-nums text-faint"
-          dateTime={new Date(entry.ts).toISOString()}
+          dateTime={date.toISOString()}
         >
           {timeLabel}
         </time>
@@ -88,16 +100,15 @@ const HistoryRow = memo(function HistoryRow({
 });
 
 export default function History({
-  items,
-  eps,
+  active,
   onOpen,
   scrollRef,
 }: {
-  items: Item[];
-  eps: Record<string, EpData>;
+  active: boolean;
   onOpen: (id: string) => void;
   scrollRef: RefObject<HTMLElement | null>;
 }) {
+  const { items, eps } = useStoreWhen(active);
   const [limit, setLimit] = useState(60);
   const [filterOpen, setFilterOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -338,7 +349,7 @@ export default function History({
               const dayHeader = showHeader
                 ? e.day === today || e.day === yesterday
                   ? relDay(e.day, today)
-                  : DAY_FMT.format(e.ts)
+                  : fullDayLabel(e.day)
                 : null;
               return (
                 <HistoryRow

@@ -22,9 +22,10 @@ Rule of thumb: **components never touch IndexedDB, Supabase or `fetch` directly.
 ## The in-memory store (`src/lib/store.ts`)
 
 - Module-level `Map<string, Item>` for items, a plain object for `eps` (`Record<string, EpData>`), and an immutable `snap` rebuilt by `emit()`.
-- `useStore()` is a thin `useSyncExternalStore` wrapper; server snapshot is the same object.
+- `useStore()` is a thin `useSyncExternalStore` wrapper; server snapshot is the same object. Tab pages use `useStoreWhen(active)` instead (see below).
 - `getSnapshot()` exists for imperative, non-React readers (`refresh.ts`, `notify.ts`, `App.tsx`).
 - Two listener sets: `listeners` (re-render on any state change) and `changeListeners` (**local user edits only**, used to schedule cloud sync). Remote applies deliberately do not fire `changeListeners`.
+- Tab views subscribe through `useStoreWhen(active)`: only the visible tab and its immediate swipe neighbors stay live; hidden tabs keep their last snapshot and catch up from `getSnapshot()` when activated. While `Detail` is open, `App` pauses tab notifications via `setTabSubscriptionsPaused(true)` and flushes pending callbacks on close, so edits in Detail never recompute inert tabs.
 - `emit()` filters out `deleted` and `preview` items, so the UI only ever sees visible library items. `allItemsRaw()` is the unfiltered version used by sync.
 
 Every mutator funnels through `commit(item, touch = true)`, which:
@@ -42,7 +43,7 @@ Detail/Library.tsx → toggleEpisode() / quickWatch()
   → changeListeners           → sync.ts debounces 2.5 s → syncNow()
 ```
 
-Status can change automatically: watching a first episode moves `planned → watching`; finishing the last aired episode of a movie or a non-ongoing show moves to `completed`. `saveTitle()` can move a `completed` show back to `watching` when TMDB reports new episodes for a returning series.
+Status can change automatically: watching a first episode moves `planned → watching`; finishing the last aired episode of a movie or a non-ongoing show moves to `completed`. `saveTitle()` can move a `completed` show back to `watching` when TMDB reports new episodes for a returning series. When a background refresh returns identical episode lists and metadata, `saveTitle()` keeps the existing `Item`/`EpData` identities, bumps only `refreshedAt` in place, writes it to IndexedDB and skips `emit()`, keeping stats/history caches and subscribed tabs warm.
 
 ## Sync engine (`src/lib/sync.ts`)
 
@@ -76,6 +77,13 @@ Why pull before push: pushing first could overwrite a newer cloud copy with stal
 - `GET /api/tmdb/title?type=&id=` proxies movie or TV details. For TV it fetches each season via `/tv/{id}/season/{n}` in parallel batches of 6 (with `revalidate = 0` to bypass Next.js's 2 MB `fetch` cache limit on large multi-season or long-running shows) and caches the slim projected `TitlePayload` in memory for 1 hour. Both `TitlePayload` and `SearchResult` (via `toSearchResult()`) carry TMDB's canonical `backdrop_path` as `backdrop` — a path, never a URL — so Library rows can render a backdrop; `toSearchResult()` also maps the first two `genre_ids` to display labels (`genres`) via `GENRES` for the editorial Search/Browse row.
 - `src/lib/tmdb-server.ts` holds the only code that reads `TMDB_API_KEY` and calls TMDB, with `fetch(..., { next: { revalidate } })` (or `{ cache: "no-store" }` when `revalidate <= 0`). The key never reaches the browser.
 - `refresh.ts` refreshes stale items (default 6 h) with a 2-worker queue, deduplicating in-flight requests by `epoch:itemId`. `Detail.tsx` refreshes the opened title when its data is missing or older than 1 h.
+
+## Client rendering and lazy loading
+
+- Pure derivation helpers cache by immutable identity: `statsFor` caches one result per `Item` keyed by `EpData` identity + day, `flatEps` caches the flattened list per `EpData`, and `buildHistory` caches formatted episode labels per `EpData`. `saveTitle` preserves those identities on unchanged refreshes (mutating only `refreshedAt`, which caches ignore). Watch/episode changes must keep replacing objects rather than mutating `watched` or seasons in place.
+- Views compute one `today = todayStr()` per render and pass it to `statsFor`/`relDay`/`Card`/`EpRow`; shared `dayEpoch` and `parseLocalDate` (`src/lib/episodes.ts`) replace per-call date parsing, and `relDay` uses static `Intl.DateTimeFormat` instances plus a per-day cache. `buildHistory`, `buildWatchStats` and `buildUpcoming` use single-pass or time-windowed scans.
+- The five tabs and `Detail` are code-split in `App.tsx` through `lazyWithPreload` (a tiny cached-module + `useSyncExternalStore` wrapper, deliberately without `Suspense`). Chunks preload on mount/nav/open and warm during idle after `ready`; tabs pre-mount swipe neighbors shortly after settling.
+- `InfoDrawer` returns `null` until its first open and stays mounted afterwards so its close transition can finish. Inside `PagedDrawer`, only the active page renders on open and the rest warm after the transition; heavy drawer-only work (`WatchStatsPanel`, `LinksPanel`, `SimilarPage`'s `byId`) lives inside `DrawerContent` so closed drawers do not run it. See [ADR 0021](./decisions/0021-client-render-performance.md) for measured results and tradeoffs.
 
 ## Notifications — two paths, keep them in sync
 

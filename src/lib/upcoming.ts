@@ -1,4 +1,4 @@
-import { addDays, flatEps, formatEp, relDay, todayStr } from "./episodes";
+import { addDays, dayEpoch, flatEps, formatEp, relDay, todayStr } from "./episodes";
 import { matchesTypeFilter } from "./library-filter";
 import type { EpData, Item, TypeFilter } from "./types";
 
@@ -31,11 +31,6 @@ export interface UpcomingData {
   fresh: FreshRow[];
   groups: UpcomingGroup[];
   soonCount: number;
-}
-
-function dayEpoch(date: string): number {
-  const [y, m, d] = date.split("-").map(Number);
-  return Date.UTC(y, m - 1, d);
 }
 
 export function diffDays(from: string, to: string): number {
