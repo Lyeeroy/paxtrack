@@ -1,9 +1,19 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FocusEvent,
+  type KeyboardEvent,
+} from "react";
 import { Empty, SectionHeading, SkeletonRows } from "@/components/ui";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
@@ -50,6 +60,7 @@ import {
   IconLink,
   IconPencil,
   IconSimilar,
+  IconTrash,
   IconUpload,
   posterUrl,
 } from "./ui";
@@ -123,6 +134,117 @@ function linkHost(url: string) {
   } catch {
     return url;
   }
+}
+
+type LinkTone = "warn" | "accent" | "fg" | "danger";
+
+const LINK_TONE_CLASS: Record<LinkTone, string> = {
+  warn: "text-warn",
+  accent: "text-accent",
+  fg: "text-fg",
+  danger: "text-danger",
+};
+
+function templateHost(template: string) {
+  const match = template.trim().match(/^(?:https?:)?\/\/([^/?#]+)/i);
+  return match ? match[1].replace(/^www\./i, "").toLowerCase() : "";
+}
+
+function safeDecode(value: string) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function linkInitials(value: string) {
+  const words = value.trim().split(/\s+/).filter(Boolean);
+  if (words.length > 1) {
+    return words
+      .slice(0, 2)
+      .map((word) => word[0])
+      .join("")
+      .toUpperCase();
+  }
+  const letters = (words[0] ?? "").replace(/[^a-z0-9]/gi, "");
+  return (letters.slice(0, 2) || "?").toUpperCase();
+}
+
+function hasHost(host: string, domain: string) {
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
+function isGoogleHost(host: string) {
+  return hasHost(host, "google.com") || /^google\.[a-z.]+$/.test(host);
+}
+
+function linkBadge(name: string | undefined, host: string): { badge: string; tone: LinkTone } {
+  const h = host.toLowerCase().replace(/^www\./, "");
+  const n = (name ?? "").trim().toLowerCase();
+  if (hasHost(h, "imdb.com") || n === "imdb") return { badge: "IMDb", tone: "warn" };
+  if (hasHost(h, "themoviedb.org") || n === "tmdb") return { badge: "TMDB", tone: "accent" };
+  if (isGoogleHost(h) || n === "google") return { badge: "G", tone: "fg" };
+  if (hasHost(h, "trakt.tv") || n === "trakt") return { badge: "Tr", tone: "accent" };
+  if (hasHost(h, "rottentomatoes.com") || n === "rt" || n === "rotten tomatoes") {
+    return { badge: "RT", tone: "danger" };
+  }
+  if (hasHost(h, "reddit.com") || n === "reddit") return { badge: "Rd", tone: "warn" };
+  if (hasHost(h, "letterboxd.com") || n === "letterboxd") return { badge: "Lb", tone: "accent" };
+  if (hasHost(h, "justwatch.com") || n === "justwatch") return { badge: "JW", tone: "fg" };
+  if (hasHost(h, "youtube.com") || h === "youtu.be" || n === "youtube") return { badge: "YT", tone: "danger" };
+  if (hasHost(h, "wikipedia.org") || n === "wikipedia") return { badge: "W", tone: "fg" };
+  if (h === "myanimelist.net" || n === "myanimelist") return { badge: "MA", tone: "accent" };
+  if (h === "thetvdb.com" || n === "tvdb") return { badge: "TV", tone: "accent" };
+  if (h === "x.com" || h === "twitter.com" || n === "x" || n === "twitter") return { badge: "X", tone: "fg" };
+  if (hasHost(h, "facebook.com") || n === "facebook") return { badge: "f", tone: "accent" };
+  if (hasHost(h, "instagram.com") || n === "instagram") return { badge: "IG", tone: "danger" };
+  return { badge: linkInitials(name?.trim() || h), tone: "fg" };
+}
+
+function linkSubtitle(url: string | null, ctx: LinkContext, host: string) {
+  if (!url) return "Unavailable";
+  const h = host.toLowerCase().replace(/^www\./, "");
+  let parsed: URL | null = null;
+  try {
+    parsed = new URL(url);
+  } catch {
+    parsed = null;
+  }
+  const query =
+    parsed?.searchParams.get("q") ??
+    parsed?.searchParams.get("query") ??
+    parsed?.searchParams.get("search_query") ??
+    null;
+  if (isGoogleHost(h)) return `Web search · ${query ?? ctx.title}`;
+  if (query) return `Search · ${query}`;
+  const path = parsed ? safeDecode(parsed.pathname).replace(/^\/+|\/+$/g, "") : "";
+  const lowerPath = path.toLowerCase();
+  if (hasHost(h, "imdb.com")) {
+    if (lowerPath.includes("find") || lowerPath.includes("search")) return `Search · ${ctx.title}`;
+    const id = ctx.imdbId ?? path.split("/").filter(Boolean).pop();
+    return id ? `Title page · ${id}` : "Title page";
+  }
+  if (hasHost(h, "themoviedb.org")) {
+    if (lowerPath.includes("search") || lowerPath.includes("find")) return `Search · ${ctx.title}`;
+    return `${ctx.type === "tv" ? "TV series" : "Movie"} · #${ctx.tmdbId}`;
+  }
+  if (hasHost(h, "trakt.tv")) return `${ctx.type === "tv" ? "TV show" : "Movie"} · ${ctx.title}`;
+  if (hasHost(h, "rottentomatoes.com")) {
+    return `${ctx.type === "tv" ? "TV series" : "Movie"} · ${ctx.title}`;
+  }
+  if (hasHost(h, "reddit.com")) return `Reddit · ${ctx.title}`;
+  if (hasHost(h, "letterboxd.com")) return `${ctx.type === "tv" ? "TV series" : "Film"} · ${ctx.title}`;
+  if (hasHost(h, "justwatch.com")) return `Watch options · ${ctx.title}`;
+  if (path) return `${h || linkHost(url)} · ${path}`;
+  return h || linkHost(url);
+}
+
+function linkDisplay(link: CustomLink, url: string | null, ctx: LinkContext) {
+  const host = (url ? linkHost(url) : templateHost(link.template)).replace(/^www\./i, "");
+  const title = link.name || (url ? linkHost(url) : link.template);
+  const { badge, tone } = linkBadge(link.name, host);
+  return { title, subtitle: linkSubtitle(url, ctx, host), badge, tone };
 }
 
 function CastAvatar({ path, name }: { path: string | null; name: string }) {
@@ -397,130 +519,345 @@ function SimilarPage({
 
 function LinkRow({
   label,
-  value,
+  subtitle,
+  badge,
+  tone,
   href,
-  editing,
   reordering,
   isFirst,
   isLast,
+  menuOpen,
+  onMenuOpenChange,
   onMoveUp,
   onMoveDown,
   onEdit,
   onRemove,
+  onCopyUrl,
 }: {
   label: string;
-  value?: string | null;
+  subtitle: string;
+  badge: string;
+  tone: LinkTone;
   href: string | null;
-  editing?: boolean;
   reordering?: boolean;
   isFirst?: boolean;
   isLast?: boolean;
+  menuOpen: boolean;
+  onMenuOpenChange: (open: boolean) => void;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
   onEdit?: () => void;
   onRemove?: () => void;
+  onCopyUrl?: () => void;
 }) {
-  if (reordering) {
+  const rootRef = useRef<HTMLLIElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const actionRefs = useRef<Array<HTMLElement | null>>([]);
+  const restoreFocus = useRef(false);
+  const listId = useId();
+  const unavailable = !href;
+
+  const closeMenu = (returnFocus: boolean) => {
+    restoreFocus.current = returnFocus;
+    onMenuOpenChange(false);
+  };
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const target = actionRefs.current.find(
+      (el): el is HTMLElement =>
+        el !== null && !(el as HTMLButtonElement).disabled && el.getAttribute("aria-disabled") !== "true",
+    );
+    target?.focus({ preventScroll: true });
+  }, [menuOpen]);
+
+  useEffect(() => {
+    if (menuOpen || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    triggerRef.current?.focus({ preventScroll: true });
+  }, [menuOpen]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+        restoreFocus.current = false;
+        onMenuOpenChange(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [menuOpen, onMenuOpenChange]);
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLLIElement>) => {
+    if (!menuOpen) {
+      if (event.target === triggerRef.current && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+        event.preventDefault();
+        onMenuOpenChange(true);
+      }
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu(true);
+      return;
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") return;
+    event.preventDefault();
+    const focusable = actionRefs.current.filter(
+      (el): el is HTMLElement =>
+        el !== null && !(el as HTMLButtonElement).disabled && el.getAttribute("aria-disabled") !== "true",
+    );
+    if (!focusable.length) return;
+    const current = focusable.findIndex((el) => el === document.activeElement);
+    let next: number;
+    if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = focusable.length - 1;
+    else if (current < 0) next = event.key === "ArrowDown" ? 0 : focusable.length - 1;
+    else next = (current + (event.key === "ArrowDown" ? 1 : -1) + focusable.length) % focusable.length;
+    focusable[next]?.focus({ preventScroll: true });
+  };
+
+  const handleBlur = (event: FocusEvent<HTMLLIElement>) => {
+    if (!menuOpen) return;
+    const next = event.relatedTarget;
+    if (next instanceof Node && rootRef.current?.contains(next)) return;
+    restoreFocus.current = false;
+    onMenuOpenChange(false);
+  };
+
+  const tile = (
+    <span
+      className={cn(
+        "flex size-11 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-xs font-bold",
+        LINK_TONE_CLASS[tone],
+      )}
+    >
+      {badge}
+    </span>
+  );
+  const text = (
+    <span className="min-w-0 flex-1">
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className="truncate text-[15px] font-semibold text-fg">{label}</span>
+        <IconExternal className={cn("size-3.5 shrink-0 text-dim", unavailable && "opacity-40")} />
+      </span>
+      <span className="mt-0.5 block truncate text-xs text-dim">{subtitle}</span>
+    </span>
+  );
+  const actionRowClass =
+    "flex h-10 w-full items-center justify-start gap-2.5 whitespace-normal rounded-xl border-0 px-3 text-left text-[14px] font-medium text-fg active:translate-y-0 focus-visible:border-accent/60 focus-visible:ring-2 focus-visible:ring-accent/40";
+  const actionHover = "hover:bg-white/[0.05] active:bg-white/[0.08] dark:hover:bg-white/[0.05]";
+
+  if (menuOpen) {
     return (
-      <div className="flex min-h-[52px] items-center gap-0.5 px-4 py-1.5">
-        <span className="min-w-0 flex-1 pr-2">
-          <span className="block truncate text-[15px] text-fg">{label}</span>
-          {value ? <span className="block truncate text-[11px] text-faint">{value}</span> : null}
-        </span>
-        <Button
-          variant="ghost"
-          size="icon"
-          type="button"
-          disabled={isFirst}
-          onClick={onMoveUp}
-          aria-label={`Move ${label} up`}
-          className="size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised disabled:opacity-30"
+      <li ref={rootRef} onKeyDown={handleKeyDown} onBlur={handleBlur} className="relative">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none flex items-center gap-3 rounded-2xl border border-line bg-raised/70 p-3.5 opacity-0"
         >
-          <IconExpandUp className="size-5" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          type="button"
-          disabled={isLast}
-          onClick={onMoveDown}
-          aria-label={`Move ${label} down`}
-          className="mr-[-8px] size-11 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-raised disabled:opacity-30"
-        >
-          <IconExpandDown className="size-5" />
-        </Button>
-      </div>
+          {tile}
+          {text}
+          <span className="size-10 shrink-0" />
+        </div>
+        <div className="absolute -inset-x-px -top-px z-40 overflow-hidden rounded-2xl border border-white/15 bg-surface/75 shadow-[0_24px_48px_rgba(0,0,0,0.75)] backdrop-blur-2xl">
+          <Button
+            variant="ghost"
+            type="button"
+            aria-haspopup="listbox"
+            aria-expanded="true"
+            aria-controls={listId}
+            onClick={() => closeMenu(true)}
+            className="flex h-auto min-h-0 w-full items-center justify-start gap-3 whitespace-normal rounded-none border-0 border-b border-white/10 bg-white/[0.03] p-3.5 text-left font-normal text-fg hover:bg-white/[0.03] focus-visible:border-b-white/10 focus-visible:shadow-[inset_0_0_0_2px_var(--color-accent)] focus-visible:ring-0 active:translate-y-0 active:bg-white/[0.05] aria-expanded:bg-white/[0.03] aria-expanded:text-fg dark:hover:bg-white/[0.03]"
+          >
+            {tile}
+            {text}
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full text-accent">
+              <IconExpandUp className="size-4" />
+            </span>
+          </Button>
+          <div
+            id={listId}
+            role="listbox"
+            aria-label={`${label} actions`}
+            className="flex flex-col gap-0.5 p-1.5"
+          >
+            {href ? (
+              <a
+                ref={(el) => {
+                  actionRefs.current[0] = el;
+                }}
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                role="option"
+                aria-selected={false}
+                tabIndex={-1}
+                onClick={() => closeMenu(false)}
+                className={cn(buttonVariants({ variant: "ghost" }), actionRowClass, actionHover)}
+              >
+                <IconExternal className="size-4 shrink-0 text-accent" />
+                Open link
+              </a>
+            ) : (
+              <Button
+                ref={(el) => {
+                  actionRefs.current[0] = el;
+                }}
+                variant="ghost"
+                type="button"
+                role="option"
+                aria-selected={false}
+                aria-disabled="true"
+                disabled
+                tabIndex={-1}
+                className={cn(actionRowClass, "text-faint")}
+              >
+                <IconExternal className="size-4 shrink-0 text-faint" />
+                Open link
+              </Button>
+            )}
+            <Button
+              ref={(el) => {
+                actionRefs.current[1] = el;
+              }}
+              variant="ghost"
+              type="button"
+              role="option"
+              aria-selected={false}
+              disabled={unavailable}
+              tabIndex={-1}
+              onClick={() => {
+                if (!href) return;
+                onCopyUrl?.();
+                closeMenu(true);
+              }}
+              className={cn(actionRowClass, actionHover, "disabled:text-faint")}
+            >
+              <IconCopy className="size-4 shrink-0 text-dim" />
+              Copy URL
+            </Button>
+            <Button
+              ref={(el) => {
+                actionRefs.current[2] = el;
+              }}
+              variant="ghost"
+              type="button"
+              role="option"
+              aria-selected={false}
+              tabIndex={-1}
+              onClick={() => {
+                closeMenu(false);
+                onEdit?.();
+              }}
+              className={cn(actionRowClass, actionHover)}
+            >
+              <IconPencil className="size-4 shrink-0 text-dim" />
+              Edit
+            </Button>
+            <Button
+              ref={(el) => {
+                actionRefs.current[3] = el;
+              }}
+              variant="ghost"
+              type="button"
+              role="option"
+              aria-selected={false}
+              tabIndex={-1}
+              onClick={() => {
+                closeMenu(false);
+                onRemove?.();
+              }}
+              className={cn(
+                actionRowClass,
+                "text-danger hover:bg-danger/10 hover:text-danger active:bg-danger/15 active:text-danger focus-visible:border-danger/40 focus-visible:ring-danger/20 dark:hover:bg-danger/10",
+              )}
+            >
+              <IconTrash className="size-4 shrink-0 text-danger" />
+              Remove
+            </Button>
+          </div>
+        </div>
+      </li>
     );
   }
 
-  const body = (
-    <>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[15px] text-fg">{label}</span>
-        {value ? <span className="block truncate text-[11px] text-faint">{value}</span> : null}
-      </span>
-      {href ? (
-        <IconExternal className="size-4 shrink-0 text-faint" />
-      ) : (
-        <span className="shrink-0 text-xs text-faint">Unavailable</span>
-      )}
-    </>
-  );
-
-  const main = href ? (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 px-4 py-2.5"
-    >
-      {body}
-    </a>
-  ) : (
-    <div className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 px-4 py-2.5">{body}</div>
-  );
-
-  if (!onEdit && !onRemove) {
-    return main;
-  }
-
   return (
-    <div className={cn("flex items-center gap-0.5", editing && "bg-accent/10")}>
-      {main}
-      {onEdit ? (
-        <Button
-          variant="ghost"
-          size="icon"
-          type="button"
-          onClick={onEdit}
-          aria-label={`Edit ${label} link`}
-          aria-pressed={editing}
-          className={cn(
-            "size-11 shrink-0 rounded-full hover:bg-transparent active:bg-raised",
-            editing ? "text-accent hover:text-accent" : "text-dim hover:text-fg",
-          )}
-        >
-          <IconPencil className="size-4" />
-        </Button>
-      ) : null}
-      {onRemove ? (
-        <Button
-          variant="ghost"
-          size="icon"
-          type="button"
-          onClick={onRemove}
-          aria-label={`Remove ${label} link`}
-          className="mr-1.5 size-11 shrink-0 rounded-full text-faint hover:bg-transparent hover:text-danger active:bg-raised active:text-danger"
-        >
-          <IconClose className="size-4" />
-        </Button>
-      ) : null}
-    </div>
+    <li ref={rootRef} onKeyDown={handleKeyDown} onBlur={handleBlur} className="relative">
+      <div className="flex items-center gap-3 rounded-2xl border border-line bg-raised/70 p-3.5">
+        {reordering ? (
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            {tile}
+            {text}
+          </div>
+        ) : href ? (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex min-w-0 flex-1 items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-accent/50 active:opacity-80"
+          >
+            {tile}
+            {text}
+          </a>
+        ) : (
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            {tile}
+            {text}
+          </div>
+        )}
+        {reordering ? (
+          <span className="flex shrink-0 items-center gap-0.5">
+            <Button
+              variant="ghost"
+              size="icon"
+              type="button"
+              disabled={isFirst}
+              onClick={onMoveUp}
+              aria-label={`Move ${label} up`}
+              className="size-10 shrink-0 rounded-full border-0 p-0 text-dim hover:bg-surface hover:text-fg active:translate-y-0 active:bg-raised disabled:opacity-30"
+            >
+              <IconExpandUp className="size-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              type="button"
+              disabled={isLast}
+              onClick={onMoveDown}
+              aria-label={`Move ${label} down`}
+              className="-mr-1.5 size-10 shrink-0 rounded-full border-0 p-0 text-dim hover:bg-surface hover:text-fg active:translate-y-0 active:bg-raised disabled:opacity-30"
+            >
+              <IconExpandDown className="size-4" />
+            </Button>
+          </span>
+        ) : (
+          <Button
+            ref={triggerRef}
+            variant="ghost"
+            size="icon"
+            type="button"
+            aria-label={`${label} link actions`}
+            aria-haspopup="listbox"
+            aria-expanded={false}
+            onClick={() => onMenuOpenChange(true)}
+            className="size-10 shrink-0 rounded-full border-0 bg-transparent p-0 text-dim hover:bg-surface hover:text-fg active:translate-y-0 active:bg-raised focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-accent/50"
+          >
+            <IconExpandDown className="size-4" />
+          </Button>
+        )}
+      </div>
+    </li>
   );
 }
 
+type LinksMode = "saved" | "new";
+
 function LinksPage({
   active,
+  open,
+  ctx,
   name,
   onNameChange,
   template,
@@ -537,13 +874,15 @@ function LinksPage({
   onCopy,
 }: {
   active: boolean;
+  open: boolean;
+  ctx: LinkContext;
   name: string;
   onNameChange: (value: string) => void;
   template: string;
   onTemplateChange: (value: string) => void;
   editingId: string | null;
   customLinks: { link: CustomLink; url: string | null }[];
-  onSubmit: () => void;
+  onSubmit: () => boolean;
   onStartEdit: (link: CustomLink) => void;
   onCancelEdit: () => void;
   onMoveLink: (id: string, dir: -1 | 1) => void;
@@ -552,21 +891,66 @@ function LinksPage({
   customUrl: string | null;
   onCopy: () => void;
 }) {
-  const builderRef = useRef<HTMLDivElement | null>(null);
+  const pageRef = useRef<HTMLDivElement | null>(null);
   const templateRef = useRef<HTMLTextAreaElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const savedTabRef = useRef<HTMLButtonElement | null>(null);
+  const newTabRef = useRef<HTMLButtonElement | null>(null);
   const selectionRef = useRef<{ start: number; end: number } | null>(null);
   const pendingCursorRef = useRef<number | null>(null);
+  const modeId = useId();
+  const [mode, setMode] = useState<LinksMode>("saved");
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [reordering, setReordering] = useState(false);
   const [showTransfer, setShowTransfer] = useState(false);
   const [exportFormat, setExportFormat] = useState<CustomLinkExportFormat>("base64");
   const [importText, setImportText] = useState("");
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setMode("saved");
+      setOpenMenuId(null);
+      setReordering(false);
+      setShowTransfer(false);
+      setExportFormat("base64");
+      setImportText("");
+    }
+  }
   const isEditing = editingId !== null;
   const isReordering = reordering && customLinks.length > 1;
   const rawLinks = customLinks.map((entry) => entry.link);
 
+  const scrollPageTop = () => {
+    pageRef.current?.closest<HTMLElement>('[role="tabpanel"]')?.scrollTo({ top: 0 });
+  };
+
+  const selectMode = (next: LinksMode) => {
+    if (next === mode) return;
+    haptic(8);
+    setMode(next);
+    setOpenMenuId(null);
+    if (next === "new") {
+      setReordering(false);
+      setShowTransfer(false);
+    }
+    scrollPageTop();
+  };
+
+  const handleModeKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    let next: LinksMode | null = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+      next = mode === "saved" ? "new" : "saved";
+    } else if (event.key === "Home") next = "saved";
+    else if (event.key === "End") next = "new";
+    if (!next) return;
+    event.preventDefault();
+    selectMode(next);
+    (next === "saved" ? savedTabRef : newTabRef).current?.focus();
+  };
+
   useLayoutEffect(() => {
-    if (!active) return;
+    if (!active || mode !== "new") return;
     const el = templateRef.current;
     if (!el) return;
     el.style.height = "auto";
@@ -578,7 +962,7 @@ function LinksPage({
         el.setSelectionRange(pos, pos);
       }
     }
-  }, [active, template]);
+  }, [active, mode, template]);
 
   const syncSelection = (el: HTMLTextAreaElement) => {
     if (el.selectionStart !== null && el.selectionEnd !== null) {
@@ -605,9 +989,38 @@ function LinksPage({
   const handleStartEdit = (link: CustomLink) => {
     selectionRef.current = { start: link.template.length, end: link.template.length };
     onStartEdit(link);
-    requestAnimationFrame(() => {
-      builderRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    });
+    setOpenMenuId(null);
+    setReordering(false);
+    setShowTransfer(false);
+    setMode("new");
+    scrollPageTop();
+  };
+
+  const handleCancelEdit = () => {
+    selectionRef.current = null;
+    onCancelEdit();
+    setMode("saved");
+    scrollPageTop();
+  };
+
+  const handleSubmit = () => {
+    if (!onSubmit()) return;
+    selectionRef.current = null;
+    setMode("saved");
+    scrollPageTop();
+  };
+
+  const handleToggleReorder = () => {
+    haptic(8);
+    if (!isReordering && isEditing) onCancelEdit();
+    setOpenMenuId(null);
+    setReordering((v) => !v);
+  };
+
+  const handleToggleTransfer = () => {
+    haptic(8);
+    setOpenMenuId(null);
+    setShowTransfer((v) => !v);
   };
 
   const handleCopyExport = () => {
@@ -662,340 +1075,393 @@ function LinksPage({
   };
 
   return (
-    <>
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <SectionHeading>{isReordering ? "Reorder links" : "Links"}</SectionHeading>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {customLinks.length > 1 ? (
-            <Button
-              variant="ghost"
-              type="button"
-              onClick={() => {
-                haptic(8);
-                if (!isReordering && isEditing) onCancelEdit();
-                setReordering((v) => !v);
-              }}
-              aria-pressed={isReordering}
-              className={cn(
-                "h-8 rounded-full px-3 text-xs font-medium",
-                isReordering
-                  ? "bg-fg text-black hover:bg-fg hover:text-black"
-                  : "border border-line bg-raised text-dim hover:bg-raised hover:text-fg",
-              )}
-            >
-              {isReordering ? "Done" : "Reorder"}
-            </Button>
-          ) : null}
-          <Button
-            variant="ghost"
-            type="button"
-            onClick={() => {
-              haptic(8);
-              setShowTransfer((v) => !v);
-            }}
-            aria-pressed={showTransfer}
-            className={cn(
-              "h-8 rounded-full px-3 text-xs font-medium",
-              showTransfer
-                ? "bg-fg text-black hover:bg-fg hover:text-black"
-                : "border border-line bg-raised text-dim hover:bg-raised hover:text-fg",
-            )}
-          >
-            Import / Export
-          </Button>
-        </div>
+    <div ref={pageRef}>
+      <div role="tablist" aria-label="Links view" className="flex gap-1 rounded-full border border-line bg-raised/60 p-1">
+        <Button
+          ref={savedTabRef}
+          variant="ghost"
+          type="button"
+          role="tab"
+          id={`${modeId}-saved`}
+          aria-selected={mode === "saved"}
+          aria-controls={`${modeId}-saved-panel`}
+          tabIndex={mode === "saved" ? 0 : -1}
+          onClick={() => selectMode("saved")}
+          onKeyDown={handleModeKeyDown}
+          className={cn(
+            "h-10 min-w-0 flex-1 rounded-full border-0 px-3 text-[13px] font-medium active:translate-y-0 active:scale-95",
+            mode === "saved"
+              ? "bg-fg font-semibold text-black hover:bg-fg hover:text-black"
+              : "bg-transparent text-dim hover:bg-transparent hover:text-fg",
+          )}
+        >
+          Saved links ({customLinks.length})
+        </Button>
+        <Button
+          ref={newTabRef}
+          variant="ghost"
+          type="button"
+          role="tab"
+          id={`${modeId}-new`}
+          aria-selected={mode === "new"}
+          aria-controls={`${modeId}-new-panel`}
+          tabIndex={mode === "new" ? 0 : -1}
+          onClick={() => selectMode("new")}
+          onKeyDown={handleModeKeyDown}
+          className={cn(
+            "h-10 min-w-0 flex-1 rounded-full border-0 px-3 text-[13px] font-medium active:translate-y-0 active:scale-95",
+            mode === "new"
+              ? "bg-fg font-semibold text-black hover:bg-fg hover:text-black"
+              : "bg-transparent text-dim hover:bg-transparent hover:text-fg",
+          )}
+        >
+          + New link
+        </Button>
       </div>
 
-      {showTransfer ? (
-        <section aria-label="Import and export custom links" className="mb-4 rounded-2xl border border-line bg-raised/60 p-4">
-          <div className="flex items-center justify-between gap-2">
-            <SectionHeading>Export</SectionHeading>
-            <span className="text-xs tabular-nums text-faint">
-              {rawLinks.length} {rawLinks.length === 1 ? "link" : "links"}
-            </span>
-          </div>
-          <div className="mt-2">
-            <FilterToggle
-              label="Export format"
-              value={exportFormat}
-              options={EXPORT_FORMATS}
-              onChange={(fmt) => {
-                haptic(8);
-                setExportFormat(fmt);
-              }}
-            />
-          </div>
-          <div className="mt-2.5 flex gap-2">
-            <Button
-              variant="ghost"
-              type="button"
-              disabled={!rawLinks.length}
-              onClick={handleCopyExport}
-              className="h-11 flex-1 gap-2 rounded-xl bg-raised px-3 text-[13px] font-medium text-fg hover:bg-raised active:opacity-80 disabled:text-faint disabled:opacity-60"
-            >
-              <IconCopy className="size-4" />
-              Copy {exportFormat === "base64" ? "Base64" : "JSON"}
-            </Button>
-            <Button
-              variant="ghost"
-              type="button"
-              disabled={!rawLinks.length}
-              onClick={handleDownloadExport}
-              aria-label={`Download ${exportFormat === "base64" ? "Base64" : "JSON"} file`}
-              className="h-11 shrink-0 gap-1.5 rounded-xl bg-raised px-4 text-[13px] font-medium text-dim hover:bg-raised hover:text-fg active:opacity-80 disabled:text-faint disabled:opacity-60"
-            >
-              <IconDownload className="size-4" />
-              File
-            </Button>
-          </div>
-          {!rawLinks.length ? (
-            <p className="mt-2 text-xs text-faint">Add at least one custom link below to export.</p>
-          ) : null}
-
-          <Separator className="my-4 bg-line/70" />
-
-          <div className="flex items-center justify-between gap-2">
-            <SectionHeading>Import</SectionHeading>
-            <Button
-              variant="ghost"
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              className="h-8 gap-1.5 rounded-full border border-line bg-raised px-3 text-xs font-normal text-dim hover:bg-raised hover:text-fg active:scale-95"
-            >
-              <IconUpload className="size-3.5" />
-              Choose file
-            </Button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".json,.txt,application/json,text/plain"
-              onChange={(e) => void handleImportFile(e)}
-              className="hidden"
-              aria-label="Import custom links file"
-            />
-          </div>
-          <textarea
-            rows={3}
-            value={importText}
-            onChange={(e) => setImportText(e.target.value)}
-            placeholder="Paste Base64 or JSON links here…"
-            aria-label="Paste Base64 or JSON custom links"
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            style={{ touchAction: "pan-y" }}
-            className="mt-2.5 min-h-[84px] max-h-40 w-full resize-none overflow-y-auto rounded-xl border border-line bg-raised px-3 py-2.5 text-[16px] leading-relaxed text-fg break-all outline-none placeholder:text-faint focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-          />
-          <div className="mt-2.5 flex gap-2">
-            {importText ? (
+      {mode === "saved" ? (
+        <div id={`${modeId}-saved-panel`} role="tabpanel" aria-labelledby={`${modeId}-saved`}>
+          <div className="mt-3.5 flex items-center justify-between gap-2">
+            <p className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-wider text-dim">
+              {isReordering ? "Reorder links" : "Tap row to open"}
+            </p>
+            <div className="flex shrink-0 items-center gap-0.5">
+              {customLinks.length > 1 ? (
+                <>
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    onClick={handleToggleReorder}
+                    aria-pressed={isReordering}
+                    className={cn(
+                      "h-8 rounded-full border-0 bg-transparent px-2 text-xs font-medium active:translate-y-0 active:bg-surface",
+                      isReordering
+                        ? "text-accent hover:bg-transparent hover:text-accent"
+                        : "text-dim hover:bg-transparent hover:text-fg",
+                    )}
+                  >
+                    {isReordering ? "Done" : "Reorder"}
+                  </Button>
+                  <span aria-hidden="true" className="text-xs text-line">
+                    ·
+                  </span>
+                </>
+              ) : null}
               <Button
                 variant="ghost"
                 type="button"
-                onClick={() => setImportText("")}
-                className="h-11 shrink-0 rounded-xl bg-raised px-4 text-[13px] font-medium text-dim hover:bg-raised hover:text-fg active:opacity-80"
+                onClick={handleToggleTransfer}
+                aria-pressed={showTransfer}
+                className={cn(
+                  "h-8 rounded-full border-0 bg-transparent px-2 text-xs font-medium active:translate-y-0 active:bg-surface",
+                  showTransfer
+                    ? "text-accent hover:bg-transparent hover:text-accent"
+                    : "text-dim hover:bg-transparent hover:text-fg",
+                )}
               >
-                Clear
+                Backup
+              </Button>
+            </div>
+          </div>
+
+          {showTransfer ? (
+            <section
+              aria-label="Backup custom links"
+              className="mt-3 rounded-2xl border border-line bg-raised/60 p-4"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <SectionHeading>Export</SectionHeading>
+                <span className="text-xs tabular-nums text-faint">
+                  {rawLinks.length} {rawLinks.length === 1 ? "link" : "links"}
+                </span>
+              </div>
+              <div className="mt-2">
+                <FilterToggle
+                  label="Export format"
+                  value={exportFormat}
+                  options={EXPORT_FORMATS}
+                  onChange={(fmt) => {
+                    haptic(8);
+                    setExportFormat(fmt);
+                  }}
+                />
+              </div>
+              <div className="mt-2.5 flex gap-2">
+                <Button
+                  variant="ghost"
+                  type="button"
+                  disabled={!rawLinks.length}
+                  onClick={handleCopyExport}
+                  className="h-11 flex-1 gap-2 rounded-xl bg-raised px-3 text-[13px] font-medium text-fg hover:bg-raised active:opacity-80 disabled:text-faint disabled:opacity-60"
+                >
+                  <IconCopy className="size-4" />
+                  Copy {exportFormat === "base64" ? "Base64" : "JSON"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  type="button"
+                  disabled={!rawLinks.length}
+                  onClick={handleDownloadExport}
+                  aria-label={`Download ${exportFormat === "base64" ? "Base64" : "JSON"} file`}
+                  className="h-11 shrink-0 gap-1.5 rounded-xl bg-raised px-4 text-[13px] font-medium text-dim hover:bg-raised hover:text-fg active:opacity-80 disabled:text-faint disabled:opacity-60"
+                >
+                  <IconDownload className="size-4" />
+                  File
+                </Button>
+              </div>
+              {!rawLinks.length ? (
+                <p className="mt-2 text-xs text-faint">Add a custom link to export.</p>
+              ) : null}
+
+              <Separator className="my-4 bg-line/70" />
+
+              <div className="flex items-center justify-between gap-2">
+                <SectionHeading>Import</SectionHeading>
+                <Button
+                  variant="ghost"
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  className="h-8 gap-1.5 rounded-full border border-line bg-raised px-3 text-xs font-normal text-dim hover:bg-raised hover:text-fg active:scale-95"
+                >
+                  <IconUpload className="size-3.5" />
+                  Choose file
+                </Button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept=".json,.txt,application/json,text/plain"
+                  onChange={(e) => void handleImportFile(e)}
+                  className="hidden"
+                  aria-label="Import custom links file"
+                />
+              </div>
+              <textarea
+                rows={3}
+                value={importText}
+                onChange={(e) => setImportText(e.target.value)}
+                placeholder="Paste Base64 or JSON links here…"
+                aria-label="Paste Base64 or JSON custom links"
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                style={{ touchAction: "pan-y" }}
+                className="mt-2.5 min-h-[84px] max-h-40 w-full resize-none overflow-y-auto rounded-xl border border-line bg-raised px-3 py-2.5 text-[16px] leading-relaxed text-fg break-all outline-none placeholder:text-faint focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              />
+              <div className="mt-2.5 flex gap-2">
+                {importText ? (
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    onClick={() => setImportText("")}
+                    className="h-11 shrink-0 rounded-xl bg-raised px-4 text-[13px] font-medium text-dim hover:bg-raised hover:text-fg active:opacity-80"
+                  >
+                    Clear
+                  </Button>
+                ) : null}
+                <Button
+                  variant="ghost"
+                  type="button"
+                  disabled={!importText.trim()}
+                  onClick={() => runImport(importText, true)}
+                  className={cn(
+                    "flex h-11 flex-1 items-center justify-center rounded-xl text-[14px] font-semibold disabled:opacity-100",
+                    importText.trim()
+                      ? "bg-accent text-black hover:bg-accent hover:text-black active:opacity-80"
+                      : "bg-raised font-normal text-dim hover:bg-raised hover:text-dim",
+                  )}
+                >
+                  Import
+                </Button>
+              </div>
+            </section>
+          ) : null}
+
+          {customLinks.length ? (
+            <ul className="mt-3 space-y-2.5">
+              {customLinks.map(({ link, url }, index) => {
+                const display = linkDisplay(link, url, ctx);
+                return (
+                  <LinkRow
+                    key={link.id}
+                    label={display.title}
+                    subtitle={display.subtitle}
+                    badge={display.badge}
+                    tone={display.tone}
+                    href={url}
+                    reordering={isReordering}
+                    isFirst={index === 0}
+                    isLast={index === customLinks.length - 1}
+                    menuOpen={openMenuId === link.id}
+                    onMenuOpenChange={(next) => {
+                      setOpenMenuId((prev) => (next ? link.id : prev === link.id ? null : prev));
+                    }}
+                    onMoveUp={() => onMoveLink(link.id, -1)}
+                    onMoveDown={() => onMoveLink(link.id, 1)}
+                    onEdit={() => handleStartEdit(link)}
+                    onRemove={() => onRemoveLink(link)}
+                    onCopyUrl={() => {
+                      if (url) void onCopyText(url, "Link copied", "Could not copy link");
+                    }}
+                  />
+                );
+              })}
+            </ul>
+          ) : (
+            <Empty
+              className="mt-3 rounded-2xl border border-line bg-raised/60 px-4 py-6"
+              title="No links saved"
+              hint="Tap + New link or restore a backup."
+            />
+          )}
+        </div>
+      ) : (
+        <div id={`${modeId}-new-panel`} role="tabpanel" aria-labelledby={`${modeId}-new`} className="mt-5">
+          <div className="flex items-center justify-between gap-2">
+            <SectionHeading>{isEditing ? "Edit link" : "New link"}</SectionHeading>
+            {isEditing ? (
+              <span className="text-[11px] font-medium text-accent">Editing saved link</span>
+            ) : null}
+          </div>
+
+          <FieldGroup className="mt-3 gap-3.5">
+            <Field>
+              <FieldLabel htmlFor="link-name" className="text-[13px] text-dim">
+                Name <span className="font-normal text-faint">(optional)</span>
+              </FieldLabel>
+              <div className="flex h-11 items-center gap-1 overflow-hidden rounded-xl border border-line bg-raised px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+                <Input
+                  id="link-name"
+                  value={name}
+                  maxLength={MAX_LINK_NAME_LEN}
+                  onChange={(e) => onNameChange(e.target.value)}
+                  placeholder="e.g. JustWatch, Letterboxd"
+                  className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 py-0 text-[16px] text-fg outline-none placeholder:text-faint focus-visible:border-transparent focus-visible:ring-0 md:text-[16px] dark:bg-transparent"
+                />
+                {name ? (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    type="button"
+                    onClick={() => onNameChange("")}
+                    aria-label="Clear link name"
+                    className="-mr-2 size-9 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-surface"
+                  >
+                    <IconClose className="size-4" />
+                  </Button>
+                ) : null}
+              </div>
+            </Field>
+
+            <Field>
+              <div className="flex items-center justify-between gap-2">
+                <FieldLabel htmlFor="link-template" className="text-[13px] text-dim">
+                  URL template
+                </FieldLabel>
+                {template ? (
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      selectionRef.current = { start: 0, end: 0 };
+                      pendingCursorRef.current = 0;
+                      onTemplateChange("");
+                    }}
+                    className="h-8 rounded-full px-2.5 text-xs font-normal text-faint hover:bg-raised hover:text-dim active:bg-line"
+                  >
+                    Clear
+                  </Button>
+                ) : null}
+              </div>
+              <textarea
+                ref={templateRef}
+                id="link-template"
+                rows={3}
+                value={template}
+                onChange={(e) => {
+                  syncSelection(e.currentTarget);
+                  onTemplateChange(e.target.value);
+                }}
+                onSelect={(e) => syncSelection(e.currentTarget)}
+                onClick={(e) => syncSelection(e.currentTarget)}
+                onKeyUp={(e) => syncSelection(e.currentTarget)}
+                onBlur={(e) => syncSelection(e.currentTarget)}
+                placeholder={DEFAULT_TEMPLATE}
+                spellCheck={false}
+                autoCapitalize="off"
+                autoCorrect="off"
+                style={{ touchAction: "pan-y" }}
+                className="min-h-[88px] max-h-44 w-full resize-none overflow-y-auto rounded-xl border border-line bg-raised px-3 py-2.5 text-[16px] leading-relaxed text-fg break-all outline-none placeholder:text-faint focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+              />
+              <FieldDescription className="text-xs text-faint">
+                Tap a token to insert at cursor. Movies automatically omit {"{season}"} and {"{episode}"}; use{" "}
+                {"{media(tv:movie)}"} and {"{name(+)}"} to customize prefixes.
+              </FieldDescription>
+            </Field>
+          </FieldGroup>
+
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {TEMPLATE_TOKENS.map((token) => (
+              <Button
+                key={token}
+                variant="ghost"
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => insertToken(token)}
+                className="h-9 rounded-full bg-raised px-3 text-[13px] font-normal text-dim hover:bg-raised hover:text-fg active:scale-95 active:bg-line"
+              >
+                {token}
+              </Button>
+            ))}
+          </div>
+
+          <div className="mt-3 rounded-xl border border-line bg-surface/60 p-3">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-faint">Preview</p>
+            <p className="mt-1 max-h-24 overflow-y-auto break-all text-xs text-dim">
+              {customUrl ?? "Enter a valid http(s) URL above."}
+            </p>
+          </div>
+
+          <div className="mt-3 flex gap-2">
+            {isEditing ? (
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={handleCancelEdit}
+                className="h-12 shrink-0 rounded-xl bg-raised px-4 text-[15px] font-medium text-dim hover:bg-raised hover:text-fg active:opacity-80"
+              >
+                Cancel
               </Button>
             ) : null}
             <Button
               variant="ghost"
               type="button"
-              disabled={!importText.trim()}
-              onClick={() => runImport(importText, true)}
+              onClick={handleSubmit}
+              disabled={!customUrl}
               className={cn(
-                "flex h-11 flex-1 items-center justify-center rounded-xl text-[14px] font-semibold disabled:opacity-100",
-                importText.trim()
+                "flex h-12 flex-1 items-center justify-center rounded-xl text-[15px] font-semibold disabled:opacity-100",
+                customUrl
                   ? "bg-accent text-black hover:bg-accent hover:text-black active:opacity-80"
-                  : "bg-raised font-normal text-dim hover:bg-raised hover:text-dim",
+                  : "bg-surface font-normal text-dim hover:bg-surface hover:text-dim",
               )}
             >
-              Import
+              {isEditing ? "Save" : "Add"}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              type="button"
+              onClick={onCopy}
+              disabled={!customUrl}
+              aria-label="Copy custom URL"
+              className="size-12 shrink-0 rounded-xl bg-raised text-dim hover:bg-raised hover:text-dim active:opacity-80 disabled:opacity-100 disabled:text-faint"
+            >
+              <IconCopy className="size-5" />
             </Button>
           </div>
-        </section>
-      ) : null}
-
-      {customLinks.length ? (
-        <div className="divide-y divide-line/80 overflow-hidden rounded-2xl border border-line bg-raised/60">
-          {customLinks.map(({ link, url }, index) => {
-            const rowLabel = link.name || (url ? linkHost(url) : link.template);
-            return (
-              <LinkRow
-                key={link.id}
-                label={rowLabel}
-                value={url ?? link.template}
-                href={url}
-                editing={editingId === link.id}
-                reordering={isReordering}
-                isFirst={index === 0}
-                isLast={index === customLinks.length - 1}
-                onMoveUp={() => onMoveLink(link.id, -1)}
-                onMoveDown={() => onMoveLink(link.id, 1)}
-                onEdit={() => handleStartEdit(link)}
-                onRemove={() => onRemoveLink(link)}
-              />
-            );
-          })}
         </div>
-      ) : (
-        <Empty
-          className="rounded-2xl border border-line bg-raised/60 px-4 py-6"
-          title="No links saved"
-          hint="Add a custom URL template below or import a saved list."
-        />
       )}
-
-      <div ref={builderRef} className="mt-6">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-[11px] uppercase tracking-wider text-faint">
-            {isEditing ? "Edit link" : "Your link"}
-          </p>
-          {isEditing ? (
-            <span className="text-[11px] font-medium text-accent">Editing saved link</span>
-          ) : null}
-        </div>
-
-        <FieldGroup className="mt-3 gap-3.5">
-          <Field>
-            <FieldLabel htmlFor="link-name" className="text-[13px] text-dim">
-              Name <span className="font-normal text-faint">(optional)</span>
-            </FieldLabel>
-            <div className="flex h-11 items-center gap-1 overflow-hidden rounded-xl border border-line bg-raised px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
-              <Input
-                id="link-name"
-                value={name}
-                maxLength={MAX_LINK_NAME_LEN}
-                onChange={(e) => onNameChange(e.target.value)}
-                placeholder="e.g. JustWatch, Letterboxd"
-                className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 py-0 text-[16px] text-fg outline-none placeholder:text-faint focus-visible:border-transparent focus-visible:ring-0 md:text-[16px] dark:bg-transparent"
-              />
-              {name ? (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  type="button"
-                  onClick={() => onNameChange("")}
-                  aria-label="Clear link name"
-                  className="-mr-2 size-9 shrink-0 rounded-full text-dim hover:bg-transparent hover:text-fg active:bg-surface"
-                >
-                  <IconClose className="size-4" />
-                </Button>
-              ) : null}
-            </div>
-          </Field>
-
-          <Field>
-            <div className="flex items-center justify-between gap-2">
-              <FieldLabel htmlFor="link-template" className="text-[13px] text-dim">
-                URL template
-              </FieldLabel>
-              {template ? (
-                <Button
-                  variant="ghost"
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    selectionRef.current = { start: 0, end: 0 };
-                    pendingCursorRef.current = 0;
-                    onTemplateChange("");
-                  }}
-                  className="h-8 rounded-full px-2.5 text-xs font-normal text-faint hover:bg-raised hover:text-dim active:bg-line"
-                >
-                  Clear
-                </Button>
-              ) : null}
-            </div>
-            <textarea
-              ref={templateRef}
-              id="link-template"
-              rows={3}
-              value={template}
-              onChange={(e) => {
-                syncSelection(e.currentTarget);
-                onTemplateChange(e.target.value);
-              }}
-              onSelect={(e) => syncSelection(e.currentTarget)}
-              onClick={(e) => syncSelection(e.currentTarget)}
-              onKeyUp={(e) => syncSelection(e.currentTarget)}
-              onBlur={(e) => syncSelection(e.currentTarget)}
-              placeholder={DEFAULT_TEMPLATE}
-              spellCheck={false}
-              autoCapitalize="off"
-              autoCorrect="off"
-              style={{ touchAction: "pan-y" }}
-              className="min-h-[88px] max-h-44 w-full resize-none overflow-y-auto rounded-xl border border-line bg-raised px-3 py-2.5 text-[16px] leading-relaxed text-fg break-all outline-none placeholder:text-faint focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            />
-            <FieldDescription className="text-xs text-faint">
-              Tap a token to insert at cursor. Movies automatically omit {"{season}"} and {"{episode}"}; use{" "}
-              {"{media(tv:movie)}"} and {"{name(+)}"} to customize prefixes.
-            </FieldDescription>
-          </Field>
-        </FieldGroup>
-
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {TEMPLATE_TOKENS.map((token) => (
-            <Button
-              key={token}
-              variant="ghost"
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => insertToken(token)}
-              className="h-9 rounded-full bg-raised px-3 text-[13px] font-normal text-dim hover:bg-raised hover:text-fg active:scale-95 active:bg-line"
-            >
-              {token}
-            </Button>
-          ))}
-        </div>
-
-        <div className="mt-3 rounded-xl border border-line bg-surface/60 p-3">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-faint">Preview</p>
-          <p className="mt-1 max-h-24 overflow-y-auto break-all text-xs text-dim">
-            {customUrl ?? "Enter a valid http(s) URL above."}
-          </p>
-        </div>
-
-        <div className="mt-3 flex gap-2">
-          {isEditing ? (
-            <Button
-              variant="ghost"
-              type="button"
-              onClick={() => {
-                selectionRef.current = null;
-                onCancelEdit();
-              }}
-              className="h-12 shrink-0 rounded-xl bg-raised px-4 text-[15px] font-medium text-dim hover:bg-raised hover:text-fg active:opacity-80"
-            >
-              Cancel
-            </Button>
-          ) : null}
-          <Button
-            variant="ghost"
-            type="button"
-            onClick={onSubmit}
-            disabled={!customUrl}
-            className={cn(
-              "flex h-12 flex-1 items-center justify-center rounded-xl text-[15px] font-semibold disabled:opacity-100",
-              customUrl
-                ? "bg-accent text-black hover:bg-accent hover:text-black active:opacity-80"
-                : "bg-surface font-normal text-dim hover:bg-surface hover:text-dim",
-            )}
-          >
-            {isEditing ? "Save" : "Add"}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            type="button"
-            onClick={onCopy}
-            disabled={!customUrl}
-            aria-label="Copy custom URL"
-            className="size-12 shrink-0 rounded-xl bg-raised text-dim hover:bg-raised hover:text-dim active:opacity-80 disabled:opacity-100 disabled:text-faint"
-          >
-            <IconCopy className="size-5" />
-          </Button>
-        </div>
-      </div>
-    </>
+    </div>
   );
 }
 
@@ -1075,30 +1541,31 @@ function LinksPanel({
   };
 
   const submitLink = () => {
-    if (!customUrl || !template.trim()) return;
+    if (!customUrl || !template.trim()) return false;
     if (editingId) {
       const res = updateCustomLink(editingId, template, linkName);
       if (!res.ok) {
         if (res.reason === "duplicate") showToast("Link already exists");
         else if (res.reason === "not_found") cancelEdit();
-        return;
+        return false;
       }
       showToast("Link updated");
       haptic(8);
       setEditingId(null);
       setLinkName("");
       setTemplate(DEFAULT_TEMPLATE);
-      return;
+      return true;
     }
     const res = addCustomLink(template, linkName);
     if (!res.ok) {
       if (res.reason === "duplicate") showToast("Link already added");
-      return;
+      return false;
     }
     showToast("Link added");
     haptic(8);
     setLinkName("");
     setTemplate(DEFAULT_TEMPLATE);
+    return true;
   };
 
   const removeLink = (link: CustomLink) => {
@@ -1118,6 +1585,8 @@ function LinksPanel({
   return (
     <LinksPage
       active={active}
+      open={open}
+      ctx={ctx}
       name={linkName}
       onNameChange={setLinkName}
       template={template}
