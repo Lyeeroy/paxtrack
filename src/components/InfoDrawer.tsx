@@ -1163,15 +1163,10 @@ export default function InfoDrawer({
 }) {
   const [page, setPage] = useState<Page>(initialPage);
   const [prevOpen, setPrevOpen] = useState(open);
-  const [everOpened, setEverOpened] = useState(open);
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (open) setPage(initialPage);
   }
-  if (open && !everOpened) setEverOpened(true);
-  // The drawer portal is unmounted while closed, but keep this component alive
-  // after its first open so the close transition can finish.
-  if (!everOpened) return null;
 
   const copyTitle = () => void copyText(item.title, "Title copied", "Could not copy title");
 

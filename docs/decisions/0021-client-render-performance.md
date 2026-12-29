@@ -16,8 +16,9 @@ page load but work repeated on every render and store commit:
   background metadata refresh recomputed every mounted view, including inert
   ones. `saveTitle` always replaced `Item`/`EpData` identities and emitted even
   when a refresh returned identical data, throwing away all caches.
-- Heavy drawer pages and the closed `InfoDrawer` were constructed before the
-  user opened them.
+- Heavy drawer-page work (`byId(items)`, custom-link state/template expansion,
+  watch-stats aggregation) ran as soon as the closed drawer component rendered,
+  before the user opened it.
 - Splitting tabs/Detail into lazy chunks initially froze first open for ~300 ms.
   React 19's `Suspense` fallback retry throttle delays the next render attempt
   by ~300 ms after a fallback commits, even when the module resolved
@@ -57,9 +58,10 @@ page load but work repeated on every render and store commit:
      with no `Suspense` boundary. It preloads on mount/nav/Detail open and warms
      all five lazy chunks during idle after the library paints; tabs still
      pre-mount their swipe neighbors 150 ms after settling.
-   - `InfoDrawer` returns `null` until it has been opened once, then stays
-     mounted so its close transition can finish. `PagedDrawer` mounts only the
-     active page synchronously and warms the rest after the entrance
+   - Drawer shells stay mounted while closed so the first open keeps Base UI's
+     normal 450 ms roll-up entrance animation (mounting the drawer only on open
+     starts it already open and skips the transition). `PagedDrawer` mounts
+     only the active page synchronously and warms the rest after the entrance
      transition. Expensive work that is only needed while a drawer is open
      lives inside the drawer: `WatchStatsPanel` renders under `DrawerContent`,
      and `LinksPanel` (custom-link state/context/templates) and
